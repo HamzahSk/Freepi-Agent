@@ -23,6 +23,9 @@ data class ListPage(
     val hasMore: Boolean get() = nextPageUrl != null || page < totalPages
 }
 
+/** One source-provided shelf, in the order returned by the catalog. */
+data class HomeShelf(val title: String, val movies: List<MovieCard>)
+
 /** Home screen aggregate payload. */
 data class FilterOption(val name: String, val path: String)
 
@@ -41,6 +44,7 @@ data class HomeData(
     val series: List<MovieCard>,
     val filters: FilterCatalog,
     val updatedAt: Long,
+    val shelves: List<HomeShelf> = emptyList(),
 )
 
 /** An embeddable streaming provider listed on a detail page. */

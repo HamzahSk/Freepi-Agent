@@ -1,0 +1,2086 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "operatingList": [
+      {
+        "type": "BANNER",
+        "position": 1,
+        "title": "Banner_Africa",
+        "subjects": [],
+        "banner": {
+          "items": [
+            {
+              "id": "0",
+              "title": "The Hunting Wives S2",
+              "image": {
+                "url": "https://pbcdnw.aoneroom.com/image/2026/11/26/73e7022c85fff672387af02e835d8875.webp",
+                "width": 1920,
+                "height": 1080,
+                "size": 313338,
+                "format": "webp",
+                "thumbnail": "",
+                "blurHash": "eRI#ADYP%1IU%f.8TKRPIptQ%1xZRjS5ae~Uxts:Rks-RjR+adS5j=",
+                "gif": null,
+                "avgHueLight": "#998269",
+                "avgHueDark": "#66594a",
+                "id": "0"
+              },
+              "url": "",
+              "subjectId": "1033544473994839616",
+              "subjectType": 2,
+              "subject": {
+                "subjectId": "1033544473994839616",
+                "subjectType": 2,
+                "title": "The Hunting Wives",
+                "releaseDate": "2025-07-21",
+                "duration": 0,
+                "genre": "Drama,Mystery,Thriller",
+                "cover": {
+                  "url": "https://pbcdnw.aoneroom.com/image/2026/11/27/3b76847ac89cd06305bfa8dfd324a693.jpg",
+                  "width": 8100,
+                  "height": 12000,
+                  "size": 9640683,
+                  "format": "jpg",
+                  "thumbnail": "",
+                  "blurHash": "",
+                  "gif": null,
+                  "avgHueLight": "",
+                  "avgHueDark": "",
+                  "id": "0"
+                },
+                "imdbRatingValue": "6.8",
+                "hasResource": true,
+                "detailPath": "the-hunting-wives-Aq6Pz3YDle1",
+                "accessStrategy": null
+              },
+              "detailPath": "the-hunting-wives-Aq6Pz3YDle1"
+            },
+            {
+              "id": "0",
+              "title": "Blade Runner 2099",
+              "image": {
+                "url": "https://pbcdnw.aoneroom.com/image/2026/11/25/2cdc4a0b1dbbf826c97890f4a503bf27.webp",
+                "width": 3840,
+                "height": 2160,
+                "size": 2252504,
+                "format": "webp",
+                "thumbnail": "",
+                "blurHash": "eHCFn$E15S%gRP}rEhEi$*jZMJpIX8ROozn$t7ShNGs:%MM{R+xasT",
+                "gif": null,
+                "avgHueLight": "#55453b",
+                "avgHueDark": "#55483f",
+                "id": "0"
+              },
+              "url": "",
+              "subjectId": "1464123087066202976",
+              "subjectType": 2,
+              "subject": {
+                "subjectId": "1464123087066202976",
+                "subjectType": 2,
+                "title": "Blade Runner 2099",
+                "releaseDate": "2026-11-24",
+                "duration": 0,
+                "genre": "Action,Drama,Mystery",
+                "cover": {
+                  "url": "https://pbcdnw.aoneroom.com/image/2026/11/27/2d0f88cef6e16ff05d4c264cd03882ea.jpg",
+                  "width": 2000,
+                  "height": 3000,
+                  "size": 639908,
+                  "format": "jpg",
+                  "thumbnail": "",
+                  "blurHash": "eO7U}6Pqx^cFtmsEV@Z~WBj]W?slWAjYaeX9ozo#kCWWRPa0VsaKV@",
+                  "gif": null,
+                  "avgHueLight": "#30434e",
+                  "avgHueDark": "#34454e",
+                  "id": "0"
+                },
+                "imdbRatingValue": "5.7",
+                "hasResource": true,
+                "detailPath": "blade-runner-2099-WbNP50mH9K1",
+                "accessStrategy": null
+              },
+              "detailPath": "blade-runner-2099-WbNP50mH9K1"
+            }
+          ]
+        },
+        "opId": "10461121383645880",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 3,
+        "title": "Popular Series",
+        "subjects": [
+          {
+            "subjectId": "5074096615720375064",
+            "subjectType": 2,
+            "title": "The Lord of the Rings: The Rings of Power",
+            "releaseDate": "2022-09-01",
+            "duration": 0,
+            "genre": "Action,Adventure,Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/25/1545da23680d822c1889453c841051cb.jpg",
+              "width": 1080,
+              "height": 1920,
+              "size": 268506,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eeGi1B$i,qsTsm}BS2WWWWWWo1WWNbsnoKn%snWqWWj[e:oKsnWWa|",
+              "gif": null,
+              "avgHueLight": "#783417",
+              "avgHueDark": "#662a11",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.8",
+            "hasResource": true,
+            "detailPath": "the-lord-of-the-rings-the-rings-of-power-oWxADnOpP26",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "2845168888013275776",
+            "subjectType": 2,
+            "title": "Percy Jackson and the Olympians",
+            "releaseDate": "2023-12-19",
+            "duration": 0,
+            "genre": "Action,Adventure,Family",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/18/b69cf287e62a381347a901a2d52b6e96.jpg",
+              "width": 1600,
+              "height": 2000,
+              "size": 619370,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eUHK^8^$^*?axa}kNIazkCM|?bNKNeofRl%1j[o#t7ofj[NHRjWBjF",
+              "gif": null,
+              "avgHueLight": "#84735a",
+              "avgHueDark": "#665b4a",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.0",
+            "hasResource": true,
+            "detailPath": "percy-jackson-and-the-olympians-OxG19N1Uao3",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "1451012215674470592",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "1232643093049001320",
+        "detailPath": "eJvhCT8w3t1"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 3,
+        "title": "Popular Movie",
+        "subjects": [
+          {
+            "subjectId": "9168495427082149592",
+            "subjectType": 1,
+            "title": "Steps",
+            "releaseDate": "2026-11-20",
+            "duration": 6120,
+            "genre": "Animation,Adventure,Comedy",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/29/dc13e88d65fe4f5dbf96683ce7d31bce.jpg",
+              "width": 1500,
+              "height": 2222,
+              "size": 1925320,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eRBp-UkFM{t7MdRzfiNGWAa#DgjXnhR-x]M}adxaogoyt6V[o~t6RQ",
+              "gif": null,
+              "avgHueLight": "#51537d",
+              "avgHueDark": "#464766",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.7",
+            "hasResource": true,
+            "detailPath": "steps-qJ0VewZNhVa",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "432356853012649360",
+            "subjectType": 1,
+            "title": "Sidelined 3: End Game",
+            "releaseDate": "2026-01-01",
+            "duration": 5400,
+            "genre": "Romance",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/26/303a290d276490278436ed2ba83c1775.jpeg",
+              "width": 846,
+              "height": 1271,
+              "size": 128988,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eBAvd[Nb0g-Ur?9Gxa-oRjX7AG-U-BI;M|?GspNHf$slIUkCofn+oy",
+              "gif": null,
+              "avgHueLight": "#49372d",
+              "avgHueDark": "#49382f",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.1",
+            "hasResource": true,
+            "detailPath": "sidelined-3-end-game-0oWj1RkcWv",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "6012314409228453688",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "997144265920760504",
+        "detailPath": "8WtKSYJVEb1"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Adult Animation",
+        "subjects": [
+          {
+            "subjectId": "8697152315721245208",
+            "subjectType": 2,
+            "title": "Avatar: Seven Havens",
+            "releaseDate": "2026-10-09",
+            "duration": 0,
+            "genre": "Animation,Action,Adventure",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/29/f1095d60d77cbf8e0ea9736f6f39d8c8.jpg",
+              "width": 1650,
+              "height": 2550,
+              "size": 1383128,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eGA-3RXT5WxsV?{ea$J.oLW-HYr?ngRnxt7}s+obNxww9uWUtlf5ae",
+              "gif": null,
+              "avgHueLight": "#44595b",
+              "avgHueDark": "#48595b",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.1",
+            "hasResource": true,
+            "detailPath": "avatar-seven-havens-6RjmSI53tma",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "8434951818110719008",
+            "subjectType": 2,
+            "title": "Cyberpunk: Edgerunners",
+            "releaseDate": "2022-09-13",
+            "duration": 0,
+            "genre": "Anime,Action,Adventure",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/10/12/3f5e1147f2036a4e717d93363d26a685.jpg",
+              "width": 1080,
+              "height": 1350,
+              "size": 292310,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eWEfKH$*ItnitR*JbvEkNaOF?us:NfWER.%gW=S4R*ozbKaiRjaeWF",
+              "gif": null,
+              "avgHueLight": "#6a6262",
+              "avgHueDark": "#666363",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.3",
+            "hasResource": true,
+            "detailPath": "cyberpunk-edgerunners-Wl8UpVsa63a",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "1123103884744062160",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "3130672938110833528",
+        "detailPath": "ss3lpHWvgJ3"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Epic Fantasy",
+        "subjects": [
+          {
+            "subjectId": "2036860087691609120",
+            "subjectType": 2,
+            "title": "Game of Thrones",
+            "releaseDate": "2011-04-17",
+            "duration": 0,
+            "genre": "Action,Adventure,Drama",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/01/27/4d78066a556fd124f810aebdeaba98f3.jpg",
+              "width": 550,
+              "height": 824,
+              "size": 59491,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e26Hr=xt%h-oo#9ZRjM_M|V@01WBRORjjY~Wxu-;%LNG4nafIUNGxu",
+              "gif": null,
+              "avgHueLight": "#2f2c29",
+              "avgHueDark": "#2f2d2b",
+              "id": "0"
+            },
+            "imdbRatingValue": "9.2",
+            "hasResource": true,
+            "detailPath": "game-of-thrones-AQP5Q48Qsq2",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "5373384118887662624",
+            "subjectType": 2,
+            "title": "House of the Dragon",
+            "releaseDate": "2022-08-21",
+            "duration": 0,
+            "genre": "Action,Adventure,Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/03/ee53e864c995eed66c51609995af1907.jpg",
+              "width": 3000,
+              "height": 3750,
+              "size": 1513810,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e37wyj~VM|RjD*_3?a%LE19Z?axuWXM{IUxvt7oyM|NGM{azf+t7a{",
+              "gif": null,
+              "avgHueLight": "#3d392f",
+              "avgHueDark": "#3d3a32",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.2",
+            "hasResource": true,
+            "detailPath": "house-of-the-dragon-uTatZHG9Wo6",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "1645380704030674480",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "7219449993227633120",
+        "detailPath": "69DioFL9jB8"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Comedy",
+        "subjects": [
+          {
+            "subjectId": "587490095175978800",
+            "subjectType": 2,
+            "title": "Friends",
+            "releaseDate": "1994-09-22",
+            "duration": 0,
+            "genre": "Comedy,Romance",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/01/27/b2da364a48d800a3b603df85c7b60813.jpg",
+              "width": 680,
+              "height": 1000,
+              "size": 70837,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eEA^8$E2Sis:K7^+bxWZRjR*?wM{oen%o~NyxtWBRjaKo~xaNGsmW=",
+              "gif": null,
+              "avgHueLight": "#474040",
+              "avgHueDark": "#474343",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.9",
+            "hasResource": true,
+            "detailPath": "friends-QqM8Vz4IoH",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "5214997303169270584",
+            "subjectType": 2,
+            "title": "Georgie & Mandy's First Marriage",
+            "releaseDate": "2024-10-17",
+            "duration": 0,
+            "genre": "Comedy",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/19/11b56ec3a51fa1f1b300bd53833677f7.jpg",
+              "width": 1440,
+              "height": 1800,
+              "size": 703891,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "ecIWr*t7M{s+M|~9kDRln$axkqxaRkaeoc%MxtV[n$axW;ofa#WAod",
+              "gif": null,
+              "avgHueLight": "#956940",
+              "avgHueDark": "#664a2f",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.1",
+            "hasResource": true,
+            "detailPath": "georgie-and-mandys-first-marriage-kWSGTZ3Ked6",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "2039727146402204888",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "8785384881686725944",
+        "detailPath": "eT4hFwF9Zsa"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Teen Romance",
+        "subjects": [
+          {
+            "subjectId": "4148784774271983128",
+            "subjectType": 2,
+            "title": "Campus Drivers [English]",
+            "releaseDate": "2026-11-06",
+            "duration": 0,
+            "genre": "Drama,Romance",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/25/daf9e24bf221c3bda5d79127be18e368.jpg",
+              "width": 1382,
+              "height": 2048,
+              "size": 456570,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eQF~N@-:tk-;tk?vNGX7WCj[0MIoV@M|RQ9Fo1aKofWCaIxun%oft6",
+              "gif": null,
+              "avgHueLight": "#7a7076",
+              "avgHueDark": "#666164",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.3",
+            "hasResource": true,
+            "detailPath": "campus-drivers-english-ShHvTvEttW4",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "5431322108334862864",
+            "subjectType": 2,
+            "title": "Minerva Academy [English]",
+            "releaseDate": "2026-09-22",
+            "duration": 0,
+            "genre": "Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/09/21/af78383efdbe62bf4b520979008c7faf.jpg",
+              "width": 1080,
+              "height": 1350,
+              "size": 317436,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eABfU=%1E2sCs.xDs:W?SgXR0~NxWEf+Nt%gT0n4i_smMdSgtQJ8Sh",
+              "gif": null,
+              "avgHueLight": "#52443e",
+              "avgHueDark": "#524742",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.0",
+            "hasResource": true,
+            "detailPath": "minerva-academy-english-GjHEgvNvdt6",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "2241826179680462512",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "1746633591129342248",
+        "detailPath": "O9WkQQdB152"
+      },
+      {
+        "type": "FILTER",
+        "position": 4,
+        "title": "Categories",
+        "subjects": [],
+        "banner": null,
+        "opId": "3115175111800804544",
+        "url": "",
+        "liveList": [],
+        "filters": [
+          {
+            "title": "Hollywood",
+            "url": "",
+            "query": "type=/home/movieFilter&tabId=2&filterType={\"classify\":\"Hindi dub\",\"country\":\"United States\",\"genre\":\"All\",\"sort\":\"Latest\",\"year\":\"All\"}",
+            "image": {
+              "url": "https://pbcdn.aoneroom.com/image/2025/04/02/dbc193fc0290727df0844d57f30fffe7.jpg",
+              "width": 512,
+              "height": 276,
+              "size": 42023,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e34V%rIAROyFROyGRNo#oMbbRQoxkEV?kWp0awfljaWAWBf5ogaebH",
+              "gif": null,
+              "avgHueLight": "#203956",
+              "avgHueDark": "#243a56",
+              "id": "0"
+            }
+          },
+          {
+            "title": "Bollywood",
+            "url": "",
+            "query": "type=/home/movieFilter&tabId=2&filterType={\"classify\":\"All\",\"country\":\"India\",\"genre\":\"All\",\"sort\":\"Latest\",\"year\":\"All\"}",
+            "image": {
+              "url": "https://pbcdn.aoneroom.com/image/2025/04/02/e5f1f22319d9558b2b07d05ce2dd6496.jpg",
+              "width": 512,
+              "height": 276,
+              "size": 34704,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eA8|P70i-nnmR*Iv$~RmbHjZWCs:WCoeayxaWEj?jbfkWFoca#ayj[",
+              "gif": null,
+              "avgHueLight": "#473449",
+              "avgHueDark": "#483649",
+              "id": "0"
+            }
+          },
+          {
+            "title": "Western",
+            "url": "",
+            "query": "type=/home/movieFilter&tabId=5&filterType={\"classify\":\"Hindi dub\",\"country\":\"United States\",\"genre\":\"All\",\"sort\":\"Latest\",\"year\":\"All\"}",
+            "image": {
+              "url": "https://pbcdnw.aoneroom.com/image/2025/04/02/357ab8bc6e7adf2bcd2a9f32b78cd558.jpg",
+              "width": 512,
+              "height": 276,
+              "size": 27761,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e9A8[M0$xsnQxY-AI=oxWEs-jHs.Nbs.ay$%R+bajZa|oLWCoLazj?",
+              "gif": null,
+              "avgHueLight": "#532616",
+              "avgHueDark": "#53281a",
+              "id": "0"
+            }
+          },
+          {
+            "title": "K-Drama",
+            "url": "",
+            "query": "type=/home/movieFilter&tabId=5&filterType={\"classify\":\"All\",\"country\":\"Korea\",\"genre\":\"All\",\"sort\":\"Latest\",\"year\":\"All\"}",
+            "image": {
+              "url": "https://pbcdnw.aoneroom.com/image/2025/04/02/ce5b981c0f19fdd92001027d88874007.jpg",
+              "width": 512,
+              "height": 276,
+              "size": 32031,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e8Avw-0gaKogNF%MaiM_t7s;jvk9Rjt7WUxbazj[WBayofWXaxazs;",
+              "gif": null,
+              "avgHueLight": "#584960",
+              "avgHueDark": "#5a4d60",
+              "id": "0"
+            }
+          }
+        ],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Superhero Series",
+        "subjects": [
+          {
+            "subjectId": "4994654846008578576",
+            "subjectType": 2,
+            "title": "VisionQuest",
+            "releaseDate": "2026-10-13",
+            "duration": 0,
+            "genre": "Action,Drama,Sci-Fi",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/25/f9d07617d501f0b84a5d84cb6b10db65.jpg",
+              "width": 1086,
+              "height": 1609,
+              "size": 319479,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e6A+]ERR02%19x?FIrRkxDkAMzENX8xZxC~TNHMzxZIqW?oLaKn$xs",
+              "gif": null,
+              "avgHueLight": "#573c26",
+              "avgHueDark": "#573e2a",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.7",
+            "hasResource": true,
+            "detailPath": "visionquest-ckrGvttzXW5",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "7876999319520708224",
+            "subjectType": 2,
+            "title": "Lanterns",
+            "releaseDate": "2026-08-16",
+            "duration": 0,
+            "genre": "Action,Adventure,Crime",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/08/23/5955a61baab9872682d7a6bcf5d4342d.jpg",
+              "width": 1080,
+              "height": 1396,
+              "size": 160619,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eHDc:Mt74ojIx@_Lj[axjbIVoMoyj[a|D*.6oeD*WVt7DjV[oyWBt7",
+              "gif": null,
+              "avgHueLight": "#65745e",
+              "avgHueDark": "#5c6657",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.0",
+            "hasResource": true,
+            "detailPath": "lanterns-yrpqwiUJSn9",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "3268365419744324784",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "7317586330186645624",
+        "detailPath": "Mqd1BUCCyI8"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "BL Story",
+        "subjects": [
+          {
+            "subjectId": "277269076836241096",
+            "subjectType": 2,
+            "title": "The Grim Lover",
+            "releaseDate": "2026-01-01",
+            "duration": 0,
+            "genre": "Fantasy",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/01/30/570b5af59a7658c2dbbe406d188518cd.jpg",
+              "width": 3277,
+              "height": 4096,
+              "size": 908582,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e47_1p?I9F?ceo_4_3ogIUofx]%LM_9FNF_NRjITozM_-p%No#s;xu",
+              "gif": null,
+              "avgHueLight": "#383a4a",
+              "avgHueDark": "#3b3d4a",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.5",
+            "hasResource": true,
+            "detailPath": "the-grim-lover-yJMqhAvTtk",
+            "accessStrategy": null
+          },
+          {
+            "subjectId": "2466256951248831984",
+            "subjectType": 2,
+            "title": "Fool in Love",
+            "releaseDate": "2026-10-08",
+            "duration": 0,
+            "genre": "Drama",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/10/08/c7670049cec0efe7183bb0351b149d56.jpg",
+              "width": 1439,
+              "height": 1800,
+              "size": 230379,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e89Ziy~B%2oz%2NaI:S4RkRk9aaz-U%1s:NGt7o0R*t7SxIo9aIoV@",
+              "gif": null,
+              "avgHueLight": "#453430",
+              "avgHueDark": "#453632",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.0",
+            "hasResource": true,
+            "detailPath": "fool-in-love-OHf7REWtbW2",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "3492841713671065136",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "8892055635953697752",
+        "detailPath": "EMCZqYXHRAa"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Bet+",
+        "subjects": [
+          {
+            "subjectId": "1018086181784933408",
+            "subjectType": 2,
+            "title": "Sistas",
+            "releaseDate": "2019-10-23",
+            "duration": 0,
+            "genre": "Comedy,Drama,Romance",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/27/9aa429f2127c5b91556f4f43311b3edb.jpg",
+              "width": 2160,
+              "height": 2880,
+              "size": 847546,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eGCPePIpV@soM{}@Ip%MoLs:^jIpt6ofoM?HM|ayofRjD*RkkDf*of",
+              "gif": null,
+              "avgHueLight": "#554c41",
+              "avgHueDark": "#554d45",
+              "id": "0"
+            },
+            "imdbRatingValue": "5.7",
+            "hasResource": true,
+            "detailPath": "sistas-WvtmA9qQcd1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "7638377634019562528",
+            "subjectType": 2,
+            "title": "The Oval",
+            "releaseDate": "2019-10-23",
+            "duration": 0,
+            "genre": "Crime,Drama,Thriller",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/09/08/ea460ccd7bf04a7a6b1c5575afdab60a.jpg",
+              "width": 1920,
+              "height": 2880,
+              "size": 674032,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e8AlLhjYEg^5V[,HjFofxFNG1JbIM|EhxZKOShWVNusmIVWBxZn%xZ",
+              "gif": null,
+              "avgHueLight": "#4e2922",
+              "avgHueDark": "#4e2c26",
+              "id": "0"
+            },
+            "imdbRatingValue": "4.5",
+            "hasResource": true,
+            "detailPath": "the-oval-Me5h4IJQf69",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "3766998340987253968",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "3741804521853438336",
+        "detailPath": "CrWDuWgvps4"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Action&Thriller",
+        "subjects": [
+          {
+            "subjectId": "82258967610676552",
+            "subjectType": 2,
+            "title": "Neagley",
+            "releaseDate": "2026-09-16",
+            "duration": 0,
+            "genre": "Action,Crime,Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/09/14/cae6bf74aeb0d6411d531ca0bedd36b1.jpg",
+              "width": 604,
+              "height": 755,
+              "size": 135893,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eMFEid~VNfV[E2^*-ptQs:sm5TNHX8xu%LE2RjWCW=ozNKoexCRjWB",
+              "gif": null,
+              "avgHueLight": "#735035",
+              "avgHueDark": "#664933",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.9",
+            "hasResource": true,
+            "detailPath": "neagley-kgfRKfjK46",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "7204616799684888000",
+            "subjectType": 2,
+            "title": "Paris Has Fallen",
+            "releaseDate": "2024-12-06",
+            "duration": 0,
+            "genre": "Action,Drama",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/10/29/df4a35a3cf60475e3ca87a43a12cc816.jpg",
+              "width": 1944,
+              "height": 2880,
+              "size": 664507,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eGEB?BE3^Kr=S2?F0hxuIpNytmR%NHWBt6xa$zM|o0s.9aXRRkS3bH",
+              "gif": null,
+              "avgHueLight": "#6b5542",
+              "avgHueDark": "#665343",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.5",
+            "hasResource": true,
+            "detailPath": "paris-has-fallen-MECZzYIddA8",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "4193943104099176288",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "6978603205429526968",
+        "detailPath": "GbnjaUK4wj8"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Gangster",
+        "subjects": [
+          {
+            "subjectId": "149973373144159000",
+            "subjectType": 2,
+            "title": "Snowfall",
+            "releaseDate": "2017-07-05",
+            "duration": 0,
+            "genre": "Crime,Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/01/27/bd0959b7ce517e11ee5a4294e987317c.jpg",
+              "width": 800,
+              "height": 1200,
+              "size": 149842,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e67J;exwMtjLXVIwr?Szj^OXR2NFtBbDrUkZt8SzV@i^ojR*abT1Ou",
+              "gif": null,
+              "avgHueLight": "#311b33",
+              "avgHueDark": "#321e33",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.5",
+            "hasResource": true,
+            "detailPath": "snowfall-6JvIRkxS4b",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "4006958073083480920",
+            "subjectType": 2,
+            "title": "Peaky Blinders",
+            "releaseDate": "2014-09-30",
+            "duration": 0,
+            "genre": "Crime,Drama",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/01/27/10295919bb6d968ca4f1d424d08391da.jpg",
+              "width": 1000,
+              "height": 1500,
+              "size": 122935,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eLATfu?Z-:t6WC~p?G-:t6R*?a-:t6fkayxuxuWBWBofRkofj]WCof",
+              "gif": null,
+              "avgHueLight": "#3a3c40",
+              "avgHueDark": "#3c3e40",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.7",
+            "hasResource": true,
+            "detailPath": "peaky-blinders-Ii0kbUrUZL4",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "7083055041615381128",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "5475136475249497544",
+        "detailPath": "61z1g0mbsw6"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 4,
+        "title": "Teen Fantasy",
+        "subjects": [
+          {
+            "subjectId": "2845168888013275776",
+            "subjectType": 2,
+            "title": "Percy Jackson and the Olympians",
+            "releaseDate": "2023-12-19",
+            "duration": 0,
+            "genre": "Action,Adventure,Family",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/18/b69cf287e62a381347a901a2d52b6e96.jpg",
+              "width": 1600,
+              "height": 2000,
+              "size": 619370,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eUHK^8^$^*?axa}kNIazkCM|?bNKNeofRl%1j[o#t7ofj[NHRjWBjF",
+              "gif": null,
+              "avgHueLight": "#84735a",
+              "avgHueDark": "#665b4a",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.0",
+            "hasResource": true,
+            "detailPath": "percy-jackson-and-the-olympians-OxG19N1Uao3",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "575375178381902192",
+            "subjectType": 2,
+            "title": "The Institute",
+            "releaseDate": "2025-07-13",
+            "duration": 0,
+            "genre": "Horror,Sci-Fi,Thriller",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/03/2337f74edcac44a82280f086da840604.jpg",
+              "width": 3036,
+              "height": 4498,
+              "size": 983752,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e88z#@t7Ipj[t7yXWCt7j]WC0NV[skR*WB4pjFslofRjJ7bFRkt6j[",
+              "gif": null,
+              "avgHueLight": "#3b3e34",
+              "avgHueDark": "#3c3e36",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.7",
+            "hasResource": true,
+            "detailPath": "the-institute-GXFdSFUdvG",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "8649322549521937616",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "6934224112055632896",
+        "detailPath": "YeIMX4QOeg8"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 5,
+        "title": "Popular Movie",
+        "subjects": [],
+        "banner": null,
+        "opId": "3614413740470423952",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 5,
+        "title": "K-Drama",
+        "subjects": [
+          {
+            "subjectId": "579116273137862480",
+            "subjectType": 2,
+            "title": "The Remarried Empress",
+            "releaseDate": "2026-11-04",
+            "duration": 0,
+            "genre": "Drama,Fantasy,History",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
+              "width": 1080,
+              "height": 1350,
+              "size": 240023,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eEDbj8~B56ShIUEKkVs;M|ofO@S$RkRjj[aLRQRjofoenO$*xtoyt7",
+              "gif": null,
+              "avgHueLight": "#684e4b",
+              "avgHueDark": "#66504e",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.2",
+            "hasResource": true,
+            "detailPath": "the-remarried-empress-aVOAhKemMG",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "1397218597474291624",
+            "subjectType": 2,
+            "title": "The Blue Road",
+            "releaseDate": "2026-11-20",
+            "duration": 0,
+            "genre": "Crime,Drama,Mystery",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/27/0845e9e4ba13f7beab11be544e02b491.jpg",
+              "width": 1080,
+              "height": 1350,
+              "size": 1430340,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eDBDmG%1avozIU.9smt5V@WqS4aekCayRjD$ozj^V@WA00WVtRt7xu",
+              "gif": null,
+              "avgHueLight": "#4e5562",
+              "avgHueDark": "#525862",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.1",
+            "hasResource": true,
+            "detailPath": "the-blue-road-4CQwuW6hdF1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "7542447566999749608",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "4380734070238626200",
+        "detailPath": "KNhvsW7OBd5"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 6,
+        "title": "Nollywood",
+        "subjects": [],
+        "banner": null,
+        "opId": "1819166339009859976",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "APPOINTMENT_LIST",
+        "position": 6,
+        "title": "Coming Soon",
+        "subjects": [
+          {
+            "subjectId": "3569432078754139560",
+            "subjectType": 1,
+            "title": "Whalefall",
+            "releaseDate": "2026-10-15",
+            "duration": 6300,
+            "genre": "Adventure,Drama,Thriller",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/26/af1408e417c70cb86116b0650adb76bc.jpg",
+              "width": 2025,
+              "height": 3000,
+              "size": 653547,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eK43=TkCQ-V@oHu6j[VZaeobpxf6VZjtoclAaea0kCj?XAadjZozf*",
+              "gif": null,
+              "avgHueLight": "#163b4c",
+              "avgHueDark": "#193c4c",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.6",
+            "hasResource": true,
+            "detailPath": "whalefall-m1hYZph2Gf4",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "3393086452140493080",
+            "subjectType": 2,
+            "title": "Trinity",
+            "releaseDate": "2026-12-01",
+            "duration": 0,
+            "genre": "Drama,Thriller",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/26/a4e610524c95dc062cab140446bea1ca.jpg",
+              "width": 450,
+              "height": 630,
+              "size": 51796,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eD8EPY4T%gIUxGx]RPX8s.RjM{axxbazWUIoxaaLozjZIoxuM{ofaz",
+              "gif": null,
+              "avgHueLight": "#303a44",
+              "avgHueDark": "#333c44",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.9",
+            "hasResource": false,
+            "detailPath": "trinity-QuqbPL3nE24",
+            "accessStrategy": null
+          }
+        ],
+        "banner": null,
+        "opId": "7142882096728997984",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 6,
+        "title": "C-Drama",
+        "subjects": [
+          {
+            "subjectId": "1403027945542800608",
+            "subjectType": 2,
+            "title": "Sunshine Through the Rain",
+            "releaseDate": "2026-11-06",
+            "duration": 0,
+            "genre": "Drama,Romance",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/27/a7a599bf0a5758d738e8e4cddf440bb2-s.jpg",
+              "width": 2000,
+              "height": 3000,
+              "size": 361890,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "ePIFua-;Rht7M|M{M{oIaeWC.TMxe-t7aykDRkV?t6WBMxM{M{RiV[",
+              "gif": null,
+              "avgHueLight": "#7a8f99",
+              "avgHueDark": "#556066",
+              "id": "0"
+            },
+            "imdbRatingValue": "8.8",
+            "hasResource": true,
+            "detailPath": "sunshine-through-the-rain-g8O3ZLJSDF1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "1285988624290461784",
+            "subjectType": 2,
+            "title": "When I Meet the Moon",
+            "releaseDate": "2023-01-02",
+            "duration": 0,
+            "genre": "Drama,Romance",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/01/26/96db0dd052975a43d1f256e4a7518da4.jpg",
+              "width": 680,
+              "height": 1000,
+              "size": 66085,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eSFFHZ%2tlR*t7~Wxa%gNHt7tRay-:WBt7bIWVofxaxaM|ofn%j[of",
+              "gif": null,
+              "avgHueLight": "#766761",
+              "avgHueDark": "#665c58",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.0",
+            "hasResource": true,
+            "detailPath": "when-i-meet-the-moon-uz2haTaQZw1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "8192271219937495408",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "173752404280836544",
+        "detailPath": "KPAZTvQMPc"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 7,
+        "title": "Popular Series",
+        "subjects": [],
+        "banner": null,
+        "opId": "4208607416306520240",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 7,
+        "title": "Anime[English Dubbed]",
+        "subjects": [
+          {
+            "subjectId": "7459884463091499088",
+            "subjectType": 2,
+            "title": "Black Clover [English]",
+            "releaseDate": "2017-10-03",
+            "duration": 0,
+            "genre": "Anime,Action,Adventure",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2024/04/15/386a86ed69fea9bcb84146ae4ef90c98.jpg",
+              "width": 640,
+              "height": 960,
+              "size": 146997,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eKGbS3?bIos+t6?wo#M{M|oM_2xtRiWBRkx^ayM{WCt7n-M{IVWVof",
+              "gif": null,
+              "avgHueLight": "#857861",
+              "avgHueDark": "#665d4e",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.1",
+            "hasResource": true,
+            "detailPath": "black-clover-english-4Q7h8lHl4T8",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "3984321945629247112",
+            "subjectType": 2,
+            "title": "One Piece [English]",
+            "releaseDate": "2025-01-01",
+            "duration": 0,
+            "genre": "Anime,Action,Adventure",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/18/ef6eba759eb1d35fe0995a1e4737cb4b.jpg",
+              "width": 1024,
+              "height": 1407,
+              "size": 325819,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eOIXR0xbx]tRo#IIRjS*WBoL1SoekDRoV@EobIMxNIX7T3NHt5s9oc",
+              "gif": null,
+              "avgHueLight": "#90797d",
+              "avgHueDark": "#66595c",
+              "id": "0"
+            },
+            "imdbRatingValue": "9.0",
+            "hasResource": true,
+            "detailPath": "one-piece-english-OJafGbGekK4",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "5992193223496810920",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "62133389738001440",
+        "detailPath": "0UA0warzA4"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 8,
+        "title": "Action Movies",
+        "subjects": [
+          {
+            "subjectId": "1050173597374890184",
+            "subjectType": 1,
+            "title": "Street Fighter",
+            "releaseDate": "2026-10-16",
+            "duration": 7200,
+            "genre": "Action",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/27/7df09fbd7d0d16fbafb1c975ade5d759.jpg",
+              "width": 878,
+              "height": 1300,
+              "size": 436755,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eKGQC5}[o#-VWrn4V?rqM|ax5Rn5R*OAxDX-TKFytRt79taJv}V@W.",
+              "gif": null,
+              "avgHueLight": "#7a4129",
+              "avgHueDark": "#663926",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.1",
+            "hasResource": true,
+            "detailPath": "street-fighter-2DhSc6ZNzf1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "3747168628379206984",
+            "subjectType": 1,
+            "title": "The Last Temptation of Becky",
+            "releaseDate": "2026-11-04",
+            "duration": 5340,
+            "genre": "Action,Comedy,Horror",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/07/ccf15a0786e35683255956343bb9973a.jpg",
+              "width": 2406,
+              "height": 3471,
+              "size": 1338476,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eACq#,%K0fIVBT[a$hF?j?OYEyw]ofXRR+$xbuspNaJ7m:R+K0jYS~",
+              "gif": null,
+              "avgHueLight": "#612925",
+              "avgHueDark": "#612d29",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.5",
+            "hasResource": true,
+            "detailPath": "the-last-temptation-of-becky-wi7qU2t4Os4",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "2451926499734210328",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "7269188813871016696",
+        "detailPath": "4op2RuDXYE8"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 9,
+        "title": "Free Now!",
+        "subjects": [
+          {
+            "subjectId": "2644626977411455904",
+            "subjectType": 1,
+            "title": "Apocalypse Z: El principio del fin [English]",
+            "releaseDate": "2024-10-31",
+            "duration": 7020,
+            "genre": "Action,Horror,Sci-Fi",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/01/26/c0ef1ab2a75ed365e597a69dfd36fc32.jpg",
+              "width": 810,
+              "height": 1200,
+              "size": 154286,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "efFFviWBM|t6WB~oWBWVofWV?aazayofay-:a{fkj]WC%1j[fjjuoe",
+              "gif": null,
+              "avgHueLight": "#717763",
+              "avgHueDark": "#626659",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.1",
+            "hasResource": true,
+            "detailPath": "apocalypse-z-el-principio-del-fin-english-IC6BLZ0qm93",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "4780148614284956296",
+            "subjectType": 2,
+            "title": "Dead-End Job",
+            "releaseDate": "2026-10-30",
+            "duration": 0,
+            "genre": "Drama,Fantasy,Horror",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/26/1c5d87568d0cada1cf3bb5cc7532d615.jpg",
+              "width": 1500,
+              "height": 2222,
+              "size": 612688,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eG7x%Jx[bJn$j^*HX8kEoKbcx-nio#kWX9s8jFaebbkCV{X9aKnln%",
+              "gif": null,
+              "avgHueLight": "#334c46",
+              "avgHueDark": "#364c47",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.9",
+            "hasResource": true,
+            "detailPath": "dead-end-job-oAmYsY887H5",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "366419608846457328",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "8698400840165509800",
+        "detailPath": "MsmxcHCLyma"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 9,
+        "title": "Horror Movies",
+        "subjects": [
+          {
+            "subjectId": "7920101970088969040",
+            "subjectType": 1,
+            "title": "Breeder",
+            "releaseDate": "2026-10-28",
+            "duration": 5880,
+            "genre": "Horror,Thriller",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/17/239554840202b55e4b054b13aaffdd97.jpg",
+              "width": 1172,
+              "height": 1832,
+              "size": 175585,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eIAlwixZEMS30#xFs.WqWVR*9wbHs.WC-nbIbHazjZs.R+fQs.oLWC",
+              "gif": null,
+              "avgHueLight": "#443021",
+              "avgHueDark": "#443224",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.7",
+            "hasResource": true,
+            "detailPath": "breeder-6TS0gDm94r9",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "1459506971643629432",
+            "subjectType": 1,
+            "title": "Other Mommy",
+            "releaseDate": "2026-10-09",
+            "duration": 5580,
+            "genre": "Horror,Thriller",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/27/ef82d832f15da1ab53ea6e624a99d26a.jpg",
+              "width": 3158,
+              "height": 5000,
+              "size": 1336024,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eEE9rl$QvhAWBTtkfkVsR*xG3BODI:wd,se.N]kCsnayIpayxaj[R*",
+              "gif": null,
+              "avgHueLight": "#6d1515",
+              "avgHueDark": "#661717",
+              "id": "0"
+            },
+            "imdbRatingValue": "5.3",
+            "hasResource": true,
+            "detailPath": "other-mommy-84S8sHyyOJ1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "1940602949248369632",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "8614980535946986176",
+        "detailPath": "O3nXxsxHoga"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 9,
+        "title": "K-Drama",
+        "subjects": [],
+        "banner": null,
+        "opId": "3742568417757385992",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 9,
+        "title": "Anime",
+        "subjects": [],
+        "banner": null,
+        "opId": "5407422536256737456",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "Romantic Movie",
+        "subjects": [],
+        "banner": null,
+        "opId": "2011286204754315696",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "Action Movie",
+        "subjects": [],
+        "banner": null,
+        "opId": "2518222637810208944",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "C-Drama",
+        "subjects": [],
+        "banner": null,
+        "opId": "2882943838883039664",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "",
+        "detailPath": ""
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "🔥Hot Short TV",
+        "subjects": [
+          {
+            "subjectId": "8616684100902086880",
+            "subjectType": 7,
+            "title": "The Holy Covenant Prophet",
+            "releaseDate": "2026-10-19",
+            "duration": 0,
+            "genre": "Modern Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/10/19/095230bb7d93dd1f9a9bf355e6a37403.jpeg",
+              "width": 1064,
+              "height": 1420,
+              "size": 194287,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e98|-LjZRkRkM{_NWBIoWBRjxuRjD%t7ofxZRjD%xut7E3WCM{xuxu",
+              "gif": null,
+              "avgHueLight": "#403b38",
+              "avgHueDark": "#403c3b",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.6",
+            "hasResource": true,
+            "detailPath": "the-holy-covenant-prophet-ipIEXFhvwga",
+            "accessStrategy": null
+          },
+          {
+            "subjectId": "7583670936373979360",
+            "subjectType": 7,
+            "title": "Hidden in the Medal:My Million-Dollar Revenge",
+            "releaseDate": "2026-10-19",
+            "duration": 0,
+            "genre": "Modern Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/10/19/a9fd2ad95c75e0b549bacedd44455729.jpeg",
+              "width": 1064,
+              "height": 1420,
+              "size": 210076,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e89%SL%M9Zs;I@^,xaxYkWNd0gWB%KI;az0gNGjFM|s.5SNHax%1xY",
+              "gif": null,
+              "avgHueLight": "#413841",
+              "avgHueDark": "#413a41",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.8",
+            "hasResource": true,
+            "detailPath": "hidden-in-the-medal-my-million-dollar-revenge-KNh6sCbid29",
+            "accessStrategy": null
+          }
+        ],
+        "banner": null,
+        "opId": "4322548590817198760",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "7844144696607102784",
+        "detailPath": "OhEcLeugsl9"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "Trending Short Drama",
+        "subjects": [
+          {
+            "subjectId": "1497867462384180128",
+            "subjectType": 7,
+            "title": "The Mermaid's Tear",
+            "releaseDate": "2026-11-01",
+            "duration": 0,
+            "genre": "Modern Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/20/dbb4c326846d080bed1713c43380807b.jpg",
+              "width": 1080,
+              "height": 1440,
+              "size": 121603,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e9Bz969X1*^k56@=S0EfQ,cD4-rXrWOt%1%~o~aKNetRnOx]NHNG$z",
+              "gif": null,
+              "avgHueLight": "#525462",
+              "avgHueDark": "#565862",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.7",
+            "hasResource": true,
+            "detailPath": "the-mermaids-tear-uzE9rEqfEM1",
+            "accessStrategy": null
+          },
+          {
+            "subjectId": "4292380305664758512",
+            "subjectType": 7,
+            "title": "The Bride They Gave the Beast",
+            "releaseDate": "2026-11-04",
+            "duration": 0,
+            "genre": "Modern Drama",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/07/1b6559567c0f923e6d998ec0c9096170.jpg",
+              "width": 1080,
+              "height": 1440,
+              "size": 117480,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e79Z+S?FEPIVM|~p-oxtIoM{%gxt%0s-M|-.xte:s-M|S1oeRjR*jb",
+              "gif": null,
+              "avgHueLight": "#443c34",
+              "avgHueDark": "#443e37",
+              "id": "0"
+            },
+            "imdbRatingValue": "7.2",
+            "hasResource": true,
+            "detailPath": "the-bride-they-gave-the-beast-Wb5LXm89575",
+            "accessStrategy": null
+          }
+        ],
+        "banner": null,
+        "opId": "6623009193186448776",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "2951168121995940264",
+        "detailPath": "OnTDsKDn0w3"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "Must-watch Black Shows",
+        "subjects": [
+          {
+            "subjectId": "1018086181784933408",
+            "subjectType": 2,
+            "title": "Sistas",
+            "releaseDate": "2019-10-23",
+            "duration": 0,
+            "genre": "Comedy,Drama,Romance",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/27/9aa429f2127c5b91556f4f43311b3edb.jpg",
+              "width": 2160,
+              "height": 2880,
+              "size": 847546,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eGCPePIpV@soM{}@Ip%MoLs:^jIpt6ofoM?HM|ayofRjD*RkkDf*of",
+              "gif": null,
+              "avgHueLight": "#554c41",
+              "avgHueDark": "#554d45",
+              "id": "0"
+            },
+            "imdbRatingValue": "5.7",
+            "hasResource": true,
+            "detailPath": "sistas-WvtmA9qQcd1",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "2781623667900437536",
+            "subjectType": 2,
+            "title": "All the Queen's Men",
+            "releaseDate": "2021-09-09",
+            "duration": 0,
+            "genre": "Crime,Drama,Romance",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/18/a6c82cfc1d0854eb3c96bcf997df5924.jpg",
+              "width": 2000,
+              "height": 3000,
+              "size": 1249430,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e88f.osjn1$-aK}uf4W9s=R*EcWZJDNYNbA9bKI^R#NaE1oNs;jWoL",
+              "gif": null,
+              "avgHueLight": "#382425",
+              "avgHueDark": "#382627",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.7",
+            "hasResource": true,
+            "detailPath": "all-the-queens-men-KZRjzyGRtj3",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 2,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "6956721858884814888",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "8505361996374835640",
+        "detailPath": "8Y0h9BbEi8a"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 10,
+        "title": "💓Romance 💓",
+        "subjects": [
+          {
+            "subjectId": "432356853012649360",
+            "subjectType": 1,
+            "title": "Sidelined 3: End Game",
+            "releaseDate": "2026-01-01",
+            "duration": 5400,
+            "genre": "Romance",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/26/303a290d276490278436ed2ba83c1775.jpeg",
+              "width": 846,
+              "height": 1271,
+              "size": 128988,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "eBAvd[Nb0g-Ur?9Gxa-oRjX7AG-U-BI;M|?GspNHf$slIUkCofn+oy",
+              "gif": null,
+              "avgHueLight": "#49372d",
+              "avgHueDark": "#49382f",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.1",
+            "hasResource": true,
+            "detailPath": "sidelined-3-end-game-0oWj1RkcWv",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "7774660775821954096",
+            "subjectType": 1,
+            "title": "Sidelined 2: Intercepted",
+            "releaseDate": "2025-11-27",
+            "duration": 6060,
+            "genre": "Romance,Sport",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/01/26/a54831f56a5756ec32ea71a928b7859f.jpg",
+              "width": 1728,
+              "height": 2160,
+              "size": 402232,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e7AK8bKhGZ=gTI9GnjkYNt%25h$*VDEfn5DPV[Qmw^In8^NZ.7$jtl",
+              "gif": null,
+              "avgHueLight": "#444b52",
+              "avgHueDark": "#484d52",
+              "id": "0"
+            },
+            "imdbRatingValue": "5.3",
+            "hasResource": true,
+            "detailPath": "sidelined-2-intercepted-6VDaxQM1kg9",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "8459011793795666560",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "9139789616411735224",
+        "detailPath": "uXkgMCFkaTa"
+      },
+      {
+        "type": "SUBJECTS_MOVIE",
+        "position": 11,
+        "title": "🔔🎄Christmas Movies 2026",
+        "subjects": [
+          {
+            "subjectId": "4617010019622704664",
+            "subjectType": 1,
+            "title": "Guarding Stars ",
+            "releaseDate": "2026-11-18",
+            "duration": 6600,
+            "genre": "Comedy,Drama,Romance",
+            "cover": {
+              "url": "https://pbcdn.aoneroom.com/image/2026/11/22/c195e4390b4a6964b7efab2ee3ae5d79.jpg",
+              "width": 1408,
+              "height": 1760,
+              "size": 238056,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "ehIFG9-;-;tRR*xuRjtQt7Rj~qRPRjkCf6t8j@WBoft7xvofj[ofof",
+              "gif": null,
+              "avgHueLight": "#828d8f",
+              "avgHueDark": "#616566",
+              "id": "0"
+            },
+            "imdbRatingValue": "6.2",
+            "hasResource": true,
+            "detailPath": "guarding-stars-8MitVwcX3v5",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          },
+          {
+            "subjectId": "1885450268641216864",
+            "subjectType": 1,
+            "title": "Clashing Through the Snow",
+            "releaseDate": "2026-11-23",
+            "duration": 6420,
+            "genre": "Comedy,Romance",
+            "cover": {
+              "url": "https://pbcdnw.aoneroom.com/image/2026/11/29/a70442a626a1e056498a92f080eccdfa.jpg",
+              "width": 1080,
+              "height": 1350,
+              "size": 192621,
+              "format": "jpg",
+              "thumbnail": "",
+              "blurHash": "e7BoBjxtukVuRj[Vj?JBn+S}MdRkXmxZt7%2WVWUt6RQ9uR+%0xst7",
+              "gif": null,
+              "avgHueLight": "#5d2927",
+              "avgHueDark": "#5d2c2b",
+              "id": "0"
+            },
+            "imdbRatingValue": "5.7",
+            "hasResource": true,
+            "detailPath": "clashing-through-the-snow-AQVuXiHnhf2",
+            "accessStrategy": {
+              "ruleType": 1,
+              "requiredVipLevel": 1,
+              "freeEpisodeCount": 0,
+              "previewSeconds": 300
+            }
+          }
+        ],
+        "banner": null,
+        "opId": "3157164717836226984",
+        "url": "",
+        "liveList": [],
+        "filters": [],
+        "customData": null,
+        "genreTopId": "4771418302981753176",
+        "detailPath": "0wUTPW49tG5"
+      }
+    ]
+  }
+}

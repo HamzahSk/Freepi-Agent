@@ -11,7 +11,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Fetches the public script registry and keeps the last valid manifest and scripts on disk. */
-class ScrapeScriptLoader(context: Context, private val moduleStore: SourceModuleStore? = null) {
+class ScrapeScriptLoader(private val context: Context, private val moduleStore: SourceModuleStore? = null) {
     private val cacheDir = File(context.applicationContext.filesDir, "movie-source").apply { mkdirs() }
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -23,6 +23,17 @@ class ScrapeScriptLoader(context: Context, private val moduleStore: SourceModule
     @Synchronized
     fun script(request: ScrapeRequest, requestId: String): String {
         val kind = request.kind.name.lowercase()
+        if (request.kind == ScrapeKind.STREAM) {
+            val observer = context.assets.open("scrape/stream-observer.js").bufferedReader().use { it.readText() }
+            return buildString {
+                append("window.__freepiRequestId=").append(JSONObject.quote(requestId)).append(";\n")
+                append("window.__freepiRequestUrl=").append(JSONObject.quote(request.url)).append(";\n")
+                append("window.__freepiProviderUrl=").append(JSONObject.quote(request.streamProviderUrl ?: request.url)).append(";\n")
+                append("window.__freepiMaxDepth=").append(request.streamMaxDepth.coerceIn(0, 32)).append(";\n")
+                append("window.__freepiDeadline=").append(System.currentTimeMillis() + request.timeoutMs - 1_000).append(";\n")
+                append(observer)
+            }
+        }
         val manifest = loadManifest()
         val source = manifest.getJSONArray("sources").let { sources ->
             (0 until sources.length()).mapNotNull { sources.optJSONObject(it) }

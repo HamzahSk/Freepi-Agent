@@ -2,13 +2,13 @@ package rofil.movie.app.data.scrape
 
 import org.json.JSONObject
 import rofil.movie.app.data.model.*
-import rofil.movie.app.data.remote.StreamResolutionException
 
 /** Generic normalized-envelope adapter. Routes and source operations belong to remote modules. */
 class RemoteCatalogDataSource(
     private val runtime: RemoteSourceRuntime,
     private val selectedSource: () -> String,
     private val mapper: ScrapeMapper = ScrapeMapper(),
+    private val streamValidator: StreamResponseValidator = StreamResponseValidator(),
 ) : CatalogDataSource, StreamProvider {
     private suspend fun call(operation: String, kind: ScrapeKind, args: JSONObject, sourceId: String = selectedSource()): ScrapeEnvelope {
         val raw = runtime.execute(sourceId, operation, args)
@@ -39,7 +39,7 @@ class RemoteCatalogDataSource(
     }
     override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream {
         val envelope = call("stream", ScrapeKind.STREAM, JSONObject().put("url", detail.slug).put("source", JSONObject()
-            .put("embedUrl", source.embedUrl).put("decodedUrl", source.decodedUrl).put("provider", source.provider)).put("pageUrl", detail.url))
+            .put("embedUrl", source.embedUrl).put("decodedUrl", source.decodedUrl).put("provider", source.provider)).put("pageUrl", detail.url), source.sourceId)
         return mapStream(envelope, source)
     }
 
@@ -48,20 +48,6 @@ class RemoteCatalogDataSource(
         return mapStream(ScrapeValidator.parseEnvelope(raw, ScrapeKind.STREAM), source)
     }
 
-    private fun mapStream(envelope: ScrapeEnvelope, source: StreamSource): ResolvedStream {
-        val data = ScrapeValidator.requireStream(envelope)
-        val item = data.optJSONArray("media")?.optJSONObject(0) ?: throw StreamResolutionException("Source returned no playable stream")
-        val url = item.getString("url")
-        require(url.startsWith("https://") || url.startsWith("http://"))
-        val headers = item.optJSONObject("headers")
-        val subtitleArray = data.optJSONArray("subtitles")
-        val subtitles = (0 until (subtitleArray?.length() ?: 0)).mapNotNull { index ->
-            val track = subtitleArray!!.optJSONObject(index) ?: return@mapNotNull null
-            track.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let {
-                SubtitleTrack(label = track.optString("label", "Subtitle"), language = track.optString("language"), url = it)
-            }
-        }
-        return ResolvedStream(source.provider, url, item.optString("mimeType").takeIf(String::isNotBlank),
-            headers?.keys()?.asSequence()?.associateWith { headers.getString(it) }.orEmpty(), subtitles, source.label)
-    }
+    private suspend fun mapStream(envelope: ScrapeEnvelope, source: StreamSource): ResolvedStream =
+        streamValidator.resolve(ScrapeValidator.requireStream(envelope), source)
 }

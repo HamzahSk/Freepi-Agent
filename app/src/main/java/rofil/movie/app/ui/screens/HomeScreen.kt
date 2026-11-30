@@ -164,37 +164,43 @@ private fun HomeContent(
                 }
             }
         }
-        item {
-            MovieRowSection(
-                title = "Popular now",
-                movies = data.popular,
-                onMovieClick = onMovieClick,
-                onSeeAll = if (sourceId == "lk21") ({ onBrowse("/populer/", "Popular now") }) else null,
-            )
-        }
-        item {
-            MovieRowSection(
-                title = "New releases",
-                movies = data.latest,
-                onMovieClick = onMovieClick,
-                onSeeAll = if (sourceId == "lk21") ({ onBrowse("/latest/", "New releases") }) else null,
-            )
-        }
-        item {
-            MovieRowSection(
-                title = "Recommended for you",
-                movies = data.recommended,
-                onMovieClick = onMovieClick,
-                onSeeAll = if (sourceId == "lk21") ({ onBrowse("/rekomendasi-film-pintar", "Recommended") }) else null,
-            )
-        }
-        item {
-            MovieRowSection(
-                title = "Series & drama",
-                movies = data.series,
-                onMovieClick = onMovieClick,
-                onSeeAll = if (sourceId == "lk21") ({ onBrowse("/latest-series/", "Series & drama") }) else null,
-            )
+        if (data.shelves.isNotEmpty()) {
+            items(data.shelves) { shelf ->
+                MovieRowSection(title = shelf.title, movies = shelf.movies, onMovieClick = onMovieClick)
+            }
+        } else {
+            item {
+                MovieRowSection(
+                    title = "Popular now",
+                    movies = data.popular,
+                    onMovieClick = onMovieClick,
+                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/populer/", "Popular now") }) else null,
+                )
+            }
+            item {
+                MovieRowSection(
+                    title = "New releases",
+                    movies = data.latest,
+                    onMovieClick = onMovieClick,
+                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/latest/", "New releases") }) else null,
+                )
+            }
+            item {
+                MovieRowSection(
+                    title = "Recommended for you",
+                    movies = data.recommended,
+                    onMovieClick = onMovieClick,
+                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/rekomendasi-film-pintar", "Recommended") }) else null,
+                )
+            }
+            item {
+                MovieRowSection(
+                    title = "Series & drama",
+                    movies = data.series,
+                    onMovieClick = onMovieClick,
+                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/latest-series/", "Series & drama") }) else null,
+                )
+            }
         }
         if (data.filters.genres.isNotEmpty()) {
             item {

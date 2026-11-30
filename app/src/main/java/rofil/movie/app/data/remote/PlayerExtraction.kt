@@ -376,6 +376,10 @@ class PlayerExtraction(
                 log(PlayerStage.PLAYER_HTML, response.url, "document received; media=false")
                 val popup = PlayerMetadata.popup(response.body, response.url)
                 if (popup != null) {
+                    if (Regex("^/iframe3/hydrax/", RegexOption.IGNORE_CASE).containsMatchIn(URI(response.url).path.orEmpty()) &&
+                        HydraxExtractor.apiRequest(response.body, response.url) == null) {
+                        throw StreamResolutionException("API_RESPONSE: Hydrax host/id did not match the selected video node")
+                    }
                     requests++
                     val api = timed(PlayerStage.API_RESPONSE, popup.url) { post(popup, response.url) }
                     val embed = when (popup.host.lowercase()) {

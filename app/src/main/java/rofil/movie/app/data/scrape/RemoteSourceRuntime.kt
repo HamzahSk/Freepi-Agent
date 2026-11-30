@@ -106,7 +106,15 @@ class RemoteSourceRuntime(
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun run(sourceId: String, operation: String, manifest: JSONObject, roots: List<String>, expression: String): JSONObject {
-        val code = withContext(Dispatchers.IO) { store.scripts(manifest, roots) }
+        val code = withContext(Dispatchers.IO) {
+            val upstream = store.scripts(manifest, roots)
+            // Bound the workaround to the exact audited module; future updates run unmodified.
+            val hash = manifest.getJSONObject("modules").optJSONObject("moviebox")?.optString("sha256")
+            val audited = "fb6ad16d7418d5a16d65369ce170460947b70ff89af79bb5f0d600ea847014ad"
+            if (sourceId == "moviebox" && hash == audited) {
+                upstream + "\n" + context.assets.open("source-compat/moviebox-1.2.0.js").bufferedReader().use { it.readText() }
+            } else upstream
+        }
         val identity = sourceId + java.security.MessageDigest.getInstance("SHA-256")
             .digest(code.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
         return withTimeoutOrNull(60_000) {

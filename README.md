@@ -4,6 +4,7 @@
 normalized data from a remote source registry and keeps source-specific scraping
 and extraction code in [`HamzahSk/movie-source`](https://github.com/HamzahSk/movie-source).
 The app does not embed a source site's selectors or provider rules in its UI.
+Host compatibility and browser-observation exceptions are documented below.
 
 ## Architecture
 
@@ -105,3 +106,17 @@ Changing the active source clears repository catalog caches, and the Setting
 screen can explicitly refresh or clear the manifest/module cache. Adding or
 updating a source belongs in `movie-source`; the Android client remains a
 generic presentation and playback layer.
+
+## Scraper repair audit (November 30, 2026)
+
+The host now supplies its own document-start stream observer so a clean install
+can observe dynamic LK21 player frames without an obsolete cached script registry.
+MovieBox shelves retain the site's category titles/order. A temporary compatibility
+adapter for the audited MovieBox 1.2.0 module restores cast, movie/episode metadata,
+canonical episode envelopes, signed playback headers and subtitle metadata. It is
+activated only for the exact audited module SHA-256; newer upstream modules run
+unmodified. Extension stream candidates now undergo native response validation.
+
+See [AGENTS.md](AGENTS.md) for data contracts and working conventions, and
+[the scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) for Chromium/CDP observations,
+test results, reproduction commands and live-playback limitations.

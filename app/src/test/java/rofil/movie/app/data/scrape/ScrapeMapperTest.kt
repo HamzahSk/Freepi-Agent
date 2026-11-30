@@ -75,6 +75,29 @@ class ScrapeMapperTest {
         assertEquals("Pop A (2024)", home.featured.first().title)
     }
 
+    @Test fun `native shelves keep source order titles and unique cards`() {
+        val movie = card("moviebox:42", "Movie")
+        val shelf = JSONObject().put("title", "Epic Fantasy").put("type", "SUBJECTS_MOVIE")
+            .put("items", JSONArray().put(movie).put(movie))
+        val data = JSONObject().put("sections", JSONObject()).put("shelves", JSONArray()
+            .put(JSONObject().put("title", "Banner").put("type", "BANNER").put("items", JSONArray().put(movie)))
+            .put(shelf).put(JSONObject().put("title", "Empty").put("items", JSONArray())))
+        val home = mapper.home(data)
+        assertEquals(listOf("Epic Fantasy"), home.shelves.map { it.title })
+        assertEquals(1, home.shelves.single().movies.size)
+    }
+
+    @Test fun `source metadata retains subject ID and episode coordinates`() {
+        val source = JSONObject().put("provider", "MovieBox").put("embedUrl", "https://movieboxhd.net/moviedetail/movie?id=42")
+            .put("sourceId", "moviebox").put("externalId", "42").put("detailPath", "movie").put("season", 2).put("episode", 3)
+        val detail = mapper.detail(JSONObject().put("title", "Movie").put("sources", JSONArray().put(source)), pageUrl)
+        assertEquals("moviebox", detail.sources.single().sourceId)
+        assertEquals("42", detail.sources.single().externalId)
+        assertEquals("movie", detail.sources.single().detailPath)
+        assertEquals(2, detail.sources.single().season)
+        assertEquals(3, detail.sources.single().episode)
+    }
+
     // ------------------------------------------------------------------ list
 
     @Test

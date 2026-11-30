@@ -3,6 +3,7 @@ package rofil.movie.app.data.scrape
 import rofil.movie.app.data.model.FilterCatalog
 import rofil.movie.app.data.model.FilterOption
 import rofil.movie.app.data.model.HomeData
+import rofil.movie.app.data.model.HomeShelf
 import rofil.movie.app.data.model.ListPage
 import rofil.movie.app.data.model.MovieCard
 import rofil.movie.app.data.model.MovieDetail
@@ -47,6 +48,15 @@ class ScrapeMapper {
             series = series,
             filters = filters(data.optJSONObject("filters")),
             updatedAt = now,
+            shelves = data.optJSONArray("shelves")?.let { shelves ->
+                (0 until shelves.length()).mapNotNull { index ->
+                    val shelf = shelves.optJSONObject(index) ?: return@mapNotNull null
+                    val title = shelf.optString("title").trim()
+                    val items = cards(shelf.optJSONArray("items"), "")
+                    if (title.isBlank() || items.isEmpty() || shelf.optString("type") == "BANNER") null
+                    else HomeShelf(title, items)
+                }
+            }.orEmpty(),
         )
     }
 
@@ -339,6 +349,11 @@ class ScrapeMapper {
                 decodedUrl = absolutize(decoded, pageUrl) ?: embed,
                 maxQuality = maxQuality,
                 qualities = qualities,
+                sourceId = item.optString("sourceId").takeIf { it.matches(Regex("[a-z0-9-]+")) } ?: "lk21",
+                externalId = cleanOptional(item.optString("externalId")),
+                detailPath = cleanOptional(item.optString("detailPath")),
+                season = item.optInt("season", 0).coerceAtLeast(0),
+                episode = item.optInt("episode", 0).coerceAtLeast(0),
             )
         }
         return out.values.toList()
