@@ -1,6 +1,5 @@
 package rofil.movie.app.data
 
-import android.util.Log
 import rofil.movie.app.core.TtlCache
 import rofil.movie.app.core.SingleFlight
 import rofil.movie.app.data.local.AppDatabase
@@ -11,37 +10,27 @@ import rofil.movie.app.data.model.ListPage
 import rofil.movie.app.data.model.MovieDetail
 import rofil.movie.app.data.model.ResolvedStream
 import rofil.movie.app.data.model.StreamSource
-import rofil.movie.app.data.remote.AccessBlockedException
-import rofil.movie.app.data.remote.Lk21Client
-import rofil.movie.app.data.remote.SourceException
 import rofil.movie.app.data.scrape.CatalogDataSource
 import rofil.movie.app.data.scrape.StreamProvider
 import rofil.movie.app.data.scrape.ScrapeLogger
 import rofil.movie.app.data.scrape.ScrapeKind
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Single place that combines the remote catalog (HTTP parser, with a WebView
- * fallback for dynamic layouts), the stream resolver and the local
- * Room database. UI layers only ever talk to this class.
+ * Source-neutral facade for catalogs, stream resolution, scoped caches and Room.
+ * UI layers only talk to this class; source selection never replaces item identity.
  */
 class MovieRepository(
-    private val catalog: CatalogDataSource,
-    private val fallbackCatalog: CatalogDataSource?,
+    private val sourceCatalog: (String) -> CatalogDataSource,
     private val streamProvider: StreamProvider,
-    private val client: Lk21Client,
     private val database: AppDatabase,
-    private val movieBoxCatalog: CatalogDataSource? = null,
-    private val movieBoxStreamProvider: StreamProvider? = null,
-    private val selectedSource: () -> String = { SourceSelection.LK21 },
-    private val storeSelectedSource: (String) -> Unit = {},
-    private val sourceCatalog: ((String) -> CatalogDataSource)? = null,
+    private val selectedSource: () -> String,
+    private val storeSelectedSource: (String) -> Unit,
+    private val identitySource: (String) -> String? = { null },
 ) {
 
     companion object {
-        private const val TAG = "FreepiRepository"
         private const val TTL_HOME = 10 * 60_000L
         private const val TTL_LIST = 5 * 60_000L
         private const val TTL_DETAIL = 15 * 60_000L
@@ -80,10 +69,10 @@ class MovieRepository(
         }
     }
 
-    /** Load a catalog path like "/genre/action/" or an absolute/paginated URL. */
+    /** Load an opaque provider route; its embedded source wins over global selection. */
     suspend fun list(pathOrUrl: String, forceRefresh: Boolean = false): ListPage {
-        val source = selectedSourceId
-        val key = "$source:${if (source == SourceSelection.LK21) client.absolute(pathOrUrl) else pathOrUrl}"
+        val source = identitySource(pathOrUrl) ?: selectedSourceId
+        val key = "$source:$pathOrUrl"
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
@@ -103,8 +92,8 @@ class MovieRepository(
     }
 
     suspend fun detail(slugOrUrl: String, forceRefresh: Boolean = false): MovieDetail {
-        val source = selectedSourceId
-        val url = if (source != SourceSelection.LK21 || slugOrUrl.startsWith("http")) slugOrUrl else client.absolute("/${slugOrUrl.trim('/')}/")
+        val source = identitySource(slugOrUrl) ?: selectedSourceId
+        val url = slugOrUrl
         val key = "$source:$url"
         if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return it }
         return detailFlight.run(key to forceRefresh) {
@@ -115,9 +104,7 @@ class MovieRepository(
 
     suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream =
         streamFlight.run(detail.url to source) {
-            val resolver = if (source.sourceId == SourceSelection.MOVIEBOX) movieBoxStreamProvider ?: streamProvider
-                else streamProvider
-            resolver.resolve(detail, source).copy(provider = source.provider, label = source.label)
+            streamProvider.resolve(detail, source).copy(provider = source.provider, label = source.label)
         }
 
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
@@ -126,36 +113,11 @@ class MovieRepository(
         homeCache.clear()
         listCache.clear()
         detailCache.clear()
-        client.clearCache()
     }
 
-    /**
-     * Runs a catalog request against the lightweight parser first; unsupported
-     * layouts fall back to browser execution. Challenges always propagate.
-     */
-    private suspend fun <T> fromCatalog(sourceId: String = selectedSourceId, block: suspend (CatalogDataSource) -> T): T {
-        val primary = sourceCatalog?.invoke(sourceId) ?: if (sourceId == SourceSelection.MOVIEBOX) movieBoxCatalog ?: catalog else catalog
-        try {
-            return block(primary)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AccessBlockedException) {
-            // A bot challenge is an access control: report it, do not bypass it.
-            throw e
-        } catch (e: SourceException) {
-            val fallback = if (sourceId == SourceSelection.LK21) fallbackCatalog else null
-            if (fallback == null) throw e
-            Log.w(TAG, "Primary catalog failed (${e.javaClass.simpleName}); using fallback.")
-            try {
-                return block(fallback)
-            } catch (f: CancellationException) {
-                throw f
-            } catch (f: Throwable) {
-                e.addSuppressed(f)
-                throw e
-            }
-        }
-    }
+    /** Source context is captured before suspension; no global/legacy fallback can replace it. */
+    private suspend fun <T> fromCatalog(sourceId: String, block: suspend (CatalogDataSource) -> T): T =
+        block(sourceCatalog(sourceId))
 
     // ------------------------------------------------------------- library
 
@@ -170,14 +132,16 @@ class MovieRepository(
         detail: MovieDetail,
         positionMs: Long,
         durationMs: Long,
-    ) {
+    ) = saveProgress(detail.slug, detail.title, detail.poster, positionMs, durationMs)
+
+    suspend fun saveProgress(slug: String, title: String, poster: String?, positionMs: Long, durationMs: Long) {
         if (positionMs < 0 || durationMs <= 0) return
         val completed = durationMs > 0 && positionMs >= durationMs * 0.92
         progressDao.upsert(
             WatchProgressEntity(
-                slug = detail.slug,
-                title = detail.title,
-                poster = detail.poster,
+                slug = slug,
+                title = title,
+                poster = poster,
                 positionMs = positionMs,
                 durationMs = durationMs,
                 completed = completed,

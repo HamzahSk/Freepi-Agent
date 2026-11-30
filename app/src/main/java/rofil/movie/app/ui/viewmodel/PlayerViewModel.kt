@@ -58,7 +58,7 @@ data class PlayerUiState(
 class PlayerViewModel(
     context: Context,
     private val repository: MovieRepository,
-    okHttpClient: OkHttpClient,
+    private val okHttpClient: OkHttpClient,
     private val appScope: CoroutineScope,
     private val slug: String,
     initialSourceIndex: Int,
@@ -68,10 +68,10 @@ class PlayerViewModel(
     private val appContext = context.applicationContext
 
     private val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-        .setUserAgent(rofil.movie.app.data.remote.Lk21Client.USER_AGENT)
+        .setUserAgent(com.lagradost.cloudstream3.USER_AGENT)
 
     private val mediaSourceFactory = DefaultMediaSourceFactory(
-        DefaultDataSource.Factory(appContext, httpFactory)
+        DefaultDataSource.Factory(appContext, androidx.media3.datasource.ResolvingDataSource.Factory(httpFactory, ::resolveRequest))
     )
 
     val player: ExoPlayer = ExoPlayer.Builder(appContext)
@@ -84,6 +84,8 @@ class PlayerViewModel(
     private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    private val rejectedUrls = mutableSetOf<String>()
+    private var fallbackCount = 0
     private var resolveJob: Job? = null
     private var loadJob: Job? = null
     private var progressJob: Job? = null
@@ -126,6 +128,16 @@ class PlayerViewModel(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val failed = _state.value.resolved
+                val detail = _state.value.detail
+                if (failed != null && detail != null && detail.sources.getOrNull(_state.value.sourceIndex)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+                    rejectedUrls += failed.url
+                    failed.candidateUrl?.let { rejectedUrls += it }
+                    fallbackCount++
+                    resumePositionMs = player.currentPosition.coerceAtLeast(0)
+                    resolveAndPlay(_state.value.sourceIndex, preserveFallback = true)
+                    return
+                }
                 _state.value = _state.value.copy(
                     buffering = false,
                     error = "Playback failed: ${error.errorCodeName}. Try another source.",
@@ -153,7 +165,7 @@ class PlayerViewModel(
                 if (detail.sources.isEmpty()) {
                     val firstSlug = detail.series?.firstSlug
                     if (!firstSlug.isNullOrBlank()) {
-                        detail = repository.detail("/$firstSlug")
+                        detail = repository.detail(if (firstSlug.startsWith("cs1:")) firstSlug else "/$firstSlug")
                     }
                 }
                 _state.value = _state.value.copy(
@@ -195,9 +207,10 @@ class PlayerViewModel(
         }
     }
 
-    private fun resolveAndPlay(index: Int) {
+    private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false) {
         val detail = _state.value.detail ?: return
         if (index !in detail.sources.indices) return
+        if (!preserveFallback) { rejectedUrls.clear(); fallbackCount = 0 }
         resolveJob?.cancel()
         resumeApplied = false
         player.stop()
@@ -215,7 +228,7 @@ class PlayerViewModel(
         )
         resolveJob = viewModelScope.launch {
             try {
-                val source = detail.sources[index]
+                val source = detail.sources[index].copy(excludedUrls = rejectedUrls.toSet())
                 val resolved = repository.resolve(detail, source)
                 if (!isActive) return@launch
                 _state.value = _state.value.copy(resolving = false, resolved = resolved)
@@ -229,6 +242,14 @@ class PlayerViewModel(
                 )
             }
         }
+    }
+
+    private fun resolveRequest(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
+        val stream = _state.value.resolved ?: return spec
+        val subtitle = stream.subtitles.firstOrNull { it.url == spec.uri.toString() }
+        // External subtitle hosts receive their own credentials, not the video's Cookie/Authorization.
+        val headers = subtitle?.headers ?: stream.headers
+        return spec.withRequestHeaders(headers + spec.httpRequestHeaders)
     }
 
     private fun prepare(resolved: ResolvedStream) {
@@ -256,8 +277,13 @@ class PlayerViewModel(
             .setSubtitleConfigurations(subtitles)
             .build()
 
-        httpFactory.setDefaultRequestProperties(resolved.headers)
-        val mediaSource = mediaSourceFactory.createMediaSource(item)
+        val primary = mediaSourceFactory.createMediaSource(item)
+        val audio = resolved.audioTracks.map { track ->
+            val factory = OkHttpDataSource.Factory(okHttpClient).setDefaultRequestProperties(track.headers)
+            DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, factory))
+                .createMediaSource(MediaItem.fromUri(track.url))
+        }
+        val mediaSource = if (audio.isEmpty()) primary else androidx.media3.exoplayer.source.MergingMediaSource(primary, *audio.toTypedArray())
         player.setMediaSource(mediaSource)
         player.prepare()
         player.playWhenReady = autoPlay

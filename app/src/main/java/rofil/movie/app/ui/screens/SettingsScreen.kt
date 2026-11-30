@@ -31,7 +31,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,7 +46,7 @@ import rofil.movie.app.ui.theme.Surface
 import rofil.movie.app.ui.theme.SurfaceElevated
 import rofil.movie.app.ui.theme.TextSecondary
 
-data class RemoteSourceOption(val id: String, val name: String, val version: String = "", val language: String = "", val website: String = "")
+data class RemoteSourceOption(val id: String, val name: String, val version: String = "", val language: String = "", val website: String = "", val enabled: Boolean = true, val status: String = "Not loaded")
 
 @Composable
 fun SettingsScreen(
@@ -53,10 +56,17 @@ fun SettingsScreen(
     syncing: Boolean,
     autoPlayInline: Boolean,
     onSourceSelect: (String) -> Unit,
+    onPluginEnabled: (String, Boolean) -> Unit,
+    downloadRows: List<Pair<String, String>> = emptyList(),
+    onOfflinePlay: (String) -> Unit = {},
+    onDownloadRemove: (String) -> Unit = {},
+    onDownloadsPause: () -> Unit = {},
+    onDownloadsResume: () -> Unit = {},
     onSync: () -> Unit,
     onClearCache: () -> Unit,
     onAutoPlayChange: (Boolean) -> Unit,
 ) {
+    var pluginFilter by remember { mutableStateOf("") }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
@@ -82,10 +92,13 @@ fun SettingsScreen(
                 subtitle = "The active source supplies catalog and stream data through the synced runtime.",
                 icon = { Icon(Icons.Filled.Storage, contentDescription = null, tint = Primary) },
             ) {
-                sources.forEach { source ->
+                Text("DEX plugins run as trusted app code. Enable only repository plugins you trust.", style = MaterialTheme.typography.labelSmall)
+                OutlinedTextField(value = pluginFilter, onValueChange = { pluginFilter = it }, label = { Text("Filter plugin / language / content type") })
+                sources.filter { pluginFilter.isBlank() || listOf(it.name, it.language, it.website).any { field -> field.contains(pluginFilter, ignoreCase = true) } }.forEach { source ->
                     val selected = source.id == selectedSource
                     OutlinedButton(
                         onClick = { onSourceSelect(source.id) },
+                        enabled = source.enabled,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = if (selected) Primary.copy(alpha = 0.14f) else Color.Transparent,
@@ -103,6 +116,10 @@ fun SettingsScreen(
                             Text(listOf(source.version, source.language, source.website).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.labelSmall)
                         }
                         if (selected) Text("Active", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(source.status, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        Switch(checked = source.enabled, onCheckedChange = { onPluginEnabled(source.id, it) })
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -122,6 +139,22 @@ fun SettingsScreen(
             }
         }
 
+        item {
+            Column {
+                Text("Offline downloads", style = MaterialTheme.typography.titleLarge)
+                Row {
+                    TextButton(onClick = onDownloadsPause) { Text("Pause") }
+                    TextButton(onClick = onDownloadsResume) { Text("Resume") }
+                }
+                downloadRows.forEach { (id, label) ->
+                    Text(label)
+                    Row {
+                        TextButton(onClick = { onOfflinePlay(id) }) { Text("Play offline") }
+                        TextButton(onClick = { onDownloadRemove(id) }) { Text("Remove") }
+                    }
+                }
+            }
+        }
         item {
             SettingsSectionCard(
                 title = "Playback",

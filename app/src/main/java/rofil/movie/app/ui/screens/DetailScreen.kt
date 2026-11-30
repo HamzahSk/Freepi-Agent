@@ -91,6 +91,7 @@ fun DetailScreen(
     onRetry: () -> Unit,
     onRemoveHistory: () -> Unit,
     inlinePlayer: PlayerViewModel? = null,
+    onDownload: ((MovieDetail, Int) -> Unit)? = null,
 ) {
     when {
         state.loading -> DetailSkeleton {
@@ -113,6 +114,7 @@ fun DetailScreen(
             onToggleFavorite = onToggleFavorite,
             onRemoveHistory = onRemoveHistory,
             inlinePlayer = inlinePlayer,
+            onDownload = onDownload,
         )
     }
 }
@@ -133,6 +135,7 @@ private fun DetailContent(
     onToggleFavorite: () -> Unit,
     onRemoveHistory: () -> Unit,
     inlinePlayer: PlayerViewModel?,
+    onDownload: ((MovieDetail, Int) -> Unit)?,
 ) {
     val uriHandler = LocalUriHandler.current
     var synopsisExpanded by remember { mutableStateOf(false) }
@@ -148,6 +151,13 @@ private fun DetailContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
+        if (onDownload != null && detail.downloadSupported && detail.contentType != "Live") {
+            item {
+                TextButton(onClick = { onDownload(detail, inlineState.sourceIndex) }, enabled = detail.sources.isNotEmpty()) {
+                    Text("Download selected VOD (MP4)")
+                }
+            }
+        }
         if (inlinePlayer != null) {
             item {
                 InlinePlayerSurface(

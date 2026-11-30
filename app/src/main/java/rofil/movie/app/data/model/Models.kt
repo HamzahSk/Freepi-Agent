@@ -60,12 +60,14 @@ data class StreamSource(
     val detailPath: String? = null,
     val season: Int = 0,
     val episode: Int = 0,
+    val excludedUrls: Set<String> = emptySet(),
 )
 
 data class SubtitleTrack(
     val label: String,
     val url: String,
     val language: String? = null,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 data class MovieDetail(
@@ -99,6 +101,8 @@ data class MovieDetail(
     val series: SeriesInfo? = null,
     /** Site-internal post id (used for watch-history and subscriptions). */
     val postId: String? = null,
+    val contentType: String? = null,
+    val downloadSupported: Boolean = false,
 )
 
 /** One episode entry, as emitted by the `#season-data` JSON block. */
@@ -131,6 +135,8 @@ data class SeriesInfo(
     val episodes: List<SeriesEpisode> get() = seasons.flatMap { it.episodes }
 }
 
+data class AudioTrack(val url: String, val headers: Map<String, String> = emptyMap())
+
 /** A resolved, directly playable media URL. */
 data class ResolvedStream(
     val provider: String,
@@ -139,6 +145,9 @@ data class ResolvedStream(
     val headers: Map<String, String>,
     val subtitles: List<SubtitleTrack>,
     val label: String,
+    val isLive: Boolean = false,
+    val audioTracks: List<AudioTrack> = emptyList(),
+    val candidateUrl: String? = null,
 )
 
 /** A catalog filter (genre, country, year, quality, ordering). */

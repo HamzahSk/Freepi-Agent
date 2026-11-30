@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -251,8 +253,12 @@ class Lk21Client(cacheDir: File,
             .header("Referer", referer)
             .header("Origin", java.net.URI(referer).let { "${it.scheme}://${it.authority}" })
             .cacheControl(okhttp3.CacheControl.Builder().noCache().build())
-        if (popup != null) builder.post(okhttp3.FormBody.Builder()
-            .add("host", popup.host).add("id", popup.id).build())
+        if (popup != null) {
+            // Preserve the audited form bytes across OkHttp 4 → 5 (which changed space encoding).
+            fun encoded(value: String) = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+            builder.post("host=${encoded(popup.host)}&id=${encoded(popup.id)}"
+                .toByteArray(Charsets.UTF_8).toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+        }
         if (media) builder.header("Range", "bytes=0-524287")
         exchange(builder.build(), 524288).also { response ->
             if (isChallenge(response.body)) throw AccessBlockedException()

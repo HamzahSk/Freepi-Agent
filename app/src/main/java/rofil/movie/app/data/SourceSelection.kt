@@ -4,9 +4,9 @@ import android.content.Context
 
 /** Persisted choice between independent catalog providers. */
 class SourceSelection(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("movie_sources", Context.MODE_PRIVATE)
+    private val preferences = context.applicationContext.getSharedPreferences("cloudstream_sources", Context.MODE_PRIVATE)
 
-    val selectedId: String get() = preferences.getString(KEY, "lk21")?.takeIf { it.matches(Regex("[a-z0-9-]+")) } ?: "lk21"
+    val selectedId: String get() = preferences.getString(KEY, "cs-unselected")?.takeIf { it.matches(Regex("[a-z0-9-]+")) } ?: "cs-unselected"
 
     fun select(id: String) {
         require(id.matches(Regex("[a-z0-9-]+"))) { "Unknown movie source" }

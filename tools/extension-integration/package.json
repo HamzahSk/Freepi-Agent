@@ -6,7 +6,8 @@
     "test": "node verify.mjs && node verify-repairs.mjs",
     "test:live": "node verify.mjs --live",
     "inspect:live": "node capture-network.mjs",
-    "test:repairs:live": "node verify-repairs.mjs --live"
+    "test:repairs:live": "node verify-repairs.mjs --live",
+    "audit:cloudstream": "node audit-cloudstream.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.58.2",

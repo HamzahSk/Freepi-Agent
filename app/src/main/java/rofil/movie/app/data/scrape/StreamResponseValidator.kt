@@ -54,7 +54,7 @@ class StreamResponseValidator(
                     }
                     // Retain the exact Referer/Origin/Cookie used for successful validation.
                     return@withContext ResolvedStream(source.provider, parsed.url, mime, headers,
-                        (subtitles + embedded).distinctBy { it.url }, source.label)
+                        (subtitles + embedded).distinctBy { it.url }, source.label, candidateUrl = url)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: StreamResolutionException) { throw e }

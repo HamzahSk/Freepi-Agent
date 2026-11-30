@@ -11,8 +11,9 @@ arsitektur. Entry dan dependency container ada di `MovieApp.kt`; navigasi ada di
 - `data/MovieRepository.kt`: facade katalog/detail/stream, cache, single-flight,
   favorite, dan watch progress; UI mengakses data melalui repository/viewmodel.
 - `data/model/Models.kt`: model sumber-netral yang dipakai Compose dan player.
-- `data/scrape/`: registry/module store, runtime WebView terisolasi, bridge HTTPS,
-  validator, mapper, routing source, serta observer browser.
+- `data/cloudstream/`: registry CNC, store CS3 terverifikasi, runtime DEX/API CloudStream, identitas dan adapter produksi.
+- `data/download/`: antrean/index/cache Media3 privat dan foreground download service.
+- `data/scrape/`: validator bersama serta registry/JS runtime/observer lama yang sudah didekomisioning dari AppContainer.
 - `data/remote/`: transport/parser LK21 dan infrastruktur fallback player;
   implementasi MovieBox native lama juga masih ada tetapi bukan jalur utama
   yang dihubungkan AppContainer.
@@ -27,12 +28,23 @@ arsitektur. Entry dan dependency container ada di `MovieApp.kt`; navigasi ada di
 
 ## Alur dan kontrak data
 
-Alur utama adalah manifest `HamzahSk/movie-source` → modul yang diverifikasi
-SHA-256 → `RemoteSourceRuntime` → envelope `freepi.*.v1` → `ScrapeValidator` →
-`ScrapeMapper` → `MovieRepository` → Compose/Media3. Manifest dan modul produksi
-berasal dari remote. Resource `app/src/test/resources/extensions/` adalah snapshot
-upstream untuk pengujian, **bukan** modul produksi. Jangan memperbaiki fixture
-upstream lalu mengklaim bahwa aplikasi produksi ikut diperbaiki.
+Alur produksi sekarang adalah CNC.json → pluginLists/plugins.json → CS3 dengan
+fileSize/SHA-256 terverifikasi → CsPluginRuntime/CloudStream MainAPI →
+CsCatalogDataSource → MovieRepository → Compose/Media3. Lihat
+`docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md`. DEX adalah kode tepercaya dengan
+izin aplikasi, bukan sandbox. Jangan menganggap hash sebagai bukti keamanan kode.
+Room tetap versi/schema yang sama. Item CNC memakai `cs1:` dengan identitas plugin,
+provider, URL detail, season/episode/varian dan penanda episode eksplisit; jangan
+menghapus/memigrasikan slug LK21/MovieBox/Movy secara heuristik. Operasi detail dan
+stream mengikuti identitas item, bukan pilihan global. Download hanya VOD MP4
+berhingga yang didukung provider; Live dan offline DRM/HLS/DASH ditolak.
+
+Jalur `HamzahSk/movie-source`/`RemoteSourceRuntime`, adapter JS dan fallback lama
+sudah diputus dari AppContainer; dipertahankan untuk regresi historis. Kontrak
+envelope berikut berlaku pada kode/fixture lama tersebut. Resource
+`app/src/test/resources/extensions/` dan `cloudstream/` adalah snapshot pengujian,
+**bukan** modul/registry produksi. Jangan memperbaiki fixture upstream lalu
+mengklaim bahwa aplikasi produksi ikut diperbaiki.
 
 Envelope berisi `schema`, `ok`, `data`, metadata `source` opsional, atau `error`.
 Pertahankan nama field kontrak:
@@ -98,6 +110,7 @@ npm ci --prefix tools/extension-integration
 npm test --prefix tools/extension-integration
 npm run test:repairs:live --prefix tools/extension-integration
 npm run inspect:live --prefix tools/extension-integration
+npm run audit:cloudstream --prefix tools/extension-integration
 # Opsional: LK21_DETAIL_URL=<URL detail hasil penemuan> untuk inspeksi Hydrax.
 # CHROMIUM_PATH dapat mengganti /usr/bin/chromium.
 ```
@@ -105,7 +118,7 @@ npm run inspect:live --prefix tools/extension-integration
 Regresi lokal yang terfokus:
 
 ```sh
-./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.scrape.*' --tests '*HydraxHandshakeTest'
+./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*' --tests '*HydraxHandshakeTest'
 ```
 
 `npm test` menguji snapshot upstream asli dan adapter/observer produksi. Network

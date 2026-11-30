@@ -7,9 +7,8 @@ import rofil.movie.app.data.model.ResolvedStream
 import rofil.movie.app.data.model.StreamSource
 
 /**
- * Repository-facing source of catalog data. The production implementation uses
- * the hidden WebView engine; an HTTP implementation exists only as a fallback
- * for devices where Android System WebView is unavailable.
+ * Repository-facing catalog contract. Production uses CsCatalogDataSource;
+ * historical HTTP/WebView implementations remain for regression coverage.
  */
 interface CatalogDataSource {
     suspend fun home(forceRefresh: Boolean = false): HomeData

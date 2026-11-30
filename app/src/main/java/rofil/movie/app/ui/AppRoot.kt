@@ -82,23 +82,26 @@ fun AppRoot() {
     var manifestStatus by remember { mutableStateOf("Manifest not synced in this session") }
     var syncingManifest by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val offlineDownloads by container.downloads.downloads.collectAsStateWithLifecycleCompat()
+    val pluginStatuses by container.pluginRuntime.statuses.collectAsStateWithLifecycleCompat()
     fun syncManifest(force: Boolean = true) {
         if (syncingManifest) return
         scope.launch {
             syncingManifest = true
             runCatching {
-                withContext(Dispatchers.IO) { container.moduleStore.refresh(force) }
+                withContext(Dispatchers.IO) { container.pluginStore.refresh(force) }
             }.onSuccess { manifest ->
-                remoteSources = manifestSources(manifest)
+                remoteSources = manifest.map { RemoteSourceOption(it.id, it.name, it.version.toString(), it.language, it.tvTypes.joinToString(), container.pluginRuntime.enabled(it.id), container.pluginRuntime.status(it.id)) }
                 if (remoteSources.isNotEmpty() && remoteSources.none { it.id == selectedSource }) {
                     container.repository.selectSource(remoteSources.first().id)
                     selectedSource = remoteSources.first().id
                 }
                 container.repository.clearCaches()
-                manifestStatus = if (container.moduleStore.lastRefreshError != null) "Using last verified registry · update failed"
-                    else "Synced v${manifest.optString("version", "1")} · ${remoteSources.size} sources"
+                manifestStatus = if (container.pluginStore.lastRefreshError != null) "Using last verified registry · update failed"
+                    else "CNC · ${remoteSources.size} plugins · select a plugin to load"
             }.onFailure { error ->
-                manifestStatus = "Using cached registry · ${error.message ?: "sync unavailable"}"
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                manifestStatus = "CNC registry unavailable (${error.javaClass.simpleName})"
             }
             syncingManifest = false
         }
@@ -165,7 +168,7 @@ fun AppRoot() {
                     onSearch = { navController.navigate(Routes.SEARCH) },
                     onRefresh = vm::refresh,
                     sourceId = selectedSource,
-                    sourceOptions = remoteSources.map { it.id to it.name },
+                    sourceOptions = remoteSources.filter { it.enabled }.map { it.id to it.name },
                     onSourceSelect = { sourceId ->
                         if (sourceId != selectedSource) {
                             container.repository.selectSource(sourceId)
@@ -204,10 +207,13 @@ fun AppRoot() {
                 )
             }
 
+            composable("offline/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                rofil.movie.app.ui.screens.OfflineScreen(container.downloads, entry.arguments?.getString("id").orEmpty(), container.repository, container.appScope) { navController.popBackStack() }
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     selectedSource = selectedSource,
-                    sources = remoteSources,
+                    sources = remoteSources.map { it.copy(status = pluginStatuses[it.id] ?: container.pluginRuntime.status(it.id)) },
                     manifestStatus = manifestStatus,
                     syncing = syncingManifest,
                     autoPlayInline = autoPlayInline,
@@ -217,11 +223,26 @@ fun AppRoot() {
                             selectedSource = sourceId
                         }
                     },
+                    onPluginEnabled = { id, enabled -> scope.launch {
+                        container.pluginRuntime.setEnabled(id, enabled)
+                        container.repository.clearCaches()
+                        remoteSources = remoteSources.map { if (it.id == id) it.copy(enabled = enabled, status = container.pluginRuntime.status(id)) else it }
+                    } },
+                    downloadRows = offlineDownloads.map { download -> download.request.id to
+                        (JSONObject(String(download.request.data)).optString("title") + " · " + when(download.state) {
+                            androidx.media3.exoplayer.offline.Download.STATE_COMPLETED -> "Complete"
+                            androidx.media3.exoplayer.offline.Download.STATE_FAILED -> "Failed; resolve again if URL expired"
+                            androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING -> "Downloading"
+                            else -> "Queued / paused"
+                        }) },
+                    onOfflinePlay = { navController.navigate("offline/${Uri.encode(it)}") },
+                    onDownloadRemove = container.downloads::remove,
+                    onDownloadsPause = container.downloads::pause,
+                    onDownloadsResume = container.downloads::resume,
                     onSync = { syncManifest(true) },
                     onClearCache = {
                         container.repository.clearCaches()
-                        container.remoteRuntime.reset()
-                        container.moduleStore.clear()
+                        scope.launch { container.pluginRuntime.reset(); container.pluginStore.clear() }
                         manifestStatus = "Cache cleared · sync the registry to reconnect"
                     },
                     onAutoPlayChange = {
@@ -248,7 +269,7 @@ fun AppRoot() {
                         PlayerViewModel(
                             context = context,
                             repository = container.repository,
-                            okHttpClient = container.client.playerHttpClient(),
+                            okHttpClient = container.playerHttpClient,
                             appScope = container.appScope,
                             slug = slug,
                             initialSourceIndex = 0,
@@ -269,6 +290,14 @@ fun AppRoot() {
                     onRetry = { vm.load(forceRefresh = true) },
                     onRemoveHistory = vm::removeFromHistory,
                     inlinePlayer = inlinePlayer,
+                    onDownload = { detail, index -> scope.launch {
+                        try {
+                            val stream = container.repository.resolve(detail, detail.sources[index])
+                            container.downloads.enqueue(detail, stream)
+                            android.widget.Toast.makeText(context, "Download queued", android.widget.Toast.LENGTH_SHORT).show()
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { android.widget.Toast.makeText(context, e.message ?: "Download unavailable", android.widget.Toast.LENGTH_LONG).show() }
+                    } },
                 )
             }
 
@@ -315,7 +344,7 @@ fun AppRoot() {
                         PlayerViewModel(
                             context = context,
                             repository = container.repository,
-                            okHttpClient = container.client.playerHttpClient(),
+                            okHttpClient = container.playerHttpClient,
                             appScope = container.appScope,
                             slug = slug,
                             initialSourceIndex = source,
@@ -329,14 +358,6 @@ fun AppRoot() {
                 )
             }
         }
-    }
-}
-
-private fun manifestSources(manifest: JSONObject): List<RemoteSourceOption> {
-    val sources = manifest.getJSONArray("sources")
-    return (0 until sources.length()).map { index ->
-        val item = sources.getJSONObject(index)
-        RemoteSourceOption(item.getString("id"), item.getString("name"), item.getString("version"), item.optString("language"), item.optString("baseUrl"))
     }
 }
 

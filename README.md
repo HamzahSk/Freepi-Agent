@@ -1,122 +1,96 @@
 # rofil.movie.app
 
-`rofil.movie.app` is a native Android catalog and playback client. It presents
-normalized data from a remote source registry and keeps source-specific scraping
-and extraction code in [`HamzahSk/movie-source`](https://github.com/HamzahSk/movie-source).
-The app does not embed a source site's selectors or provider rules in its UI.
-Host compatibility and browser-observation exceptions are documented below.
-
-## Architecture
-
-The app is built with Kotlin, Jetpack Compose, Material 3, Media3 ExoPlayer,
-Room, OkHttp, Coil, and an isolated Android WebView runtime. The main data path
-is:
+A native Android catalog/player built with Kotlin, Compose, Media3 and Room.
+Production sources now come from the **CNC CloudStream repository**, using
+verified native `.cs3` extension bundles rather than the old movie-source JS
+modules or RemoteSourceRuntime.
 
 ```text
-movie-source/manifest.json
-        ↓ verified manifest + hash-addressed runtime modules
-RemoteSourceRuntime (isolated WebView + native HTTPS bridge)
-        ↓ freepi.*.v1 normalized envelopes
-ScrapeValidator → ScrapeMapper → MovieRepository
-        ↓
-Compose screens / Media3 player / Room favorites and watch history
+CNC.json → pluginLists/plugins.json → size + SHA-256 verified .cs3
+    → CsPluginRuntime (native CloudStream API + plugin/extractor registration)
+    → CsCatalogDataSource → MovieRepository → Compose / Room / Media3
 ```
 
-`MovieRepository` is the UI's single catalog, detail, stream, cache, and local
-library facade. Remote modules are executed in a blank WebView with native
-network requests; the site's HTML is never shown as the app UI. The legacy HTML
-parser and WebView scraper remain fallback infrastructure for compatible paths.
+Repository manifest:
+`https://raw.githubusercontent.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/refs/heads/builds/CNC.json`.
 
-## User-facing features
+See [the CNC audit and architecture](docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md)
+for inspected bundles, feature mapping, security boundaries, identity migration,
+verification results and technical limitations. See [the dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md)
+for upstream source and licensing.
 
-- **Home**: featured, popular, latest, recommended, series, genre shortcuts,
-  continue-watching, refresh, and an always-visible discovery search action.
-- **Favorite**: favorites backed by Room alongside continue-watching, history,
-  and completed playback records. Switching remote sources does not erase the
-  local library.
-- **Setting**: active source selection, manifest/runtime module sync, verified
-  cache clearing, inline autoplay preference, and runtime diagnostics guidance.
-- **Detail playback**: a YouTube-style inline 16:9 Media3 player starts or
-  resolves the selected provider at the top of the detail screen. Provider and
-  episode choices stay on the detail screen, while a toggle hides or shows the
-  title metadata, synopsis, credits, subtitles, and recommendations. Fullscreen
-  playback, resume position, buffering, retry states, quality, subtitles, and
-  source switching remain available.
-- **Search and Browse**: search is opened from the Home discovery header;
-  Browse provides remote filter paths and pagination.
-- **Diagnostics**: scraping stages are logged with the `FreepiScrape` tag while
-  redacting URLs and page contents (`adb logcat -s FreepiScrape`).
+## Features and boundaries
 
-Missing quality, rating, duration, and similar values are omitted from badges
-and metadata instead of being rendered as literal `NULL`/`N/A` tags.
+- Home shelves preserve provider category titles/order; Browse retains native
+  section requests and pagination. Settings supports plugin selection,
+  enable/disable/status, sync, cache clearing and filtering plugin metadata by
+  name, language or content type.
+- Search covers providers registered by the selected plugin and retains each
+  provider's continuation state. It does not claim cross-bundle global search.
+- Detail maps metadata, related items and canonical season/episode navigation,
+  including anime dub variants and specials S0/E0.
+- Media3 receives response-validated candidates and their required headers,
+  subtitle headers and separate audio tracks where available. Candidate and
+  playback failure fallback is bounded. HLS/DASH in-band track selection remains
+  native. DRM/custom-interceptor links are explicitly unsupported.
+- Offline MP4 VOD uses a persistent private Media3 queue/cache/index with a
+  foreground service, status, pause/resume/remove and completed-download playback
+  from Settings. Only provider-supported media with a known finite length is
+  queued. Live, HLS/DASH offline, DRM offline and separate audio downloads are
+  unavailable. Expired URLs require resolving again; OS/reboot scheduling and
+  external subtitle downloads are not implemented.
+- Existing Room favorites/history/cache schemas and legacy slugs are preserved.
+  CNC identities include plugin/provider/episode context. Old library entries
+  remain stored but need rediscovery in the new catalog to play.
 
-## Project structure
+**Trust boundary:** `.cs3` contains native DEX. Plugins execute with application
+permissions; hash verification provides integrity, not a sandbox or a signature
+independent of the repository. Compatibility and actual playback require device
+verification. A metadata or network-fixture test is not playback evidence.
+
+## Structure
 
 ```text
 app/src/main/java/rofil/movie/app/
-  MovieApp.kt, MainActivity.kt       application container and Compose entrypoint
-  core/                              cache and UI error helpers
-  data/
-    local/                           Room database, entities, and DAOs
-    model/                           source-neutral catalog/detail/playback models
-    remote/                          HTTP/parser/player extraction fallback code
-    scrape/                          remote runtime, manifest store, validation, mapping
-    MovieRepository.kt               single facade for screens and playback
-  extractor/                         native safety adapters for registered providers
-  ui/
-    AppRoot.kt                       navigation and Home/Favorite/Setting tabs
-    components/                      cards, grids, skeletons, and shared states
-    screens/                         Home, Browse, Search, Detail, Player, Library, Settings
-    viewmodel/                       lifecycle-aware screen and player state
-    theme/                           Material 3 dark cinema palette and typography
+  MovieApp.kt                  production dependency container
+  data/cloudstream/            CNC registry, verified store, DEX runtime, identity, adapter
+  data/download/               private Media3 download queue/cache/service
+  data/model/                  source-neutral Compose/playback models
+  data/local/                  existing Room entities/DAOs (schema unchanged)
+  data/MovieRepository.kt       source-bound cache, catalog/player/library facade
+  data/scrape/, data/remote/    shared validation and archived JS/scraper infrastructure
+  ui/                          Compose screens/navigation/viewmodels
+app/src/main/java/com/lagradost/cloudstream3/
+                               small Android host ABI for the upstream library
 ```
 
-## Build and test
+The old SourceModuleStore, RemoteSourceRuntime, JS compatibility asset and
+provider-specific fallback adapters remain archived for existing regression and
+instrumentation tests. They are disconnected from AppContainer and have no
+production source path. Test snapshots never act as production modules. The
+[previous scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) is historical evidence.
 
-Requirements: JDK 17 and Android SDK 36.
+## Build and verification
 
-```bash
+JDK 17 and Android SDK 36 are required. The upstream CloudStream 4.8.0 library
+requires Kotlin/Compose compiler 2.3.21; KSP is 2.3.14. OkHttp/MockWebServer are
+aligned at 5.3.2. The Gradle wrapper is executable. The namespace/application ID
+remains `rofil.movie.app`.
+
+```sh
+./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*' --tests '*HydraxHandshakeTest'
 ./gradlew testDebugUnitTest
-./gradlew assembleDebug
+./gradlew assembleDebug assembleDebugAndroidTest
+npm ci --prefix tools/extension-integration
+npm test --prefix tools/extension-integration
+npm run audit:cloudstream --prefix tools/extension-integration
 ```
 
-The default split debug APK is written to
-`app/build/outputs/apk/debug/app-arm64-v8a-debug.apk` (the exact filename is
-listed in `output-metadata.json`). Pass `-Pabis=universal` for a universal APK.
+The npm test command covers archived JS snapshots/adapters/observer. The new CNC
+audit uses Chromium Network CDP for live public repository/bundle inspection;
+it does not execute DEX. Existing full-suite LK21 extraction tests need captures
+not present in this checkout; focused and full outcomes are documented separately.
+An instrumentation APK build is not a device-test run.
 
-## Connection to `movie-source`
-
-The app reads the `main` branch registry from:
-
-```text
-https://raw.githubusercontent.com/HamzahSk/movie-source/main/manifest.json
-```
-
-`SourceModuleStore` validates the schema/runtime version, source IDs, module
-paths, dependencies, and SHA-256 values before committing `active.json` and
-module snapshots under the app's files directory. A failed refresh keeps the
-last verified snapshot when its modules still hash correctly. `RemoteSourceRuntime`
-then loads the module named by the active source's `runtime.module` and calls
-the declared operation (`home`, `search`, `list`, `detail`, `episodes`, or
-`stream`). The Android layer consumes only the normalized `freepi.home.v1`,
-`freepi.list.v1`, `freepi.detail.v1`, `freepi.episodes.v1`, and
-`freepi.stream.v1` envelopes.
-
-Changing the active source clears repository catalog caches, and the Setting
-screen can explicitly refresh or clear the manifest/module cache. Adding or
-updating a source belongs in `movie-source`; the Android client remains a
-generic presentation and playback layer.
-
-## Scraper repair audit (November 30, 2026)
-
-The host now supplies its own document-start stream observer so a clean install
-can observe dynamic LK21 player frames without an obsolete cached script registry.
-MovieBox shelves retain the site's category titles/order. A temporary compatibility
-adapter for the audited MovieBox 1.2.0 module restores cast, movie/episode metadata,
-canonical episode envelopes, signed playback headers and subtitle metadata. It is
-activated only for the exact audited module SHA-256; newer upstream modules run
-unmodified. Extension stream candidates now undergo native response validation.
-
-See [AGENTS.md](AGENTS.md) for data contracts and working conventions, and
-[the scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) for Chromium/CDP observations,
-test results, reproduction commands and live-playback limitations.
+The default debug split targets arm64-v8a; pass `-Pabis=universal` for all ABIs.
+See `app/build/outputs/apk/debug/output-metadata.json` for the produced APK name.
