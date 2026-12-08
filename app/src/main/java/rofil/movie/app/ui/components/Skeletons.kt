@@ -1,7 +1,5 @@
 package rofil.movie.app.ui.components
 
-import rofil.movie.app.R
-
 import android.animation.ValueAnimator
 import android.os.Build
 import androidx.compose.animation.core.*
@@ -63,7 +61,7 @@ fun PosterSkeleton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SkeletonPosterRow(label: String = androidx.compose.ui.res.stringResource(R.string.label_loading_more_titles)) {
+fun SkeletonPosterRow(label: String = "Loading more titles") {
     SkeletonLoading(label) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(5) { PosterSkeleton(Modifier.width(124.dp)) }
@@ -72,7 +70,7 @@ fun SkeletonPosterRow(label: String = androidx.compose.ui.res.stringResource(R.s
 }
 
 @Composable
-fun MovieGridSkeleton(label: String = androidx.compose.ui.res.stringResource(R.string.label_loading_titles)) {
+fun MovieGridSkeleton(label: String = "Loading titles") {
     SkeletonLoading(label) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp), modifier = Modifier.fillMaxSize(),
@@ -84,8 +82,7 @@ fun MovieGridSkeleton(label: String = androidx.compose.ui.res.stringResource(R.s
 
 @Composable
 fun FilterSkeleton() {
-    val s = rofil.movie.app.ui.localization.uiStrings()
-    SkeletonLoading(s(R.string.label_loading_filter_options)) {
+    SkeletonLoading("Loading filter options") {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(3) { SkeletonBlock(Modifier.weight(1f).height(32.dp)) }
         }
@@ -94,11 +91,10 @@ fun FilterSkeleton() {
 
 @Composable
 fun HomeSkeleton(header: @Composable () -> Unit, continueWatching: @Composable () -> Unit = {}) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
         item { header() }
         item {
-            SkeletonLoading(s(R.string.label_loading_featured_title)) {
+            SkeletonLoading("Loading featured title") {
                 Box(Modifier.fillMaxWidth().height(420.dp).padding(horizontal = 12.dp)) {
                     SkeletonBlock(Modifier.fillMaxSize())
                     Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
@@ -114,8 +110,8 @@ fun HomeSkeleton(header: @Composable () -> Unit, continueWatching: @Composable (
         item { continueWatching() }
         items(3) { index ->
             Column {
-                SectionHeader(listOf(s(R.string.label_popular_now), s(R.string.label_new_releases), s(R.string.label_recommended_for_you))[index])
-                SkeletonPosterRow(s(R.string.label_loading_movie_section))
+                SectionHeader(listOf("Popular now", "New releases", "Recommended for you")[index])
+                SkeletonPosterRow("Loading movie section")
             }
         }
     }
@@ -123,11 +119,10 @@ fun HomeSkeleton(header: @Composable () -> Unit, continueWatching: @Composable (
 
 @Composable
 fun DetailSkeleton(backButton: @Composable () -> Unit) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(470.dp)) {
-                SkeletonLoading(s(R.string.label_loading_title_details)) {
+                SkeletonLoading("Loading title details") {
                     Box(Modifier.fillMaxSize()) {
                         SkeletonBlock(Modifier.fillMaxSize())
                         Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.Bottom) {
@@ -145,30 +140,29 @@ fun DetailSkeleton(backButton: @Composable () -> Unit) {
             }
         }
         item {
-            SkeletonLoading(s(R.string.label_loading_synopsis)) {
+            SkeletonLoading("Loading synopsis") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkeletonBlock(Modifier.fillMaxWidth().height(48.dp))
                     repeat(4) { SkeletonBlock(Modifier.fillMaxWidth(if (it == 3) 0.65f else 1f).height(14.dp)) }
                 }
             }
         }
-        item { SectionHeader(s(R.string.label_cast)); FilterSkeleton() }
-        item { SectionHeader(s(R.string.label_stream_providers)); FilterSkeleton() }
-        item { SectionHeader(s(R.string.label_you_may_also_like)); SkeletonPosterRow() }
+        item { SectionHeader("Cast"); FilterSkeleton() }
+        item { SectionHeader("Stream providers"); FilterSkeleton() }
+        item { SectionHeader("You may also like"); SkeletonPosterRow() }
     }
 }
 
 @Composable
 fun PlayerLoading(message: String, modifier: Modifier = Modifier) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     Column(modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        SkeletonLoading(s(R.string.label_initializing_player)) {
+        SkeletonLoading("Initializing player") {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(5) { index -> SkeletonBlock(Modifier.width(5.dp).height((16 + (2 - kotlin.math.abs(2 - index)) * 10).dp)) }
             }
         }
         Spacer(Modifier.height(14.dp))
         Text(message, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-        Text(s(R.string.label_playback_starts_after_a_source_is_validated), color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+        Text("Playback starts after a source is validated", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
     }
 }

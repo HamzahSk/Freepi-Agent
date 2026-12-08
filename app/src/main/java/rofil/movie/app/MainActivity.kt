@@ -24,9 +24,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearance = (application as MovieApp).container.appearance
             val theme by appearance.theme.collectAsStateWithLifecycle()
-            val language by appearance.language.collectAsStateWithLifecycle()
-            rofil.movie.app.ui.localization.AppLanguage(language) {
-                FreepiTheme(theme) { AppRoot() }
+            FreepiTheme(theme) {
+                AppRoot()
             }
         }
     }

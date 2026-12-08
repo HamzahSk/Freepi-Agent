@@ -2,8 +2,6 @@
 
 package rofil.movie.app.ui.screens
 
-import rofil.movie.app.R
-
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -89,7 +87,6 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle: Boolean = true) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     if (manageLifecycle) rofil.movie.app.ui.components.PlaybackLifecycle(viewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -164,7 +161,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             .background(Color.Black)
     ) {
         rofil.movie.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
-        if (resizeNotice) Text(s(when (state.resizeMode) { rofil.movie.app.ui.player.VideoResizeMode.Fit -> R.string.fit; rofil.movie.app.ui.player.VideoResizeMode.Fill -> R.string.fill; rofil.movie.app.ui.player.VideoResizeMode.Zoom -> R.string.zoom }), color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(Color(0xDD000000), RoundedCornerShape(12.dp)).padding(12.dp))
+        if (resizeNotice) Text(state.resizeMode.label, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(Color(0xDD000000), RoundedCornerShape(12.dp)).padding(12.dp))
 
         // Transparent tap layer so controls toggle reliably over the surface.
         Box(
@@ -185,9 +182,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             ) {
                 PlayerLoading(
                     when {
-                        state.loadingDetail -> s(R.string.label_loading_title_and_providers)
-                        state.resolving -> s(R.string.resolve_media)
-                        else -> s(R.string.label_buffering)
+                        state.loadingDetail -> "Loading title and providers…"
+                        state.resolving -> "Initializing ${state.detail?.sources?.getOrNull(state.sourceIndex)?.provider ?: "source"} and validating media…"
+                        else -> "Buffering…"
                     }
                 )
             }
@@ -197,13 +194,13 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xE6101B29))
+                    .background(Color(0xCC000000))
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        s(R.string.label_can_t_play_this_source),
+                        "Can't play this source",
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                     )
@@ -216,11 +213,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionPill(text = s(R.string.label_retry), icon = Icons.Filled.Refresh) {
+                        ActionPill(text = "Retry", icon = Icons.Filled.Refresh) {
                             viewModel.retry()
                         }
                         if ((state.detail?.sources?.size ?: 0) > 1) {
-                            ActionPill(text = s(R.string.label_sources), icon = Icons.Filled.SwapHoriz) {
+                            ActionPill(text = "Sources", icon = Icons.Filled.SwapHoriz) {
                                 showSources = true
                             }
                         }
@@ -254,7 +251,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = s(R.string.label_back),
+                            contentDescription = "Back",
                             tint = Color.White,
                         )
                     }
@@ -269,7 +266,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         Text(
                             state.resolved?.provider
                                 ?.ifBlank { state.detail?.sources?.getOrNull(state.sourceIndex)?.provider }
-                                ?: s(R.string.label_native_player),
+                                ?: "Native player",
                             color = Color(0xFFCBD5E1),
                             style = MaterialTheme.typography.labelSmall,
                         )
@@ -279,11 +276,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                     }
                     IconButton(onClick = { controls = controls.rotate() }) {
-                        Icon(Icons.Filled.ScreenRotation, s(R.string.rotate), tint = Color.White)
+                        Icon(Icons.Filled.ScreenRotation, "Rotate: ${controls.rotation}", tint = Color.White)
                     }
                 }
-                IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp).background(Color(0xD0162233), RoundedCornerShape(50))) {
-                    Icon(Icons.Filled.Lock, s(R.string.label_lock_screen), tint = Color.White)
+                IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp).background(Color(0x99000000), RoundedCornerShape(50))) {
+                    Icon(Icons.Filled.Lock, "Lock screen", tint = Color.White)
                 }
 
                 // Transport controls appear only once playback is ready for interaction.
@@ -297,7 +294,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     }
                     LargeRoundButton(
                         if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        if (state.isPlaying) s(R.string.label_pause) else s(R.string.label_play),
+                        if (state.isPlaying) "Pause" else "Play",
                         size = 68.dp,
                         background = Primary,
                     ) { controls = controls.interact(); viewModel.togglePlay() }
@@ -352,10 +349,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = { showEpisodes = true }, enabled = !state.detail?.series?.seasons.isNullOrEmpty()) {
-                            Icon(Icons.Filled.PlaylistPlay, s(R.string.label_episodes), tint = if (!state.detail?.series?.seasons.isNullOrEmpty()) Color.White else Color.Gray)
+                            Icon(Icons.Filled.PlaylistPlay, "Episodes", tint = if (!state.detail?.series?.seasons.isNullOrEmpty()) Color.White else Color.Gray)
                         }
                         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            ControlIcon(icon = Icons.Filled.Fullscreen, label = s(when (state.resizeMode) { rofil.movie.app.ui.player.VideoResizeMode.Fit -> R.string.fit; rofil.movie.app.ui.player.VideoResizeMode.Fill -> R.string.fill; rofil.movie.app.ui.player.VideoResizeMode.Zoom -> R.string.zoom }), enabled = state.resolved != null) {
+                            ControlIcon(icon = Icons.Filled.Fullscreen, label = state.resizeMode.label, enabled = state.resolved != null) {
                                 viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
                             }
                             ControlIcon(
@@ -365,24 +362,24 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             ) { showSpeed = true }
                             ControlIcon(
                                 icon = Icons.Filled.Subtitles,
-                                label = if (state.resolving || state.loadingDetail) s(R.string.label_subtitles) else if (state.selectedSubtitleId == null) "CC" else s(R.string.label_cc_on),
+                                label = if (state.resolving || state.loadingDetail) "Subtitles…" else if (state.selectedSubtitleId == null) "CC" else "CC on",
                                 enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1) && !state.resolving,
                             ) { showSubtitles = true }
                             ControlIcon(
                                 icon = Icons.Filled.HighQuality,
-                                label = if (state.resolving || state.loadingDetail) s(R.string.label_quality_ui_137) else state.selectedQualityHeight?.let { "${it}p" } ?: s(R.string.label_auto),
+                                label = if (state.resolving || state.loadingDetail) "Quality…" else state.selectedQualityHeight?.let { "${it}p" } ?: "Auto",
                                 enabled = (state.qualities.isNotEmpty() || state.candidates.isNotEmpty()) && !state.resolving,
                             ) { showQuality = true }
                             ControlIcon(
                                 icon = Icons.Filled.SwapHoriz,
-                                label = s(R.string.label_server),
+                                label = "Server",
                                 enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
                             ) { showSources = true }
                         }
                         IconButton(onClick = { viewModel.saveProgress(force = true); onBack() }) {
                             Icon(
                                 if (landscape) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                                contentDescription = s(R.string.label_exit_fullscreen),
+                                contentDescription = "Exit fullscreen",
                                 tint = Color.White,
                             )
                         }
@@ -391,22 +388,22 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             }
         }
         AnimatedVisibility(visible = controls.locked && controls.visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart).padding(12.dp)) {
-            IconButton(onClick = { controls = controls.unlock() }, modifier = Modifier.background(Color(0xE6101B29), RoundedCornerShape(50))) {
-                Icon(Icons.Filled.LockOpen, s(R.string.label_unlock_screen), tint = Color.White)
+            IconButton(onClick = { controls = controls.unlock() }, modifier = Modifier.background(Color(0xCC000000), RoundedCornerShape(50))) {
+                Icon(Icons.Filled.LockOpen, "Unlock screen", tint = Color.White)
             }
         }
     }
 
     if (showEpisodes) {
         val detail = state.detail
-        OptionDialog(title = s(R.string.label_episodes), options = detail?.series?.seasons.orEmpty().flatMap { season ->
+        OptionDialog(title = "Episodes", options = detail?.series?.seasons.orEmpty().flatMap { season ->
             season.episodes.map { it.slug to "S${season.number} · Episode ${it.number} · ${it.title}" }
         }, selected = detail?.slug.orEmpty(), onSelect = { viewModel.openEpisode(it); showEpisodes = false; controls = controls.interact() }, onDismiss = { showEpisodes = false })
     }
 
     if (showSpeed) {
         OptionDialog(
-            title = s(R.string.label_playback_speed),
+            title = "Playback speed",
             options = rofil.movie.app.ui.player.playbackSpeeds.map { it to "${it}x" },
             selected = state.speed,
             onSelect = {
@@ -420,10 +417,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     if (showQuality) {
         val activeServer = state.candidates.firstOrNull { it.url == state.resolved?.candidateUrl || it.url == state.resolved?.url }?.server
         val variants = state.candidates.filter { it.server == activeServer }
-        AlertDialog(onDismissRequest = { showQuality = false }, title = { Text(s(R.string.label_video_quality)) }, text = {
+        AlertDialog(onDismissRequest = { showQuality = false }, title = { Text("Video quality") }, text = {
             KeepPlayerDialogImmersive()
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { viewModel.selectQuality(null); showQuality = false }) { Text(s(R.string.label_auto)) }
+                TextButton(onClick = { viewModel.selectQuality(null); showQuality = false }) { Text("Auto") }
                 state.qualities.forEach { quality ->
                     TextButton(onClick = { viewModel.selectQuality(quality.height); showQuality = false }) { Text(quality.label) }
                 }
@@ -431,33 +428,33 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     TextButton(onClick = { viewModel.selectCandidate(variant); showQuality = false }) { Text(variant.name + " · " + variant.qualityLabel) }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showQuality = false }) { Text(s(R.string.label_close)) } })
+        }, confirmButton = { TextButton(onClick = { showQuality = false }) { Text("Close") } })
     }
 
     if (showSubtitles) {
-        AlertDialog(onDismissRequest = { showSubtitles = false }, title = { Text(s(R.string.label_subtitle_audio)) }, text = {
+        AlertDialog(onDismissRequest = { showSubtitles = false }, title = { Text("Subtitle & Audio") }, text = {
             KeepPlayerDialogImmersive()
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(s(R.string.label_subtitle), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { viewModel.selectSubtitle(null) }) { Text(s(R.string.label_off)) }
+                Text("Subtitle", style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { viewModel.selectSubtitle(null) }) { Text("Off") }
                 state.subtitleOptions.forEach { option ->
                     TextButton(onClick = { viewModel.selectSubtitle(option.id) }) { Text(option.label + if (option.id == state.selectedSubtitleId) " ✓" else "") }
                 }
                 if (state.audioOptions.size > 1) {
-                    Text(s(R.string.label_audio), style = MaterialTheme.typography.titleSmall)
+                    Text("Audio", style = MaterialTheme.typography.titleSmall)
                     state.audioOptions.forEach { option ->
                         TextButton(onClick = { viewModel.selectAudio(option.id) }) { Text(option.label + if (option.id == state.selectedAudioId) " ✓" else "") }
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showSubtitles = false }) { Text(s(R.string.label_done)) } })
+        }, confirmButton = { TextButton(onClick = { showSubtitles = false }) { Text("Done") } })
     }
 
     if (showSources) {
         val sources = state.detail?.sources.orEmpty()
         AlertDialog(
             onDismissRequest = { showSources = false },
-            title = { Text(s(R.string.label_server_stream)) },
+            title = { Text("Server Stream") },
             text = {
                 KeepPlayerDialogImmersive()
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -495,7 +492,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSources = false }) { Text(s(R.string.label_close)) }
+                TextButton(onClick = { showSources = false }) { Text("Close") }
             },
         )
     }
@@ -503,7 +500,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
 
 @Composable
 private fun SeekRoundButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.size(56.dp).background(Color(0xD0162233), RoundedCornerShape(50))) {
+    TextButton(onClick = onClick, modifier = Modifier.size(56.dp).background(Color(0x99000000), RoundedCornerShape(50))) {
         Text(label, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
@@ -513,7 +510,7 @@ private fun LargeRoundButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     size: androidx.compose.ui.unit.Dp = 52.dp,
-    background: Color = Color(0xD0162233),
+    background: Color = Color(0x99000000),
     onClick: () -> Unit,
 ) {
     IconButton(
@@ -567,7 +564,6 @@ private fun <T> OptionDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -593,7 +589,7 @@ private fun <T> OptionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(s(R.string.label_cancel)) }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }

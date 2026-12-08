@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 
-import rofil.movie.app.R
 import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,15 +76,14 @@ internal object Routes {
 
 @Composable
 fun AppRoot() {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     val navController = rememberNavController()
     val container = rememberContainer()
     val context = LocalContext.current
     var selectedSource by remember(container) { mutableStateOf(container.sourceSelection.selectedId) }
-    val playbackPreferences = remember(container) { PlaybackPreferences(context) }
-    var autoPlayInline by remember(container) { mutableStateOf(playbackPreferences.autoPlayInline) }
+    val playbackPreferences = remember(context) { PlaybackPreferences(context) }
+    var autoPlayInline by remember(context) { mutableStateOf(playbackPreferences.autoPlayInline) }
     var remoteSources by remember { mutableStateOf(emptyList<RemoteSourceOption>()) }
-    var manifestStatus by remember { mutableStateOf(0) }
+    var manifestStatus by remember { mutableStateOf("Manifest not synced in this session") }
     var syncingManifest by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
@@ -104,10 +102,11 @@ fun AppRoot() {
                     selectedSource = enabled.first().id
                 }
                 container.repository.clearCaches()
-                manifestStatus = if (container.pluginStore.lastRefreshError != null) 2 else 1
+                manifestStatus = if (container.pluginStore.lastRefreshError != null) "Using last verified registry · update failed"
+                    else "nonton-indo · ${remoteSources.size} plugins · select a plugin to load"
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                manifestStatus = 3
+                manifestStatus = "nonton-indo registry unavailable (${error.javaClass.simpleName})"
             }
             syncingManifest = false
         }
@@ -217,7 +216,7 @@ fun AppRoot() {
                 SettingsScreen(
                     selectedSource = selectedSource,
                     sources = remoteSources.map { it.copy(status = pluginStatuses[it.id] ?: container.pluginRuntime.status(it.id)) },
-                    manifestStatus = s(when (manifestStatus) { 1 -> R.string.registry_ready; 2 -> R.string.registry_cached; 3 -> R.string.registry_failed; else -> R.string.registry_pending }),
+                    manifestStatus = manifestStatus,
                     syncing = syncingManifest,
                     autoPlayInline = autoPlayInline,
                     onSourceSelect = { sourceId ->
@@ -231,8 +230,6 @@ fun AppRoot() {
                         container.repository.clearCaches()
                         remoteSources = remoteSources.map { if (it.id == id) it.copy(enabled = enabled, status = container.pluginRuntime.status(id)) else it }
                     } },
-                    language = container.appearance.language.collectAsStateWithLifecycleCompat().value,
-                    onLanguageChange = container.appearance::setLanguage,
                     themeMode = themeMode,
                     onThemeChange = container.appearance::setTheme,
                     onSync = { syncManifest(true) },
@@ -242,7 +239,7 @@ fun AppRoot() {
                         scope.launch {
                             container.pluginRuntime.reset()
                             container.pluginStore.clear()
-                            manifestStatus = 0
+                            manifestStatus = "Cache cleared · syncing nonton-indo registry"
                             syncManifest(true)
                         }
                     },
@@ -374,34 +371,33 @@ fun AppRoot() {
 
 @Composable
 internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
-    NavigationBar(modifier = Modifier.height(64.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+    NavigationBar(modifier = Modifier.height(72.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
         NavigationBarItem(
             selected = currentRoute == Routes.HOME,
             onClick = { onSelect(Routes.HOME) },
             icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-            label = { Text(s(R.string.label_home)) },
+            label = { Text("Home") },
             colors = navItemColors(),
         )
         NavigationBarItem(
             selected = currentRoute == Routes.FAVORITE,
             onClick = { onSelect(Routes.FAVORITE) },
             icon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
-            label = { Text(s(R.string.label_favorite)) },
+            label = { Text("Favorite") },
             colors = navItemColors(),
         )
         NavigationBarItem(
             selected = currentRoute == Routes.DOWNLOADS,
             onClick = { onSelect(Routes.DOWNLOADS) },
             icon = { Icon(Icons.Filled.Download, contentDescription = null) },
-            label = { Text(s(R.string.label_download)) },
+            label = { Text("Download") },
             colors = navItemColors(),
         )
         NavigationBarItem(
             selected = currentRoute == Routes.SETTINGS,
             onClick = { onSelect(Routes.SETTINGS) },
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-            label = { Text(s(R.string.label_setting)) },
+            label = { Text("Setting") },
             colors = navItemColors(),
         )
     }

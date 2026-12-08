@@ -1,7 +1,5 @@
 package rofil.movie.app.ui.screens
 
-import rofil.movie.app.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -84,13 +82,12 @@ fun HomeScreen(
     onSourceSelect: (String) -> Unit = {},
     sourceOptions: List<Pair<String, String>> = emptyList(),
 ) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     when {
         state.loading -> HomeSkeleton(
             header = { BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions) },
             continueWatching = {
                 if (continueWatching.isNotEmpty()) {
-                    SectionHeader(s(R.string.label_continue_watching_ui_97))
+                    SectionHeader("Continue watching")
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(continueWatching, key = { it.slug }) { entry ->
                             MoviePosterCard(entry.toCard(), { onResume(entry) }, Modifier.width(124.dp))
@@ -105,7 +102,7 @@ fun HomeScreen(
         }
         state.data == null -> Column {
             BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
-            EmptyState(s(R.string.label_no_movies_available_right_now_try_another_extension))
+            EmptyState("No movies available right now. Try another extension.")
         }
         else -> HomeContent(
             data = state.data,
@@ -137,7 +134,6 @@ private fun HomeContent(
     onSourceSelect: (String) -> Unit,
     sourceOptions: List<Pair<String, String>>,
 ) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -152,15 +148,6 @@ private fun HomeContent(
                 sourceOptions = sourceOptions,
             )
         }
-        if (data.featured.isEmpty() && data.shelves.all { it.movies.isEmpty() } &&
-            data.popular.isEmpty() && data.latest.isEmpty() && data.recommended.isEmpty() && data.series.isEmpty()) item {
-            androidx.compose.material3.Surface(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                shape = rofil.movie.app.ui.theme.DesignTokens.panelShape,
-                color = MaterialTheme.colorScheme.surfaceContainer) {
-                EmptyState(s(R.string.label_no_movies_available_right_now_try_another_extension))
-            }
-        }
         if (data.featured.isNotEmpty()) item {
             val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.take(5).size }
             val pagerScope = rememberCoroutineScope()
@@ -172,7 +159,7 @@ private fun HomeContent(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     repeat(pager.pageCount) { index ->
                         IconButton(onClick = { pagerScope.launch { pager.animateScrollToPage(index) } },
-                            modifier = Modifier.semantics { contentDescription = s(R.string.carousel, index + 1, pager.pageCount) }) {
+                            modifier = Modifier.semantics { contentDescription = "Pilihan ${index + 1} dari ${pager.pageCount}" }) {
                             Box(Modifier.size(if (index == pager.currentPage) 8.dp else 6.dp)
                                 .background(if (index == pager.currentPage) Primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)))
                         }
@@ -182,7 +169,7 @@ private fun HomeContent(
         }
         if (continueWatching.isNotEmpty()) {
             item {
-                SectionHeader(s(R.string.label_continue_watching_ui_97))
+                SectionHeader("Continue watching")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -194,7 +181,7 @@ private fun HomeContent(
                             modifier = Modifier.width(124.dp),
                             progress = if (entry.durationMs > 0)
                                 entry.positionMs.toFloat() / entry.durationMs else null,
-                            subtitle = s(R.string.watched, progressPercent(entry)),
+                            subtitle = "${progressPercent(entry)} watched",
                         )
                     }
                 }
@@ -212,28 +199,28 @@ private fun HomeContent(
         } else {
             item {
                 MovieRowSection(
-                    title = s(R.string.label_popular_now),
+                    title = "Popular now",
                     movies = data.popular,
                     onMovieClick = onMovieClick,
                 )
             }
             item {
                 MovieRowSection(
-                    title = s(R.string.label_new_releases),
+                    title = "New releases",
                     movies = data.latest,
                     onMovieClick = onMovieClick,
                 )
             }
             item {
                 MovieRowSection(
-                    title = s(R.string.label_recommended_for_you),
+                    title = "Recommended for you",
                     movies = data.recommended,
                     onMovieClick = onMovieClick,
                 )
             }
             item {
                 MovieRowSection(
-                    title = s(R.string.label_series_drama),
+                    title = "Series & drama",
                     movies = data.series,
                     onMovieClick = onMovieClick,
                 )
@@ -241,7 +228,7 @@ private fun HomeContent(
         }
         if (data.filters.genres.isNotEmpty()) {
             item {
-                SectionHeader(s(R.string.label_browse_by_category))
+                SectionHeader("Browse by category")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -257,7 +244,7 @@ private fun HomeContent(
         }
         item {
             Text(
-                text = s(R.string.label_catalog_and_playback_data_are_provided_by_the_active_remote_source_freepi_i),
+                text = "Catalog and playback data are provided by the active remote source. Freepi is an independent client.",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
@@ -275,7 +262,6 @@ private fun BrandBar(
     onSourceSelect: (String) -> Unit,
     sourceOptions: List<Pair<String, String>>,
 ) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     Column {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
@@ -283,11 +269,11 @@ private fun BrandBar(
         ) {
             Column(Modifier.weight(1f)) {
                 Text("FREEPI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                Text(s(R.string.label_your_next_great_watch), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Text("Your next great watch", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             }
             if (refreshing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, s(R.string.label_refresh), tint = TextSecondary) }
-            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, s(R.string.label_search), tint = Primary) }
+            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = TextSecondary) }
+            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = Primary) }
         }
         rofil.movie.app.ui.components.SourceSelector(sourceId, sourceOptions, onSourceSelect)
     }
@@ -295,14 +281,13 @@ private fun BrandBar(
 
 @Composable
 private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
-    val s = rofil.movie.app.ui.localization.uiStrings()
     Box(
         Modifier
             .fillMaxWidth()
-            .height((368 + (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1).coerceAtLeast(0f) * 160).dp)
+            .height((416 + (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1).coerceAtLeast(0f) * 160).dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .shadow(2.dp, rofil.movie.app.ui.theme.DesignTokens.heroShape)
-            .clip(rofil.movie.app.ui.theme.DesignTokens.heroShape)
+            .shadow(2.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(Color.Black, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
@@ -326,7 +311,7 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 .align(Alignment.BottomStart)
                 .padding(20.dp)
         ) {
-            Text(s(R.string.label_picked_for_you), style = MaterialTheme.typography.labelMedium, color = Color(0xFFE3EAF5), letterSpacing = 2.sp)
+            Text("PILIHAN UNTUKMU", style = MaterialTheme.typography.labelMedium, color = Color(0xFFE3EAF5), letterSpacing = 2.sp)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!movie.year.isNullOrBlank()) {
@@ -380,12 +365,12 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
             Row(
                 Modifier
                     .background(Primary, RoundedCornerShape(50))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(s(R.string.label_explore_title), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                Text("Explore title", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }

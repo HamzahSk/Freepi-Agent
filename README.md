@@ -22,9 +22,8 @@ dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md) for upstream source and lice
 
 ## Features and boundaries
 
-- Appearance follows the system by default, with coordinated blue light and
-  navy dark overrides in Settings. Indonesian/English interface preferences update
-  in place and persist across restarts. Home and Search share scrollable source controls.
+- Appearance follows the system by default, with persistent calm green light and
+  blue dark overrides in Settings. Home and Search share scrollable source controls.
 - Inline and fullscreen playback share the detail-owned player session, including
   position, pause state, stream and subtitle tracks across orientation changes.
 - Home shelves preserve provider category titles/order; Browse retains native
