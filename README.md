@@ -38,12 +38,16 @@ dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md) for upstream source and lice
   subtitle headers and separate audio tracks where available. Candidate and
   playback failure fallback is bounded. HLS/DASH in-band track selection remains
   native. DRM/custom-interceptor links are explicitly unsupported.
-- Offline MP4 VOD uses a persistent private Media3 queue/cache/index with a
-  foreground service, status, pause/resume/remove and completed-download playback
-  from the Download tab. Only provider-supported media with a known finite length is
-  queued. Live, HLS/DASH offline, DRM offline and separate audio downloads are
-  unavailable. Expired URLs require resolving again; OS/reboot scheduling and
-  external subtitle downloads are not implemented.
+- Stream selection preserves extension server identities and quality metadata.
+  Player quality choices follow supported Media3 tracks; download selection uses
+  extension callbacks and declared HLS variants/bitrates.
+- MP4 and finite clear/AES-128 HLS VOD use the persistent Media3 queue/cache and
+  foreground service, with progressive public exports to `Download/moviro`.
+  Downloads can play from committed cache spans while the task is active.
+  Pause/resume/delete remain available. Live, DRM, DASH offline and separate audio
+  downloads are unavailable. MP4 with trailing moov may need the whole file.
+  Cache plus public export uses additional storage; device playback and public HLS
+  portability still require verification. See [the stream/download audit](docs/STREAM_DOWNLOAD_AUDIT_2026-12-08.md).
 - Existing Room favorites/history/cache schemas and legacy slugs are preserved.
   CNC identities include plugin/provider/episode context. Old library entries
   remain stored but need rediscovery in the new catalog to play.
@@ -59,7 +63,7 @@ verification. A metadata or network-fixture test is not playback evidence.
 app/src/main/java/rofil/movie/app/
   MovieApp.kt                  production dependency container
   data/cloudstream/            extension registry (nonton-indo repo.json), verified store, DEX runtime, identity, adapter
-  data/download/               private Media3 download queue/cache/service
+  data/download/               Media3 queue/cache, growing reader and public download export
   data/model/                  source-neutral Compose/playback models
   data/local/                  existing Room entities/DAOs (schema unchanged)
   data/MovieRepository.kt       source-bound cache, catalog/player/library facade

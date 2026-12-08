@@ -19,7 +19,6 @@ import rofil.movie.app.MovieApp
 import rofil.movie.app.data.model.MovieDetail
 import rofil.movie.app.data.model.ResolvedStream
 import java.io.File
-import java.util.concurrent.Executors
 
 @UnstableApi
 class OfflineDownloads(private val context: Context, private val http: OkHttpClient) {
@@ -32,14 +31,42 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     }
     private val database = StandaloneDatabaseProvider(privateContext)
     val cache = SimpleCache(File(context.noBackupFilesDir, "offline-media"), NoOpCacheEvictor(), database)
-    private val executor = Executors.newFixedThreadPool(2)
     private val index = DefaultDownloadIndex(database)
+    private val mirrors = java.util.concurrent.ConcurrentHashMap<String, PublicDownloadMirror>()
+    private fun mirror(request: DownloadRequest): PublicDownloadMirror = mirrors.getOrPut(request.id) {
+        val data = JSONObject(String(request.data))
+        PublicDownloadMirror(context, cache, request.id, data.optString("title", "Video"), data.optString("quality", "Original"), data.optString("episode"))
+    }
     private val downloader = DownloaderFactory { request ->
         val metadata = JSONObject(String(request.data))
         val headers = metadata.getJSONObject("headers").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
-        val factory = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(
-            OkHttpDataSource.Factory(http).setDefaultRequestProperties(headers))
-        DefaultDownloaderFactory(factory, executor).createDownloader(request)
+        val public = mirror(request)
+        public.root(request.uri.toString(), request.mimeType)
+        val upstream = androidx.media3.datasource.DataSource.Factory {
+            val delegate = OkHttpDataSource.Factory(http).setDefaultRequestProperties(headers).createDataSource()
+            object : androidx.media3.datasource.DataSource by delegate {
+                override fun open(spec: androidx.media3.datasource.DataSpec): Long {
+                    public.register(spec.key ?: spec.uri.toString())
+                    return delegate.open(spec)
+                }
+            }
+        }
+        val factory = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
+            .setCacheWriteDataSinkFactory(androidx.media3.datasource.cache.CacheDataSink.Factory().setCache(cache).setFragmentSize(2L * 1024 * 1024))
+        val delegate = DefaultDownloaderFactory(factory, java.util.concurrent.Executor { it.run() }).createDownloader(request)
+        object : Downloader {
+            override fun download(listener: Downloader.ProgressListener?) {
+                var lastSync = 0L
+                delegate.download { total, bytes, percent ->
+                    listener?.onProgress(total, bytes, percent)
+                    val now = System.currentTimeMillis()
+                    if (now - lastSync > 1000) { public.sync(); lastSync = now }
+                }
+                public.sync(complete = true)
+            }
+            override fun cancel() = delegate.cancel()
+            override fun remove() { public.remove(); delegate.remove(); mirrors.remove(request.id) }
+        }
     }
     val manager = DownloadManager(context, index, downloader).apply { maxParallelDownloads = 2 }
     private val _downloads = MutableStateFlow<List<Download>>(emptyList())
@@ -67,21 +94,18 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     }
     suspend fun enqueue(detail: MovieDetail, stream: ResolvedStream) {
         require(detail.downloadSupported && detail.contentType != "Live" && !stream.isLive) { "Download is available only for supported VOD" }
-        require(stream.mimeType == "video/mp4") { "Offline currently supports finite MP4 VOD only; HLS/DASH downloads are unavailable" }
+        require(stream.mimeType in setOf("video/mp4", "application/x-mpegURL", "application/vnd.apple.mpegurl")) { "DASH/DRM offline is unavailable" }
         require(stream.audioTracks.isEmpty()) { "Offline download of separate audio tracks is unavailable" }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val request = okhttp3.Request.Builder().url(stream.url).apply {
-                stream.headers.forEach { (name, value) -> header(name, value) }
-                header("Range", "bytes=0-0")
-            }.build()
-            http.newCall(request).execute().use { response ->
-                val size = if (response.code == 206) response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                    else if (response.code == 200) response.body.contentLength() else null
-                require(size != null && size > 0) { "Offline requires finite VOD with a known byte length" }
-            }
-        }
+        // Validate finite, non-DRM HLS even if enqueue is called outside the selection dialog.
+        if (stream.mimeType != "video/mp4") require(downloadChoices(http, stream).size == 1) { "Choose one HLS variant first" }
         val metadata = JSONObject().put("poster", detail.poster).put("slug", detail.slug).put("title", detail.title).put("headers", JSONObject(stream.headers))
+        val episode = detail.series?.let { info ->
+            if (info.currentEpisode != null) "S%02dE%02d".format(info.currentSeason ?: 1, info.currentEpisode) else ""
+        }.orEmpty()
+        metadata.put("quality", stream.label).put("episode", episode)
         val request = DownloadRequest.Builder(detail.slug, Uri.parse(stream.url)).setMimeType(stream.mimeType).setData(metadata.toString().toByteArray()).build()
+        val previous = snapshot().firstOrNull { it.request.id == detail.slug }
+        require(previous == null || previous.request.uri == request.uri) { "Delete the existing download before changing its server or quality" }
         DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, request, true)
     }
     fun remove(id: String) = DownloadService.sendRemoveDownload(context, OfflineDownloadService::class.java, id, false)
@@ -89,7 +113,14 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     fun resume(id: String) = DownloadService.sendSetStopReason(context, OfflineDownloadService::class.java, id, Download.STOP_REASON_NONE, true)
     fun pause() = DownloadService.sendPauseDownloads(context, OfflineDownloadService::class.java, false)
     fun resume() = DownloadService.sendResumeDownloads(context, OfflineDownloadService::class.java, true)
-    fun offlineSourceFactory() = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(null)
+    fun canPlay(download: Download): Boolean = download.state == Download.STATE_COMPLETED ||
+        (download.bytesDownloaded > 256 * 1024 && download.state in setOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED) &&
+            cache.getCachedSpans(download.request.uri.toString()).any { it.position == 0L && it.length > 0 })
+    fun offlineSourceFactory(id: String) = androidx.media3.datasource.DataSource.Factory {
+        GrowingCacheDataSource(cache) {
+            snapshot().firstOrNull { it.request.id == id }?.state !in setOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED)
+        }
+    }
 }
 
 @UnstableApi

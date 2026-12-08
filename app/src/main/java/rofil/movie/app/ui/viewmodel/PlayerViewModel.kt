@@ -49,6 +49,7 @@ data class PlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val speed: Float = 1f,
+    val candidates: List<rofil.movie.app.data.model.StreamCandidate> = emptyList(),
     val qualities: List<VideoQuality> = emptyList(),
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
@@ -215,13 +216,15 @@ class PlayerViewModel(
         }
     }
 
-    private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false) {
+    private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false, candidate: rofil.movie.app.data.model.StreamCandidate? = null) {
         val detail = _state.value.detail ?: return
         if (index !in detail.sources.indices) return
         if (!preserveFallback) { rejectedUrls.clear(); fallbackCount = 0 }
         resolveJob?.cancel()
         resumeApplied = false
         player.stop()
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO).setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMinVideoSize(0, 0).build()
         player.clearMediaItems()
         _state.value = _state.value.copy(
             sourceIndex = index,
@@ -229,6 +232,7 @@ class PlayerViewModel(
             buffering = true,
             error = null,
             resolved = null,
+            candidates = if (candidate != null) _state.value.candidates else emptyList(),
             selectedQualityHeight = null,
             qualities = emptyList(),
             subtitleOptions = emptyList(),
@@ -236,10 +240,11 @@ class PlayerViewModel(
         )
         resolveJob = viewModelScope.launch {
             try {
-                val source = detail.sources[index].copy(excludedUrls = rejectedUrls.toSet())
+                val source = detail.sources[index].copy(excludedUrls = rejectedUrls.toSet(), candidate = candidate)
                 val resolved = repository.resolve(detail, source)
                 if (!isActive) return@launch
-                _state.value = _state.value.copy(resolving = false, resolved = resolved)
+                _state.value = _state.value.copy(resolving = false, resolved = resolved,
+                    candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
                 prepare(resolved)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
@@ -317,7 +322,7 @@ class PlayerViewModel(
                 for (i in 0 until group.length) {
                     val format = group.getTrackFormat(i)
                     val height = format.height
-                    if (height > 0) {
+                    if (height > 0 && group.isTrackSupported(i)) {
                         qualities[height] = VideoQuality("${height}p", height)
                     }
                 }
@@ -416,6 +421,12 @@ class PlayerViewModel(
         resolveAndPlay(index)
     }
 
+    fun selectCandidate(candidate: rofil.movie.app.data.model.StreamCandidate) {
+        resumePositionMs = player.currentPosition.coerceAtLeast(0)
+        playAfterPrepare = player.playWhenReady
+        resolveAndPlay(_state.value.sourceIndex, candidate = candidate)
+    }
+
     fun retry() {
         if (_state.value.detail == null) load(_state.value.sourceIndex)
         else {
@@ -430,7 +441,13 @@ class PlayerViewModel(
         builder.setMinVideoSize(0, 0)
         builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
         if (height != null) {
-            builder.setMaxVideoSize(Int.MAX_VALUE, height)
+            val group = player.currentTracks.groups.firstOrNull { group ->
+                group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { group.isTrackSupported(it) && group.getTrackFormat(it).height == height }
+            }
+            if (group != null) {
+                val track = (0 until group.length).first { group.isTrackSupported(it) && group.getTrackFormat(it).height == height }
+                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, track))
+            }
         }
         player.trackSelectionParameters = builder.build()
         _state.value = _state.value.copy(selectedQualityHeight = height)

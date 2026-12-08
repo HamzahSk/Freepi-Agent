@@ -5,6 +5,8 @@ package rofil.movie.app.ui.screens
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -395,9 +397,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
         val sources = state.detail?.sources.orEmpty()
         AlertDialog(
             onDismissRequest = { showSources = false },
-            title = { Text("Choose a source") },
+            title = { Text("Server Stream") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    state.candidates.forEach { candidate ->
+                        TextButton(onClick = { viewModel.selectCandidate(candidate); showSources = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(candidate.displayLabel)
+                        }
+                    }
                     sources.forEachIndexed { index, source ->
                         Row(
                             Modifier

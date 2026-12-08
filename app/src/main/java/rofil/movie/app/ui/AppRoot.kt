@@ -271,12 +271,21 @@ fun AppRoot() {
                         )
                     },
                 )
-                var preparingDownload by remember(slug) { mutableStateOf(false) }
+                val preparingDownload = false
+                var downloadDetail by remember(slug) { mutableStateOf<rofil.movie.app.data.model.MovieDetail?>(null) }
+                downloadDetail?.let { detail ->
+                    rofil.movie.app.ui.screens.DownloadSelectionDialog(detail, container.repository, container.playerHttpClient, container.downloads) { downloadDetail = null }
+                }
                 DetailScreen(
                     state = state,
                     isFavorite = favorite,
                     onBack = { navController.popBackStack() },
                     downloading = preparingDownload,
+                    onWatchDownload = { detail ->
+                        val download = container.downloads.snapshot().firstOrNull { it.request.id == detail.slug }
+                        if (download != null && container.downloads.canPlay(download)) navController.navigate("offline/${Uri.encode(detail.slug)}")
+                        else navController.navigate(Routes.DOWNLOADS)
+                    },
                     fullscreen = detailFullscreen,
                     onExitFullscreen = { fullscreenSlug = null },
                     onPlay = { _, _ ->
@@ -289,20 +298,7 @@ fun AppRoot() {
                     onRetry = { vm.load(forceRefresh = true) },
                     onRemoveHistory = vm::removeFromHistory,
                     inlinePlayer = inlinePlayer,
-                    onDownload = { detail, index -> scope.launch {
-                        if (preparingDownload) return@launch
-                        preparingDownload = true
-                        try {
-                            val source = detail.sources.getOrNull(index) ?: error("Choose a playback server first")
-                            val current = inlinePlayer.state.value
-                            val stream = current.resolved?.takeIf { current.detail?.slug == detail.slug && current.sourceIndex == index }
-                                ?: container.repository.resolve(detail, source)
-                            container.downloads.enqueue(detail, stream)
-                            android.widget.Toast.makeText(context, "Download queued", android.widget.Toast.LENGTH_SHORT).show()
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { android.widget.Toast.makeText(context, e.message ?: "Download unavailable", android.widget.Toast.LENGTH_LONG).show() }
-                        finally { preparingDownload = false }
-                    } },
+                    onDownload = { detail, _ -> downloadDetail = detail },
                 )
             }
 

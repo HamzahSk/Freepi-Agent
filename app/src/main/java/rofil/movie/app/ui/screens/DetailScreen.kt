@@ -44,6 +44,7 @@ fun DetailScreen(
     inlinePlayer: PlayerViewModel? = null,
     onDownload: ((MovieDetail, Int) -> Unit)? = null,
     downloading: Boolean = false,
+    onWatchDownload: ((MovieDetail) -> Unit)? = null,
     fullscreen: Boolean = false,
     onExitFullscreen: () -> Unit = {},
 ) {
@@ -142,6 +143,9 @@ fun DetailScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (isFavorite) "Saved" else "Favorite")
                             }
+                            onWatchDownload?.let { watch ->
+                                TextButton(onClick = { watch(playbackDetail) }) { Text("Tonton unduhan") }
+                            }
                             if (onDownload != null && playbackDetail.downloadSupported && playbackDetail.contentType != "Live") {
                                 OutlinedButton(onClick = { onDownload(playbackDetail, playback.sourceIndex) }, enabled = !downloading && playback.sourceIndex in playbackDetail.sources.indices) {
                                     Icon(Icons.Filled.Download, null, Modifier.size(20.dp))
@@ -171,7 +175,12 @@ fun DetailScreen(
                 if (playbackDetail.sources.isNotEmpty()) item(key = "servers") {
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Playback options", style = MaterialTheme.typography.titleLarge)
-                        Text("Choose an available server", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                        Text("Server Stream", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                        playback.candidates.forEach { candidate ->
+                            TextButton(onClick = { inlinePlayer?.selectCandidate(candidate) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(candidate.displayLabel)
+                            }
+                        }
                         playbackDetail.sources.forEachIndexed { index, source ->
                             val selected = playback.started && playback.sourceIndex == index
                             Surface(

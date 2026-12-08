@@ -68,6 +68,7 @@ data class StreamSource(
     val season: Int = 0,
     val episode: Int = 0,
     val excludedUrls: Set<String> = emptySet(),
+    val candidate: StreamCandidate? = null,
 )
 
 data class SubtitleTrack(
@@ -146,6 +147,27 @@ data class SeriesInfo(
 
 data class AudioTrack(val url: String, val headers: Map<String, String> = emptyMap())
 
+/** An extension callback, not proof of playable media. Credentials stay in private app state. */
+data class StreamCandidate(
+    val server: String,
+    val name: String,
+    val url: String,
+    val quality: Int,
+    val mimeType: String,
+    val headers: Map<String, String>,
+    val audioTracks: List<AudioTrack> = emptyList(),
+    val subtitles: List<SubtitleTrack> = emptyList(),
+) {
+    val qualityLabel: String get() = if (quality > 0) "${quality}p" else "Auto / unknown"
+    val displayLabel: String get() = "$server · $name · $qualityLabel"
+}
+
+object StreamOptions {
+    fun servers(candidates: List<StreamCandidate>): List<String> = candidates.map { it.server }.distinct()
+    fun forServer(candidates: List<StreamCandidate>, server: String?): List<StreamCandidate> =
+        candidates.filter { it.server == server }.sortedByDescending { it.quality }
+}
+
 /** A resolved, directly playable media URL. */
 data class ResolvedStream(
     val provider: String,
@@ -157,6 +179,7 @@ data class ResolvedStream(
     val isLive: Boolean = false,
     val audioTracks: List<AudioTrack> = emptyList(),
     val candidateUrl: String? = null,
+    val candidates: List<StreamCandidate> = emptyList(),
 )
 
 /** A catalog filter (genre, country, year, quality, ordering). */

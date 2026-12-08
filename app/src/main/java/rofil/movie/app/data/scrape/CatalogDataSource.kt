@@ -18,6 +18,7 @@ interface CatalogDataSource {
 }
 
 interface StreamProvider {
+    suspend fun candidates(detail: MovieDetail, source: StreamSource): List<rofil.movie.app.data.model.StreamCandidate> = resolve(detail, source).candidates
     suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream
 }
 

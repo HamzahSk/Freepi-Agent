@@ -23,7 +23,7 @@ import rofil.movie.app.data.download.OfflineDownloads
 import rofil.movie.app.ui.components.EmptyState
 import rofil.movie.app.ui.theme.TextSecondary
 
-internal data class DownloadRow(val id: String, val title: String, val state: Int, val percent: Float, val bytes: Long)
+internal data class DownloadRow(val id: String, val title: String, val state: Int, val percent: Float, val bytes: Long, val canPlay: Boolean)
 
 @Composable
 fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
@@ -37,7 +37,7 @@ fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
                 rows = store.snapshot().map { download ->
                     DownloadRow(download.request.id,
                         runCatching { JSONObject(String(download.request.data)).optString("title") }.getOrDefault("").ifBlank { "Downloaded title" },
-                        download.state, download.percentDownloaded, download.bytesDownloaded)
+                        download.state, download.percentDownloaded, download.bytesDownloaded, store.canPlay(download))
                 }
                 paused = store.manager.downloadsPaused
                 delay(1_000)
@@ -87,7 +87,7 @@ fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (row.state == Download.STATE_STOPPED) TextButton(onClick = { store.resume(row.id) }) { Text("Resume") }
                             if (row.state == Download.STATE_DOWNLOADING || row.state == Download.STATE_QUEUED) TextButton(onClick = { store.pause(row.id) }) { Text("Pause") }
-                            if (row.state == Download.STATE_COMPLETED) Button(onClick = { onPlay(row.id) }) { Text("Play offline") }
+                            if (row.canPlay) Button(onClick = { onPlay(row.id) }) { Text(if (row.state == Download.STATE_COMPLETED) "Play offline" else "Tonton sekarang") }
                             if (row.state != Download.STATE_REMOVING) TextButton(onClick = { remove = row }) { Text("Delete") }
                         }
                     }

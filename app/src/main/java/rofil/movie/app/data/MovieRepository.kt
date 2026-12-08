@@ -104,8 +104,10 @@ class MovieRepository(
 
     suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream =
         streamFlight.run(detail.url to source) {
-            streamProvider.resolve(detail, source).copy(provider = source.provider, label = source.label)
+            streamProvider.resolve(detail, source)
         }
+
+    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource) = streamProvider.candidates(detail, source)
 
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
 

@@ -14,21 +14,33 @@ import androidx.media3.ui.PlayerView
 import rofil.movie.app.data.download.OfflineDownloads
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun OfflineScreen(downloads: OfflineDownloads, id: String, repository: rofil.movie.app.data.MovieRepository, appScope: kotlinx.coroutines.CoroutineScope, onBack: () -> Unit) {
-    val all by downloads.downloads.collectAsState()
-    val download = all.firstOrNull { it.request.id == id && it.state == Download.STATE_COMPLETED }
+    var download by remember(id) { mutableStateOf<Download?>(null) }
+    LaunchedEffect(downloads, id) {
+        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            download = downloads.snapshot().firstOrNull { it.request.id == id && downloads.canPlay(it) }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    val current = download
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack) { Text("Back") }
-        if (download == null) Text("Offline download is unavailable", Modifier.padding(16.dp))
+        if (current == null) Text("Offline download is unavailable", Modifier.padding(16.dp))
         else {
-            Text(JSONObject(String(download.request.data)).optString("title"), Modifier.padding(16.dp))
+            Text(JSONObject(String(current.request.data)).optString("title"), Modifier.padding(16.dp))
             val context = androidx.compose.ui.platform.LocalContext.current
             val player = remember(id) {
-                ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(downloads.offlineSourceFactory())).build().apply {
-                    setMediaItem(download.request.toMediaItem()); prepare(); playWhenReady = true
+                ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(downloads.offlineSourceFactory(id)).setLoadErrorHandlingPolicy(
+                    object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(Int.MAX_VALUE) {
+                        override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                            if (downloads.snapshot().any { it.request.id == id && it.state in setOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED) }) 1000L
+                            else androidx.media3.common.C.TIME_UNSET
+                    })).build().apply {
+                    setMediaItem(current.request.toMediaItem()); prepare(); playWhenReady = true
                 }
             }
             LaunchedEffect(player) {
@@ -37,7 +49,7 @@ fun OfflineScreen(downloads: OfflineDownloads, id: String, repository: rofil.mov
             DisposableEffect(player) { onDispose {
                 val position = player.currentPosition
                 val duration = player.duration
-                val metadata = JSONObject(String(download.request.data))
+                val metadata = JSONObject(String(current.request.data))
                 appScope.launch { repository.saveProgress(id, metadata.optString("title"), metadata.optString("poster").takeIf { it.isNotBlank() }, position, duration) }
                 player.release()
             } }

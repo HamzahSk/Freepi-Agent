@@ -1,62 +1,68 @@
-# Penyempurnaan Multi-Server Stream, Resolusi Kualitas Video, & Stream-Chunked Download (`/Download/moviro`)
+# Penyempurnaan UI Detail (`reference_detail_page.jpg`), Fullscreen Player Pro, & Izin Storage Download (`rofil.movie.app`)
 
-Lakukan audit mendalam pada lapisan ekstraksi stream ekstensi (`CsPluginRuntime`, `CsCatalogDataSource`, `MovieRepository`), pemutar video (`Media3 / ExoPlayer`), dan sistem unduhan (`data/download/`), lalu terapkan penyempurnaan menyeluruh pada pemilihan **Server Stream**, **Kualitas Video**, serta **Sistem Download Berbasis Stream (Chunked/Progressive)** yang dapat ditonton secara bersamaan saat proses unduhan masih berjalan.
+Lakukan peningkatan antarmuka dan fungsionalitas pada layar **Detail**, **Inline & Fullscreen Video Player**, serta **izin penyimpanan (Storage Permission)** untuk fitur Download di `rofil.movie.app`.
 
-**Pendekatan Kerja & Pemanfaatan Skill:**
-- Baca `AGENTS.md` dan `README_2.md` (atau `README.md`) terlebih dahulu untuk memahami arsitektur aplikasi (`data/cloudstream/`, `data/MovieRepository.kt`, `data/download/`, `ui/screens/`, dan `ui/viewmodel/`).
-- **Manfaatkan skill dan tools yang tersedia** secara maksimal untuk menginspeksi bagaimana bundel `.cs3` menghasilkan `ExtractorLink` (server & kualitas) serta merancang implementasi streaming-download dan UI yang solid.
-- Jangan meng-hardcode URL domain provider atau hasil capture; pastikan seluruh server dan opsi kualitas berasal murni dari hasil resolusi ekstensi aktif.
-
----
-
-## 1. Audit & Perbaikan Multi-Server Stream + Kualitas Video dari Ekstensi
-Saat ini setiap ekstensi/source sebenarnya dapat mengembalikan **lebih dari satu server stream** beserta **variasi kualitas video** yang berbeda-beda, namun belum terekspos atau terpetakan dengan akurat. Lakukan pengecekan dan perbaikan pada bagian berikut:
-
-1. **Ekspos Seluruh Server Stream dari Ekstensi**:
-   - Audit bagaimana `MainAPI.loadLinks(...)` dan `ExtractorApi` memanggil `callback(ExtractorLink)` pada file ekstensi `.cs3` aktif.
-   - Pastikan **semua kandidat server stream** yang dikembalikan oleh ekstensi dikumpulkan, dipertahankan identitasnya (nama server/provider seperti *Vidhide, Filemoon, Dood, Streamwish, Hydrax, Pixeldrain, Server 1/2*, dll., beserta `referer`, `headers`, dan tipe stream `MP4` / `M3U8` / `DASH`), dan **tidak hilang atau tertimpa** hanya oleh satu kandidat.
-   - Tampilkan pemilih **Server Stream** secara jelas di layar Detail / Player agar pengguna bisa berpindah antar server dengan mudah jika satu server lambat atau bermasalah.
-
-2. **Sinkronisasi Kualitas Video Sesuai Server Stream**:
-   - Periksa kembali bagaimana metadata kualitas (`ExtractorLink.quality`, label resolusi seperti `1080p`, `720p`, `480p`, `360p`, `Auto`, atau `Qualities` enum di CloudStream) dikirim oleh ekstensi dan dibaca oleh aplikasi.
-   - Untuk stream adaptif (**HLS / `.m3u8`** atau **DASH / `.mpd`**), pastikan daftar varian resolusi/bitrate juga dapat dibaca dari manifest atau `DefaultTrackSelector` Media3 sehingga pilihan kualitas yang muncul di UI **benar-benar sesuai dengan server stream yang sedang aktif** (bukan daftar kualitas statis/palsu).
-   - Saat pengguna mengganti **Server Stream**, daftar pilihan **Kualitas Video** harus otomatis diperbarui mengikuti kualitas yang tersedia pada server tersebut.
+**Panduan Kerja & Referensi:**
+- Baca `AGENTS.md` dan `README_3.md` (atau `README.md`) untuk memahami struktur kode saat ini (`ui/screens/`, `ui/components/`, `ui/viewmodel/`, `data/download/`, dan `MovieApp.kt`).
+- Lihat gambar referensi desain **`reference_detail_page.jpg`** di root repositori sebagai acuan langsung tata letak, hierarki visual, dan kebersihan layar Detail & Inline Player.
+- Manfaatkan skill yang tersedia di lingkunganmu untuk memastikan kualitas UI Compose, kontrol immersive system bars, serta pengujian/build Gradle yang bersih.
 
 ---
 
-## 2. Arsitektur Baru Download: Stream-Chunked Download ke `/Download/moviro` & Watch-While-Downloading
-Ubah pendekatan download agar tidak terbatas hanya pada file MP4 tunggal statis dengan `Content-Length` kaku, melainkan menggunakan **konsep unduhan berbasis stream per potongan (chunked / segmented stream download)**:
+## 1. Perombakan Layar Detail & Inline Player Mengacu pada `reference_detail_page.jpg`
+Sesuaikan tata letak layar Detail agar sebersih dan serapi desain pada **`reference_detail_page.jpg`**:
 
-1. **Pop-up Pemilihan Server & Kualitas Sebelum Download**:
-   - Ketika pengguna menekan tombol **Download** pada film atau episode serial/anime:
-     - Resolve daftar **Server Stream** beserta opsi **Kualitas Video** yang tersedia dari ekstensi aktif.
-     - Tampilkan **Pop-up / Bottom Sheet Dialog** yang rapi agar pengguna dapat memilih:
-       1. **Server Stream** yang ingin digunakan untuk mengunduh.
-       2. **Kualitas Video** (resolusi) yang tersedia pada server terpilih (tampilkan perkiraan ukuran file/bitrate jika tersedia).
-     - Setelah pengguna mengonfirmasi, masukkan tugas ke antrean download dengan header autentikasi (`Referer`, `User-Agent`, `Cookie`, dll.) yang sesuai dengan server terpilih.
-
-2. **Penyimpanan ke Publik `/Download/moviro` (Scoped Storage Safe)**:
-   - Simpan hasil unduhan ke direktori publik perangkat **`Download/moviro`** (gunakan `MediaStore.Downloads` dengan `RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/moviro"` pada Android 10+ / Q ke atas, dan fallback `Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)/moviro` dengan manajemen izin yang sesuai pada Android versi di bawahnya) sehingga file mudah diakses oleh pengguna.
-   - Pastikan penamaan file rapi dan aman dari karakter ilegal (misalnya `Judul_Film_1080p.mp4` atau `Judul_Series_S01E02_720p.mp4`), serta cegah bentrok nama file.
-
-3. **Mekanisme Unduhan Per Potongan (Stream-Chunked) & Bisa Langsung Ditonton Saat Sedang Download**:
-   - **Untuk Progressive Stream (`MP4` / direct HTTP stream)**:
-     - Unduh data secara bertahap per potongan (*chunked HTTP range / buffered streaming* dengan ukuran chunk optimal) dan langsung tulis (*flush*) secara berurutan ke file tujuan di `Download/moviro` sambil memperbarui metadata progres (`downloadedBytes`, `totalBytes` jika diketahui, status aktif).
-     - Pastikan file MP4/media tetap dapat dibaca secara progresif oleh `ExoPlayer` / Media3 selama proses penulisan berlangsung (tangani `moov` atom / progressive data source pada Media3 dengan custom `DataSource` yang membaca file yang sedang tumbuh tanpa error `EOFException` prematur saat mencapai batas byte yang baru terunduh).
-   - **Untuk Segmented Stream (`HLS / .m3u8`)**:
-     - Parse playlist `.m3u8` sesuai varian **kualitas** yang dipilih pengguna, unduh segmen media (`.ts` / `.fmp4` + `EXT-X-MAP` init segment dan `EXT-X-KEY` jika terenkripsi standar AES-128) secara berurutan per potongan ke folder/kontainer lokal atau lokal playlist `.m3u8` progresif, sehingga **segmen yang sudah terunduh bisa langsung diputar** oleh player tanpa menunggu seluruh segmen selesai 100%!
-   - **Pengalaman Watch-While-Downloading di UI**:
-     - Baik di layar **Detail** maupun di tab **Download**, tugas yang berstatus *Downloading* (setelah buffer awal / beberapa potongan pertama terunduh) harus memiliki tombol **"Tonton Sekarang / Play"** yang langsung memutar file/stream yang sedang diunduh tersebut, dan terus melanjutkan pemutaran secara mulus seiring potongan berikutnya selesai diunduh.
-     - Pastikan fitur Pause, Resume (melanjutkan dari byte/segmen terakhir tanpa mengulang dari 0), Cancel, dan Delete file di `/Download/moviro` berfungsi andal.
+1. **Inline Player & Control Bar Satu Baris yang Rapi**:
+   - Header atas menampilkan tombol kembali (`←`), judul utama (mis. `"Now Playing"` / judul tayangan), dan sub-info provider/server aktif (mis. `"Anichin • Dailymotion"`).
+   - Area video 16:9 di bawah header diikuti oleh **control bar terpadu dalam satu baris yang rapi** berisi:
+     - Tombol **Play / Pause**
+     - Tombol **Rewind 15 detik (`-15s`)** dan **Forward 15 detik (`+15s`)**
+     - **Seekbar / Progress Slider** dengan indikator posisi yang jelas
+     - **Timer tunggal** (`0:00 / 27:38`) dalam satu frame tanpa teks waktu ganda
+     - Tombol **Fullscreen** dan ikon pengaturan cepat bila diperlukan
+2. **Hapus Tombol Play Besar & Daftar Server Mentah di Layar Detail**:
+   - **Hapus tombol besar `"Play"` / `"Play Episode ..."`** yang memakan tempat di bawah deretan genre chip (episode aktif sudah otomatis diputar di inline player atau dipilih langsung melalui kartu episode).
+   - **Hapus bagian `"Playback options / Server Stream"`** yang berupa daftar teks panjang di bagian bawah halaman Detail (pemilihan server dan kualitas dipindahkan ke kontrol di dalam Fullscreen Player agar layar Detail tetap bersih dan fokus).
+3. **Tata Letak Konten Detail**:
+   - **Judul & Metadata**: Judul besar yang tegas, sub-judul season, baris info ringkas (tahun, rating bintang, durasi per episode), dan deretan **Genre Chips** yang rapi.
+   - **Baris Tombol Aksi**: Tiga tombol pill/outlined sejajar dengan proporsi seimbang: **Saved / Favorite**, **Tonton Unduhan** (aktif jika unduhan tersedia/sedang berjalan), dan **Download** (membuka pop-up pilih server & kualitas).
+   - **Episodes & The Story**: Pemilih season (dropdown/chip) diikuti kartu episode horizontal (*Episode Current* dengan sorotan aktif dan status *Playing*), serta bagian **The Story** dengan tombol *Read more / Show less*.
 
 ---
 
-## 3. Verifikasi & Laporan Akhir
-- Tambahkan unit test yang mencakup:
-  - Mapping multi-server stream dan sinkronisasi kualitas video per server.
-  - Logika pemilihan server & kualitas sebelum download.
-  - Penulisan bertahap (*chunked/segmented*) dan pembacaan progresif saat status unduhan masih berjalan, serta penentuan path `Download/moviro`.
-- Jalankan verifikasi build & test:
-  - `./gradlew testDebugUnitTest`
-  - `./gradlew assembleDebug`
-- Berikan ringkasan hasil audit struktur stream pada ekstensi `.cs3`, arsitektur download per potongan ke `/Download/moviro`, mekanisme *watch-while-downloading*, serta daftar file yang dimodifikasi.
+## 2. Upgrade Fullscreen Player (Immersive Mode, Auto-Hide Controls, & Lengkap)
+Perbaiki dan tingkatkan tampilan serta kontrol **Fullscreen Player** agar setara pemutar video modern:
+
+1. **True Fullscreen (Immersive System Bars)**:
+   - Saat masuk mode Fullscreen, **sembunyikan total Status Bar (panel notifikasi atas) dan Navigation Bar sistem** menggunakan `WindowInsetsControllerCompat` (`WindowInsetsCompat.Type.systemBars()` dengan `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) serta dukungan display cutout (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`), sehingga layar penuh benar-benar bersih tanpa bar notifikasi yang masih terlihat.
+   - Kembalikan visibilitas system bars secara normal saat keluar dari Fullscreen.
+
+2. **Auto-Hide Controls (Sembunyi Otomatis)**:
+   - Seluruh overlay kontrol pada Fullscreen Player (header, tombol tengah, panel kiri/kanan, seekbar, dan bar bawah) harus **menghilang otomatis setelah beberapa detik tidak ada interaksi** (mis. 3–4 detik saat video sedang diputar), dan muncul kembali dengan animasi fade halus saat layar disentuh (*tap*).
+   - Saat **Screen Lock** aktif, ketukan layar hanya menampilkan tombol buka kunci (*Unlock*) sementara dan tetap mengunci seluruh kontrol lain serta gestur tidak sengaja.
+
+3. **Tata Letak Kontrol Fullscreen Sesuai Posisi**:
+   - **Tengah Layar**: Tombol besar **Rewind 15 detik (`-15s`)**, **Play / Pause**, dan **Forward 15 detik (`+15s`)** sejajar di tengah layar dengan latar semi-transparan yang nyaman dilihat.
+   - **Samping Kiri Tengah**: Tombol **Screen Lock** (mengunci sentuhan kontrol layar saat menonton).
+   - **Samping Kanan Atas**: Tombol **Rotate Layar** (memutar orientasi layar secara manual antara Landscape / Portrait / Auto-Sensor).
+   - **Samping Kiri Bawah** (di bawah/sekitar area timeline): Tombol **Pindah Episode** (Prev / Next Episode atau membuka daftar episode cepat untuk serial/anime).
+   - **Samping Kanan Bawah** (berurutan rapi):
+     1. **Speed** (pengaturan kecepatan pemutaran: `0.5x`, `0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`)
+     2. **Subtitle & Audio** (membuka pilihan **Subtitle** dari ekstensi/embedded dan **Track Audio** jika tersedia lebih dari satu track)
+     3. **Quality** (memilih resolusi kualitas video yang tersedia dari server/stream aktif)
+     4. **Server** (berpindah antar **Server Stream** yang disediakan ekstensi tanpa keluar dari Fullscreen, dengan mempertahankan posisi waktu pemutaran terakhir)
+     5. **Exit Fullscreen** (di posisi paling kanan bawah untuk keluar dari mode Fullscreen kembali ke layar Detail tanpa mengulang pemutaran dari awal).
+
+---
+
+## 3. Permintaan Izin Storage (Storage Permission) untuk Fitur Download
+- Pastikan sebelum memulai proses unduhan ke folder publik **`/Download/moviro`**, aplikasi memeriksa dan meminta **izin penyimpanan (Storage Permission)** yang sesuai dengan versi Android perangkat:
+  - Pada Android 9 (API 28) ke bawah (`Build.VERSION.SDK_INT <= Build.VERSION_CODES.P`), minta runtime permission `Manifest.permission.WRITE_EXTERNAL_STORAGE` (dan `READ_EXTERNAL_STORAGE` bila diperlukan) melalui `ActivityResultContracts.RequestPermission` / `RequestMultiplePermissions` sebelum menulis ke direktori publik `Download/moviro`.
+  - Pada Android 10 (API 29) ke atas, manfaatkan `MediaStore.Downloads` (`RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/moviro"`) serta tetap tangani pengecekan izin baca/tulis atau notifikasi unduhan (`POST_NOTIFICATIONS` pada Android 13+ / API 33+) agar foreground service download dan ekspor file berjalan lancar tanpa `SecurityException`.
+  - Jika pengguna menolak izin, tampilkan penjelasan yang jelas dan opsi untuk membuka pengaturan aplikasi atau mencoba lagi, tanpa membuat aplikasi crash.
+
+---
+
+## 4. Verifikasi
+- Pastikan unit test (`./gradlew testDebugUnitTest`) lulus dan APK debug (`./gradlew assembleDebug`) ter-build dengan sukses, termasuk menambahkan test untuk state kontrol fullscreen (lock, auto-hide, rotasi, pergantian server/episode) dan pengecekan izin storage download.
+- Laporkan perubahan yang diterapkan pada layar Detail, Fullscreen Player, dan alur izin storage Download beserta daftar file yang dimodifikasi.

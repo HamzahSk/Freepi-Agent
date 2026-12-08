@@ -372,10 +372,14 @@ class CsCatalogDataSource(
         )
     }
 
+    internal fun extensionQuality(value: Int, name: String): Int =
+        if (value > 0 && value != com.lagradost.cloudstream3.utils.Qualities.Unknown.value) value
+        else Regex("(?i)(?<![0-9])([0-9]{3,4})p\\b").find(name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
     private fun epLabel(season: Int, episode: Int): String =
         if (season == 0 && episode == 0) "" else "S$season E$episode"
 
-    override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = call {
+    override suspend fun candidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = call {
         require(source.sourceId.matches(Regex("cs-[a-f0-9]{24}"))) {
             "Legacy stream source retained; reopen this title from an active extension"
         }
@@ -415,39 +419,41 @@ class CsCatalogDataSource(
             extractionError = e
         }
 
-        val candidates = JSONArray()
-        val seen = mutableSetOf<String>()
-        links.toList().sortedByDescending { it.quality }.forEach { link ->
-            if (link.url.isBlank()) return@forEach
-            if (link.url in source.excludedUrls) return@forEach
-            // DRM/session links require host capabilities Media3 does not provide.
-            if (link.javaClass != ExtractorLink::class.java) return@forEach
-            if (runCatching { api.getVideoInterceptor(link) }.getOrNull() != null) return@forEach
-            if (link.type !in setOf(ExtractorLinkType.VIDEO, ExtractorLinkType.M3U8, ExtractorLinkType.DASH)) return@forEach
-            val headers = link.getAllHeaders().filterValues { it.isNotBlank() }
-            if (!seen.add(link.url + "|" + headers.entries.sortedBy { it.key })) return@forEach
-            candidates.put(JSONObject().put("url", link.url).put("headers", JSONObject(headers)))
+        val snapshot = synchronized(links) { links.toList() }
+        snapshot.sortedByDescending { it.quality }.mapNotNull { link ->
+            if (link.url.isBlank() || link.url in source.excludedUrls) return@mapNotNull null
+            if (link.javaClass != ExtractorLink::class.java) return@mapNotNull null
+            if (runCatching { api.getVideoInterceptor(link) }.getOrNull() != null) return@mapNotNull null
+            val mime = when (link.type) {
+                ExtractorLinkType.VIDEO -> "video/mp4"
+                ExtractorLinkType.M3U8 -> "application/x-mpegURL"
+                ExtractorLinkType.DASH -> "application/dash+xml"
+                else -> return@mapNotNull null
+            }
+            StreamCandidate(link.source.ifBlank { api.name }, link.name, link.url, extensionQuality(link.quality, link.name), mime,
+                link.getAllHeaders().filterValues { it.isNotBlank() },
+                link.audioTracks.orEmpty().filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+                    .map { AudioTrack(it.url, it.headers.orEmpty()) },
+                synchronized(subtitles) { subtitles.toList() })
+        }.distinct().also {
+            if (it.isEmpty()) throw StreamResolutionException("STREAM_EXTRACTION: extension returned no supported links" +
+                (extractionError?.let { " (${it.javaClass.simpleName})" } ?: ""))
         }
-        if (candidates.length() == 0) {
-            throw StreamResolutionException(
-                "STREAM_EXTRACTION: extension returned no playable links" +
-                    (extractionError?.let { " (${it.javaClass.simpleName})" } ?: ""),
-            )
-        }
+    }
 
-        val validated = validator.resolve(JSONObject().put("media", candidates), source)
-        val chosen = links.toList().firstOrNull { it.url == validated.candidateUrl }
-        val audio = chosen?.audioTracks.orEmpty()
-            .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
-            .map { AudioTrack(it.url, it.headers.orEmpty()) }
-        validated.copy(
-            provider = source.provider,
-            label = source.label,
-            subtitles = (validated.subtitles + subtitles.toList())
-                .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
-                .distinctBy { it.url },
-            audioTracks = audio,
-            isLive = detail.contentType == TvType.Live.name,
-        )
+    override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = call {
+        val options = source.candidate?.let { listOf(it) } ?: candidates(detail, source)
+        var failure: Exception? = null
+        for (option in options) {
+            try {
+                val media = JSONArray().put(JSONObject().put("url", option.url).put("headers", JSONObject(option.headers)))
+                val validated = validator.resolve(JSONObject().put("media", media), source)
+                return@call validated.copy(provider = option.server, label = option.displayLabel,
+                    subtitles = option.subtitles, audioTracks = option.audioTracks,
+                    isLive = detail.contentType == TvType.Live.name, candidates = options)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { failure = e }
+        }
+        throw failure ?: StreamResolutionException("STREAM_VALIDATION: no supported links")
     }
 }
