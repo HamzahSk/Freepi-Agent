@@ -1,0 +1,125 @@
+@file:Suppress("DEPRECATION_ERROR")
+package com.moviro.app.data.cloudstream
+
+import com.lagradost.cloudstream3.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Pure API contract tests; fake provider payloads are not live playback evidence. */
+class CsCatalogTest {
+    private val plugin = "cs-" + "a".repeat(24)
+    private class Provider(override var name: String) : MainAPI() {
+        override val hasMainPage = true
+        override val mainPage = listOf(MainPageData("Original category", "opaque-category"))
+        override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+            check(request.data == "opaque-category")
+            return HomePageResponse(listOf(HomePageList("Original shelf", listOf(MovieSearchResponse("Title", "https://example.com/$page", name, TvType.Movie)))), page < 2)
+        }
+        override suspend fun search(query: String, page: Int): SearchResponseList = SearchResponseList(
+            listOf(MovieSearchResponse(query, "https://example.com/$page", name, TvType.Movie)), page < 2)
+        override suspend fun load(url: String): LoadResponse = when {
+            url.endsWith("movie") -> MovieLoadResponse("Movie", url, name, TvType.Movie, "opaque-movie-data", plot = "Plot", duration = 90)
+            url.endsWith("live") -> LiveStreamLoadResponse("Live", url, name, "opaque-live-data")
+            url.endsWith("anime") -> newAnimeLoadResponse("Anime", url, TvType.Anime) {
+                episodes = mutableMapOf(
+                    DubStatus.Subbed to listOf(Episode("sub-1", "Sub 1", 1, 1)),
+                    DubStatus.Dubbed to listOf(Episode("dub-1", "Dub 1", 1, 1)),
+                )
+            }
+            else -> TvSeriesLoadResponse("Series", url, name, TvType.TvSeries, listOf(
+                Episode("special-zero", "Special", 0, 0), Episode("second-season", "Second", 2, 3)))
+        }
+    }
+    private fun catalog(): CsCatalogDataSource = CsCatalogDataSource(object : CsProviderRegistry {
+        override suspend fun providers(id: String): List<MainAPI> { assertEquals(plugin, id); return listOf(Provider("A"), Provider("B")) }
+    }, { plugin })
+    @Test fun shelvesAndNativePaginationRetainCategoryAndProvider(): Unit = runBlocking {
+        val catalog = catalog()
+        val home = catalog.home()
+        assertEquals(listOf("Original shelf", "Original shelf"), home.shelves.map { it.title })
+        val page1 = catalog.list(home.filters.genres.first().path)
+        assertTrue(page1.hasMore)
+        assertEquals("A", CsIdentity.parse(page1.items.first().slug)!!.provider)
+        val page2 = catalog.list(page1.nextPageUrl!!)
+        assertEquals(2, page2.page)
+        assertFalse(page2.hasMore)
+    }
+    @Test fun searchPagesStayBoundToEachProvider(): Unit = runBlocking {
+        val catalog = catalog()
+        val first = catalog.search("same title")
+        assertEquals(2, first.items.map { it.slug }.distinct().size)
+        assertTrue(first.hasMore)
+        val second = catalog.list(first.nextPageUrl!!)
+        assertFalse(second.hasMore)
+        assertEquals(setOf("A", "B"), second.items.map { CsIdentity.parse(it.slug)!!.provider }.toSet())
+    }
+    @Test fun specialEpisodeZeroAndSeasonTwoHaveIndependentPlaybackIdentity(): Unit = runBlocking {
+        val catalog = catalog()
+        val hub = catalog.detail(CsIdentity(plugin, "A", "https://example.com/series").slug())
+        assertTrue(hub.sources.isEmpty())
+        val episodes = hub.series!!.episodes
+        val special = catalog.detail(episodes[0].slug)
+        assertEquals(0, special.sources.single().season)
+        assertEquals(0, special.sources.single().episode)
+        assertEquals("special-zero", special.sources.single().decodedUrl)
+        val second = catalog.detail(episodes[1].slug)
+        assertEquals(2, second.sources.single().season)
+        assertEquals(3, second.sources.single().episode)
+        assertEquals(plugin, second.sources.single().sourceId)
+        assertEquals("A", second.sources.single().externalId)
+        assertNotEquals(special.slug, second.slug)
+    }
+    @Test fun moviesKeepZeroZeroAndOpaqueLoadLinksPayload(): Unit = runBlocking {
+        val detail = catalog().detail(CsIdentity(plugin, "B", "https://example.com/movie").slug())
+        assertEquals(0, detail.sources.single().season)
+        assertEquals(0, detail.sources.single().episode)
+        assertEquals("opaque-movie-data", detail.sources.single().decodedUrl)
+        assertEquals(5_400_000L, detail.durationMs)
+        assertEquals("Plot", detail.synopsis)
+    }
+    @Test fun liveStreamUsesOpaqueDataAndIsNotDownloadable(): Unit = runBlocking {
+        val detail = catalog().detail(CsIdentity(plugin, "A", "https://example.com/live").slug())
+        assertEquals("opaque-live-data", detail.sources.single().decodedUrl)
+        assertEquals("Live", detail.contentType)
+        assertFalse(detail.downloadSupported)
+        assertTrue(detail.series == null)
+    }
+    @Test fun animeDubVariantsKeepDistinctEpisodeIdentities(): Unit = runBlocking {
+        val hub = catalog().detail(CsIdentity(plugin, "A", "https://example.com/anime").slug())
+        assertEquals(2, hub.series!!.episodes.size)
+        val slugs = hub.series!!.episodes.map { it.slug }
+        assertEquals(2, slugs.distinct().size)
+        val sub = catalog().detail(slugs[0])
+        val dub = catalog().detail(slugs[1])
+        assertEquals("sub-1", sub.sources.single().decodedUrl)
+        assertEquals("dub-1", dub.sources.single().decodedUrl)
+    }
+    @Test fun homeShelfCarriesOriginalSectionRouteForSeeAll(): Unit = runBlocking {
+        val catalog = catalog()
+        val home = catalog.home()
+        val route = home.shelves.first().path!!
+        val first = catalog.list(route)
+        assertTrue(first.items.isNotEmpty())
+        assertNotNull(first.nextPageUrl)
+        val next = catalog.list(first.nextPageUrl!!)
+        assertEquals(2, next.page)
+    }
+
+    private class FailingProvider(override var name: String) : MainAPI() {
+        override val hasMainPage = true
+        override val mainPage = listOf(MainPageData("Broken", "broken"))
+        override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse =
+            throw IllegalStateException("provider down")
+    }
+
+    @Test fun oneFailingProviderDoesNotHideAnotherProvidersShelves(): Unit = runBlocking {
+        val provider = Provider("Healthy")
+        val catalog = CsCatalogDataSource(object : CsProviderRegistry {
+            override suspend fun providers(id: String): List<MainAPI> = listOf(FailingProvider("Broken"), provider)
+        }, { plugin })
+        val home = catalog.home()
+        assertEquals(listOf("Original shelf"), home.shelves.map { it.title })
+        assertTrue(home.filters.genres.any { it.name.contains("Healthy") })
+    }
+}

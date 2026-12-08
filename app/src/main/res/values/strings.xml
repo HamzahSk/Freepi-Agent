@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">FREEPI</string>
+    <string name="app_name">MoviRo</string>
     <string name="nav_home">Home</string>
     <string name="nav_favorite">Favorites</string>
     <string name="nav_downloads">Downloads</string>
@@ -40,7 +40,7 @@
     <string name="browse_categories">Browse by category</string>
     <string name="home_empty_title">No titles available</string>
     <string name="home_empty_body">Try another source or refresh this catalog.</string>
-    <string name="catalog_disclaimer">The active source provides the catalog and playback data. FREEPI is an independent client.</string>
+    <string name="catalog_disclaimer">The active source provides the catalog and playback data. MoviRo is an independent client.</string>
     <string name="loading_featured">Loading featured title</string>
     <string name="loading_shelf">Loading movie section</string>
     <string name="loading_titles">Loading titles</string>
@@ -183,9 +183,9 @@
     <string name="audio">Audio</string>
     <string name="off">Off</string>
     <string name="track_number">Track %1$d</string>
-    <string name="settings_subtitle">Make FREEPI yours.</string>
+    <string name="settings_subtitle">Make MoviRo yours.</string>
     <string name="appearance">Appearance</string>
-    <string name="appearance_body">Choose how FREEPI looks on this device.</string>
+    <string name="appearance_body">Choose how MoviRo looks on this device.</string>
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Calm light</string>
     <string name="theme_dark">Midnight blue</string>
@@ -227,6 +227,6 @@
     <string name="storage_body">Clear synced catalog and extension data. Favorites and history stay on this device.</string>
     <string name="clear_cache">Clear synced cache</string>
     <string name="about">About</string>
-    <string name="about_body">Films and series in one space.</string>
+    <string name="about_body">One place to discover, watch, and save films and series.</string>
     <string name="version">Version %1$s</string>
 </resources>

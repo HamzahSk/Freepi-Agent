@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "rofil.movie.app"
+rootProject.name = "MoviRo"
 include(":app")

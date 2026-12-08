@@ -523,7 +523,7 @@ jobs:
           [ -n "$APK" ] || { echo "::error::no APK produced"; exit 1; }
 
           mkdir -p dist
-          NAME="rolang-${ABI}.apk"
+          NAME="moviro-${ABI}.apk"
           cp "$APK" "dist/$NAME"
 
           SIZE_MB=$(( $(stat -c%s "dist/$NAME") / 1024 / 1024 ))
@@ -533,7 +533,7 @@ jobs:
             echo "sha256=$(sha256sum "dist/$NAME" | cut -d' ' -f1)"
           } | tee -a "$GITHUB_OUTPUT"
 
-      - name: Verify APK
+      - name: Verify APK declares com.moviro.app
         run: |
           set -euo pipefail
           APK="dist/${{ steps.apk.outputs.name }}"
@@ -541,12 +541,19 @@ jobs:
           if [ -z "$BT" ]; then echo "::warning::no build-tools, skipping verification"; exit 0; fi
           "$BT/apksigner" verify --print-certs "$APK" | head -20 || true
           echo "--- package ---"
-          "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          echo "$BADGING" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
+          PKG=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          if [ "$PKG" != "com.moviro.app" ]; then
+            echo "::error::APK declares package '$PKG', expected com.moviro.app"
+            exit 1
+          fi
+          echo "package id OK: $PKG"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rolang-${{ env.ABI }}
+          name: moviro-${{ env.ABI }}
           path: dist/${{ steps.apk.outputs.name }}
           if-no-files-found: error
           retention-days: 30

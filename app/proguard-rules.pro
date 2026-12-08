@@ -1,3 +1,3 @@
 # Keep model classes used by reflection/serialization
--keep class rofil.movie.app.data.** { *; }
+-keep class com.moviro.app.data.** { *; }
 -dontwarn org.jsoup.**

@@ -1,8 +1,11 @@
 name: Android APK
 
-# Builds the free-pi stream (Lk21) Android app and publishes an installable
-# arm64-v8a APK as a workflow artifact, so it can be downloaded straight from
-# the run page (Actions -> run -> Artifacts).
+# Builds the MoviRo Android app (package com.moviro.app) and publishes an
+# installable arm64-v8a APK as a workflow artifact, so it can be downloaded
+# straight from the run page (Actions -> run -> Artifacts).
+#
+# The APK is checked to declare com.moviro.app; a build that still carries the
+# old package id fails the run instead of shipping a stale identity.
 #
 # Push to main / open a PR  -> build + upload artifact
 # Push a v* tag             -> build + upload artifact + attach to the Release
@@ -114,7 +117,7 @@ jobs:
           mkdir -p dist
           SUFFIX="$ABI"
           [ "$ABI" = "universal" ] && SUFFIX="universal"
-          NAME="freepi-stream-${SUFFIX}.apk"
+          NAME="moviro-${SUFFIX}.apk"
           cp "$APK" "dist/$NAME"
 
           SIZE_MB=$(( $(stat -c%s "dist/$NAME") / 1024 / 1024 ))
@@ -124,7 +127,7 @@ jobs:
             echo "sha256=$(sha256sum "dist/$NAME" | cut -d' ' -f1)"
           } | tee -a "$GITHUB_OUTPUT"
 
-      - name: Verify the APK is signed and declares the right ABI
+      - name: Verify the APK is signed and declares com.moviro.app
         run: |
           set -euo pipefail
           APK="dist/${{ steps.apk.outputs.name }}"
@@ -132,12 +135,19 @@ jobs:
           if [ -z "$BT" ]; then echo "::warning::no build-tools, skipping verification"; exit 0; fi
           "$BT/apksigner" verify --print-certs "$APK" | head -20
           echo "--- package ---"
-          "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          echo "$BADGING" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
+          PKG=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          if [ "$PKG" != "com.moviro.app" ]; then
+            echo "::error::APK declares package '$PKG', expected com.moviro.app"
+            exit 1
+          fi
+          echo "package id OK: $PKG"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: freepi-stream-${{ env.ABI }}
+          name: moviro-${{ env.ABI }}
           path: dist/${{ steps.apk.outputs.name }}
           if-no-files-found: error
           retention-days: 30
@@ -149,7 +159,7 @@ jobs:
           files: dist/${{ steps.apk.outputs.name }}
           generate_release_notes: true
           body: |
-            Installable Android build of free-pi stream.
+            Installable Android build of MoviRo (`com.moviro.app`).
 
             - ABI: `${{ env.ABI }}`
             - Size: ${{ steps.apk.outputs.size_mb }} MB

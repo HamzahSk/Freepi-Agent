@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">FREEPI</string>
+    <string name="app_name">MoviRo</string>
     <string name="nav_home">Beranda</string>
     <string name="nav_favorite">Favorit</string>
     <string name="nav_downloads">Unduhan</string>
@@ -40,7 +40,7 @@
     <string name="browse_categories">Jelajahi kategori</string>
     <string name="home_empty_title">Belum ada judul</string>
     <string name="home_empty_body">Coba sumber lain atau segarkan katalog ini.</string>
-    <string name="catalog_disclaimer">Katalog dan data pemutaran berasal dari sumber aktif. FREEPI adalah aplikasi independen.</string>
+    <string name="catalog_disclaimer">Katalog dan data pemutaran berasal dari sumber aktif. MoviRo adalah aplikasi independen.</string>
     <string name="loading_featured">Memuat judul pilihan</string>
     <string name="loading_shelf">Memuat deretan film</string>
     <string name="loading_titles">Memuat judul</string>
@@ -183,9 +183,9 @@
     <string name="audio">Audio</string>
     <string name="off">Nonaktif</string>
     <string name="track_number">Trek %1$d</string>
-    <string name="settings_subtitle">Atur FREEPI sesuai seleramu.</string>
+    <string name="settings_subtitle">Atur MoviRo sesuai seleramu.</string>
     <string name="appearance">Tampilan</string>
-    <string name="appearance_body">Pilih tampilan FREEPI di perangkat ini.</string>
+    <string name="appearance_body">Pilih tampilan MoviRo di perangkat ini.</string>
     <string name="theme_system">Ikuti sistem</string>
     <string name="theme_light">Terang teduh</string>
     <string name="theme_dark">Biru malam</string>
@@ -227,6 +227,6 @@
     <string name="storage_body">Hapus data katalog dan ekstensi yang tersinkron. Favorit dan riwayat tetap tersimpan.</string>
     <string name="clear_cache">Hapus cache sinkronisasi</string>
     <string name="about">Tentang</string>
-    <string name="about_body">Film dan serial dalam satu ruang.</string>
+    <string name="about_body">Satu tempat untuk menemukan, menonton, dan menyimpan film serta serial.</string>
     <string name="version">Versi %1$s</string>
 </resources>

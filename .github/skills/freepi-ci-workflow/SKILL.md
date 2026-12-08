@@ -1,6 +1,6 @@
 ---
 name: freepi-ci-workflow
-description: Kontrak dan batas agent CI di repo rofil.movie.app — workflow free-pi/Codex dari prompt.md, artifact free-pi-changes, push ke HamzahSk/movie-source, secret FREEPI_TOKEN, dan perintah verifikasi Gradle/npm. Gunakan saat tugas dijalankan lewat GitHub Actions, saat menyentuh .github/workflows, prompt.md, atau saat harus memutuskan apa yang boleh di-commit dan diverifikasi di runner.
+description: Kontrak dan batas agent CI di repo com.moviro.app (MoviRo) — workflow free-pi/Codex dari prompt.md, artifact free-pi-changes, push ke HamzahSk/movie-source, secret FREEPI_TOKEN, dan perintah verifikasi Gradle/npm. Gunakan saat tugas dijalankan lewat GitHub Actions, saat menyentuh .github/workflows, prompt.md, atau saat harus memutuskan apa yang boleh di-commit dan diverifikasi di runner.
 ---
 
 # Agent CI di repo ini
@@ -44,7 +44,7 @@ Ikuti bagian "Build dan verifikasi" di `AGENTS.md`. Urutan yang masuk akal di
 runner tanpa device:
 
 ```sh
-./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*'
+./gradlew testDebugUnitTest --tests 'com.moviro.app.data.cloudstream.*' --tests 'com.moviro.app.data.scrape.*'
 npm ci --prefix tools/extension-integration
 npm test --prefix tools/extension-integration
 ```

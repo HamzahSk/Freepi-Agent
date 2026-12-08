@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "rofil.movie.app"
+    namespace = "com.moviro.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "rofil.movie.app"
+        applicationId = "com.moviro.app"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -45,7 +45,7 @@ android {
             create("ci") {
                 storeFile = file(ksPath)
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "freepi"
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeUnless(String::isBlank) ?: "moviro"
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
                     ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
             }
