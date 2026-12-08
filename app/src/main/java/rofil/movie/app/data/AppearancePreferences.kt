@@ -24,6 +24,15 @@ class AppearancePreferences(context: Context) {
     private val _theme = MutableStateFlow(ThemeMode.fromStored(preferences.getString("theme", null)))
     val theme = _theme.asStateFlow()
 
+    private val _language = MutableStateFlow(preferences.getString("language", null))
+    val language = _language.asStateFlow()
+
+    fun setLanguage(code: String) {
+        require(code in setOf("id", "en"))
+        preferences.edit().putString("language", code).apply()
+        _language.value = code
+    }
+
     fun setTheme(mode: ThemeMode) {
         preferences.edit().putString("theme", mode.name).apply()
         _theme.value = mode

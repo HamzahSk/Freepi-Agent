@@ -1,5 +1,7 @@
 package rofil.movie.app.ui.screens
 
+import rofil.movie.app.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +55,7 @@ import rofil.movie.app.ui.theme.SurfaceElevated
 import rofil.movie.app.ui.theme.TextSecondary
 import rofil.movie.app.ui.viewmodel.LibraryUiState
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     state: LibraryUiState,
@@ -61,11 +64,12 @@ fun LibraryScreen(
     onRemoveFavorite: (String) -> Unit,
     onClearHistory: () -> Unit,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     var tab by rememberSaveable { mutableIntStateOf(2) }
-    val tabs = listOf("Continue", "History", "Favorites", "Completed")
+    val tabs = listOf(s(R.string.label_continue), s(R.string.label_history), s(R.string.label_favorites), s(R.string.label_completed))
     var confirmClear by remember { mutableStateOf(false) }
 
-    Column(Modifier.padding(top = 8.dp)) {
+    Column(Modifier.padding(top = 12.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -73,19 +77,20 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Favorites",
+                s(R.string.label_favorites),
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
             if (state.history.isNotEmpty()) {
                 TextButton(onClick = { confirmClear = true }) {
-                    Text("Clear history", color = TextSecondary, fontSize = 12.sp)
+                    Text(s(R.string.label_clear_history), color = TextSecondary, fontSize = 12.sp)
                 }
             }
         }
-        TabRow(
+        PrimaryScrollableTabRow(
             selectedTabIndex = tab,
+            edgePadding = 16.dp,
             containerColor = Background,
             contentColor = Primary,
         ) {
@@ -100,13 +105,13 @@ fun LibraryScreen(
         when (tab) {
             0 -> ProgressList(
                 entries = state.continueWatching,
-                emptyMessage = "Nothing in progress yet. Start a movie and it will appear here.",
+                emptyMessage = s(R.string.label_nothing_in_progress_yet_start_a_movie_and_it_will_appear_here),
                 onOpen = onOpen,
                 onRemove = onRemoveHistory,
             )
             1 -> ProgressList(
                 entries = state.history,
-                emptyMessage = "Your watch history will appear here.",
+                emptyMessage = s(R.string.label_your_watch_history_will_appear_here),
                 onOpen = onOpen,
                 onRemove = onRemoveHistory,
             )
@@ -117,7 +122,7 @@ fun LibraryScreen(
             )
             else -> ProgressList(
                 entries = state.completed,
-                emptyMessage = "Completed titles will appear here.",
+                emptyMessage = s(R.string.label_completed_titles_will_appear_here),
                 onOpen = onOpen,
                 onRemove = onRemoveHistory,
             )
@@ -127,16 +132,16 @@ fun LibraryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear watch history?") },
-            text = { Text("This removes all saved playback positions and completed markers. Favorites are kept.") },
+            title = { Text(s(R.string.label_clear_watch_history)) },
+            text = { Text(s(R.string.label_this_removes_all_saved_playback_positions_and_completed_markers_favorites_a)) },
             confirmButton = {
                 TextButton(onClick = {
                     onClearHistory()
                     confirmClear = false
-                }) { Text("Clear", color = Primary) }
+                }) { Text(s(R.string.label_clear), color = Primary) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmClear = false }) { Text(s(R.string.label_cancel)) }
             },
         )
     }
@@ -149,6 +154,7 @@ private fun ProgressList(
     onOpen: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     if (entries.isEmpty()) {
         EmptyState(emptyMessage)
         return
@@ -182,8 +188,8 @@ private fun ProgressList(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        if (entry.completed) "Completed" else
-                            "${formatDuration(entry.positionMs)} of ${formatDuration(entry.durationMs)}",
+                        if (entry.completed) s(R.string.label_completed) else
+                            s(R.string.progress_time, formatDuration(entry.positionMs), formatDuration(entry.durationMs)),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (entry.completed) Accent else TextSecondary,
                     )
@@ -201,10 +207,10 @@ private fun ProgressList(
                 }
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = { onOpen(entry.slug) }) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Resume", tint = Primary)
+                    Icon(Icons.Filled.PlayArrow, contentDescription = s(R.string.label_resume), tint = Primary)
                 }
                 IconButton(onClick = { onRemove(entry.slug) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = TextSecondary)
+                    Icon(Icons.Filled.Delete, contentDescription = s(R.string.label_remove), tint = TextSecondary)
                 }
             }
         }
@@ -217,51 +223,32 @@ private fun FavoriteList(
     onOpen: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     if (entries.isEmpty()) {
-        EmptyState("No favorites yet. Tap the heart on any title to save it here.")
+        EmptyState(s(R.string.label_no_favorites_yet_tap_the_heart_on_any_title_to_save_it_here))
         return
     }
-    LazyColumn(
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        items(entries, key = { it.slug }) { entry ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceElevated, RoundedCornerShape(12.dp))
-                    .clickable { onOpen(entry.slug) }
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(width = 64.dp, height = 92.dp)) {
-                    PosterImage(entry.poster, Modifier.fillMaxSize(), entry.title)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        entry.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        entry.year?.let {
-                            Text(it, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        entry.rating?.let {
-                            Icon(Icons.Filled.Star, null, tint = Accent, modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text(it, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
-                        }
+        items(entries.size, key = { entries[it].slug }) { index ->
+            val entry = entries[index]
+            Column {
+                Box {
+                    rofil.movie.app.ui.components.MoviePosterCard(
+                        rofil.movie.app.data.model.MovieCard(slug = entry.slug, title = entry.title,
+                            url = "", poster = entry.poster, year = entry.year, rating = entry.rating, quality = null, duration = null, genres = emptyList()),
+                        onClick = { onOpen(entry.slug) })
+                    IconButton(onClick = { onRemove(entry.slug) }, modifier = Modifier.align(Alignment.TopStart)
+                        .padding(2.dp).background(Color(0xDD101B29), RoundedCornerShape(50))) {
+                        Icon(Icons.Filled.Delete, s(R.string.label_remove_favorite), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
-                IconButton(onClick = { onRemove(entry.slug) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Remove favorite", tint = TextSecondary)
-                }
+                entry.year?.let { Text(it, color = TextSecondary, style = MaterialTheme.typography.labelSmall) }
             }
         }
     }

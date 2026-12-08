@@ -11,7 +11,7 @@ import rofil.movie.app.data.ThemeMode
 // Semantic aliases keep all existing screens, skeletons and library rows theme-aware.
 val Background: Color @Composable get() = MaterialTheme.colorScheme.background
 val Surface: Color @Composable get() = MaterialTheme.colorScheme.surface
-val SurfaceElevated: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+val SurfaceElevated: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val SurfaceGlass: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 val Primary: Color @Composable get() = MaterialTheme.colorScheme.primary
 val PrimarySoft: Color @Composable get() = MaterialTheme.colorScheme.primaryContainer
@@ -22,27 +22,30 @@ val Outline: Color @Composable get() = MaterialTheme.colorScheme.outline
 val Success: Color @Composable get() = MaterialTheme.colorScheme.secondary
 
 internal val DarkScheme = darkColorScheme(
-    primary = Color(0xFFA5C9FF), onPrimary = Color(0xFF00315F),
+    primary = Color(0xFF9DBFE9), onPrimary = Color(0xFF00315F),
     primaryContainer = Color(0xFF164672), onPrimaryContainer = Color(0xFFD6E7FF),
     secondary = Color(0xFF8DD8CF), onSecondary = Color(0xFF003731),
     secondaryContainer = Color(0xFF244C60), onSecondaryContainer = Color(0xFFD6E7FF),
     tertiary = Color(0xFFFFD582),
-    background = Color(0xFF090F1B), onBackground = Color(0xFFE5EDF9),
+    background = Color(0xFF0B111B), onBackground = Color(0xFFE5EDF9),
     surface = Color(0xFF111B2B), onSurface = Color(0xFFE5EDF9),
-    surfaceContainer = Color(0xFF162235), surfaceVariant = Color(0xFF202F44),
+    surfaceContainerLowest = Color(0xFF0D1521), surfaceContainerLow = Color(0xFF101B29),
+    surfaceContainer = Color(0xFF152131), surfaceContainerHigh = Color(0xFF1D2C3E),
+    surfaceContainerHighest = Color(0xFF293A4D), surfaceVariant = Color(0xFF202F44),
+    outlineVariant = Color(0xFF344458),
     onSurfaceVariant = Color(0xFFBDCBDF), outline = Color(0xFF78889F),
     error = Color(0xFFFFB4AB),
 )
 internal val LightScheme = lightColorScheme(
-    primary = Color(0xFF25634C), onPrimary = Color.White,
-    primaryContainer = Color(0xFFC3ECD7), onPrimaryContainer = Color(0xFF073C2A),
+    primary = Color(0xFF365F82), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD5E6F6), onPrimaryContainer = Color(0xFF153B58),
     secondary = Color(0xFF36665A), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFC3ECD7), onSecondaryContainer = Color(0xFF073C2A),
+    secondaryContainer = Color(0xFFD5E6F6), onSecondaryContainer = Color(0xFF153B58),
     tertiary = Color(0xFF795900),
-    background = Color(0xFFF3F8F3), onBackground = Color(0xFF18231D),
-    surface = Color(0xFFFCFEFA), onSurface = Color(0xFF18231D),
-    surfaceContainer = Color(0xFFE7F0E8), surfaceVariant = Color(0xFFDDEADF),
-    onSurfaceVariant = Color(0xFF45584B), outline = Color(0xFF6F8174),
+    background = Color(0xFFF4F7FB), onBackground = Color(0xFF182432),
+    surface = Color(0xFFFBFCFF), onSurface = Color(0xFF182432),
+    surfaceContainer = Color(0xFFE8EFF7), surfaceVariant = Color(0xFFDFE8F2),
+    onSurfaceVariant = Color(0xFF46586B), outline = Color(0xFF718196),
     error = Color(0xFFBA1A1A),
 )
 
@@ -66,6 +69,8 @@ fun FreepiTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> U
     MaterialTheme(
         colorScheme = if (dark) DarkScheme else LightScheme,
         typography = AppTypography,
+        shapes = androidx.compose.material3.Shapes(
+            small = DesignTokens.controlShape, medium = DesignTokens.panelShape, large = DesignTokens.heroShape),
         content = content,
     )
 }

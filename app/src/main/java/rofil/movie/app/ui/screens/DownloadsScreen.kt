@@ -2,6 +2,8 @@
 
 package rofil.movie.app.ui.screens
 
+import rofil.movie.app.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,8 @@ internal data class DownloadRow(val id: String, val title: String, val state: In
 
 @Composable
 fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var rows by remember { mutableStateOf(emptyList<DownloadRow>()) }
     var paused by remember { mutableStateOf(store.manager.downloadsPaused) }
     var remove by remember { mutableStateOf<DownloadRow?>(null) }
@@ -36,7 +40,7 @@ fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
             while (isActive) {
                 rows = store.snapshot().map { download ->
                     DownloadRow(download.request.id,
-                        runCatching { JSONObject(String(download.request.data)).optString("title") }.getOrDefault("").ifBlank { "Downloaded title" },
+                        runCatching { JSONObject(String(download.request.data)).optString("title") }.getOrDefault("").ifBlank { s(R.string.app_name) },
                         download.state, download.percentDownloaded, download.bytesDownloaded, store.canPlay(download))
                 }
                 paused = store.manager.downloadsPaused
@@ -50,45 +54,54 @@ fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("Downloads", style = MaterialTheme.typography.displaySmall)
-            Text("Your collection, wherever you go.", color = TextSecondary, style = MaterialTheme.typography.bodyLarge)
+            Text(s(R.string.label_downloads), style = MaterialTheme.typography.displaySmall)
+            Text(s(R.string.label_your_collection_wherever_you_go), color = TextSecondary, style = MaterialTheme.typography.bodyLarge)
         }
         if (rows.isEmpty()) item {
-            EmptyState("Nothing downloaded yet. Open a supported title and choose Download to watch offline.")
+            EmptyState(s(R.string.label_nothing_downloaded_yet_open_a_supported_title_and_choose_download_to_watch_))
         } else {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${rows.size} titles", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(s(R.string.count_titles, rows.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     OutlinedButton(onClick = { if (paused) store.resume() else store.pause() }) {
-                        Text(if (paused) "Resume queue" else "Pause queue")
+                        Text(if (paused) s(R.string.label_resume_queue) else s(R.string.label_pause_queue))
                     }
                 }
             }
             items(rows, key = { it.id }) { row ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
+                val statusColor = when (row.state) {
+                    Download.STATE_FAILED -> MaterialTheme.colorScheme.error
+                    Download.STATE_COMPLETED -> MaterialTheme.colorScheme.secondary
+                    Download.STATE_DOWNLOADING -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                ElevatedCard(Modifier.fillMaxWidth(),
+                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    elevation = CardDefaults.elevatedCardElevation(rofil.movie.app.ui.theme.DesignTokens.panelElevation)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Download, null, tint = MaterialTheme.colorScheme.primary)
                             Text(row.title, Modifier.padding(start = 12.dp).weight(1f), style = MaterialTheme.typography.titleMedium)
                         }
                         Text(when(row.state) {
-                            Download.STATE_COMPLETED -> "Ready to watch offline"
-                            Download.STATE_FAILED -> "Download failed. Open the title to try again."
-                            Download.STATE_REMOVING -> "Removing…"
-                            Download.STATE_STOPPED -> "Paused"
-                            Download.STATE_DOWNLOADING -> if (paused) "Pausing…" else "Downloading"
-                            else -> if (paused) "Queue paused" else "Waiting in queue"
-                        }, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Download.STATE_COMPLETED -> s(R.string.label_ready_to_watch_offline)
+                            Download.STATE_FAILED -> s(R.string.label_download_failed_open_the_title_to_try_again)
+                            Download.STATE_REMOVING -> s(R.string.label_removing)
+                            Download.STATE_STOPPED -> s(R.string.label_paused)
+                            Download.STATE_DOWNLOADING -> if (paused) s(R.string.label_pausing) else s(R.string.label_downloading)
+                            else -> if (paused) s(R.string.label_queue_paused) else s(R.string.label_waiting_in_queue)
+                        }, color = statusColor, style = MaterialTheme.typography.bodyMedium)
                         if (row.state == Download.STATE_DOWNLOADING || row.state == Download.STATE_QUEUED || row.state == Download.STATE_STOPPED) {
                             if (row.percent >= 0) LinearProgressIndicator(progress = { (row.percent / 100).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                             else if (row.state == Download.STATE_DOWNLOADING && !paused) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                         Text("${row.bytes / 1_048_576} MB" + if (row.percent >= 0) " · ${row.percent.toInt()}%" else "", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (row.state == Download.STATE_STOPPED) TextButton(onClick = { store.resume(row.id) }) { Text("Resume") }
-                            if (row.state == Download.STATE_DOWNLOADING || row.state == Download.STATE_QUEUED) TextButton(onClick = { store.pause(row.id) }) { Text("Pause") }
-                            if (row.canPlay) Button(onClick = { onPlay(row.id) }) { Text(if (row.state == Download.STATE_COMPLETED) "Play offline" else "Tonton sekarang") }
-                            if (row.state != Download.STATE_REMOVING) TextButton(onClick = { remove = row }) { Text("Delete") }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (row.state == Download.STATE_STOPPED) TextButton(onClick = { store.resume(row.id) }) { Text(s(R.string.label_resume)) }
+                            if (row.state == Download.STATE_DOWNLOADING || row.state == Download.STATE_QUEUED) TextButton(onClick = { store.pause(row.id) }) { Text(s(R.string.label_pause)) }
+                            if (row.canPlay) Button(onClick = { onPlay(row.id) }) { Text(if (row.state == Download.STATE_COMPLETED) s(R.string.label_play_offline) else s(R.string.label_watch_now)) }
+                            if (row.state == Download.STATE_FAILED) TextButton(onClick = { store.manager.downloadIndex.getDownload(row.id)?.let { androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(context, rofil.movie.app.data.download.OfflineDownloadService::class.java, it.request, true) } }) { Text(s(R.string.retry_download)) }
+                            if (row.state != Download.STATE_REMOVING) TextButton(onClick = { remove = row }) { Text(s(R.string.label_delete)) }
                         }
                     }
                 }
@@ -98,10 +111,10 @@ fun DownloadsScreen(store: OfflineDownloads, onPlay: (String) -> Unit) {
     remove?.let { row ->
         AlertDialog(
             onDismissRequest = { remove = null },
-            title = { Text("Delete download?") },
-            text = { Text("${row.title} will be removed from this device.") },
-            confirmButton = { TextButton(onClick = { store.remove(row.id); remove = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancel") } },
+            title = { Text(s(R.string.label_delete_download)) },
+            text = { Text(s(R.string.delete_title, row.title)) },
+            confirmButton = { TextButton(onClick = { store.remove(row.id); remove = null }) { Text(s(R.string.label_delete)) } },
+            dismissButton = { TextButton(onClick = { remove = null }) { Text(s(R.string.label_cancel)) } },
         )
     }
 }

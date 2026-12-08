@@ -1,6 +1,8 @@
 @file:OptIn(androidx.media3.common.util.UnstableApi::class)
 package rofil.movie.app.ui.screens
 
+import rofil.movie.app.R
+
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +25,7 @@ import rofil.movie.app.data.model.*
 
 @Composable
 fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, http: OkHttpClient, downloads: OfflineDownloads, onDismiss: () -> Unit) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val candidateSources = remember(detail.slug) { mutableMapOf<StreamCandidate, StreamSource>() }
@@ -45,8 +48,8 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             scope.launch {
                 try { downloads.enqueue(detail, stream); onDismiss() }
                 catch (e: CancellationException) { throw e }
-                catch (_: SecurityException) { error = "Akses penyimpanan ditolak. Izinkan akses di pengaturan aplikasi, lalu coba lagi." }
-                catch (_: Exception) { error = "Download gagal dimasukkan ke antrean. Coba lagi." }
+                catch (_: SecurityException) { error = s(R.string.label_storage_access_denied_allow_access_in_app_settings_then_retry) }
+                catch (_: Exception) { error = s(R.string.label_could_not_queue_the_download_try_again) }
                 finally { submitting = false }
             }
         }
@@ -54,10 +57,10 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         notificationsAsked = true
         if (!DownloadPermissions.canExport(Build.VERSION.SDK_INT, storageGranted())) {
-            permissionMessage = "Izin penyimpanan diperlukan untuk menyimpan ke Download/moviro. Coba lagi atau buka pengaturan aplikasi."
+            permissionMessage = s(R.string.label_storage_permission_is_needed_for_download_moviro_retry_or_open_app_settings)
             pendingSubmit = false
         } else if (result[DownloadPermissions.NOTIFICATIONS] == false) {
-            permissionMessage = "Notifikasi ditolak. Unduhan tetap dapat berjalan; progres tersedia di tab Download. Anda dapat mengaktifkan notifikasi di pengaturan."
+            permissionMessage = s(R.string.label_notifications_are_disabled_downloads_can_continue_check_progress_in_downloa)
         } else if (pendingSubmit) { pendingSubmit = false; submit() }
     }
     fun requestDownload() {
@@ -81,7 +84,7 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
                 catch (_: Exception) { /* Other provider payloads may still resolve. */ }
             }
             candidates = result.distinct()
-            if (candidates.isEmpty()) error = "No downloadable server was returned by the extension."
+            if (candidates.isEmpty()) error = s(R.string.label_no_downloadable_server_was_returned_by_the_extension)
         } finally { loading = false }
     }
     LaunchedEffect(selected) {
@@ -93,40 +96,40 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             choices = downloadChoices(http, resolved)
             choice = choices.firstOrNull()
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = "This server cannot be downloaded. Try another server (finite MP4 or HLS VOD required)." }
+        catch (_: Exception) { error = s(R.string.label_this_server_cannot_be_downloaded_try_another_server_finite_mp4_or_hls_vod_r) }
         finally { loading = false }
     }
-    AlertDialog(onDismissRequest = { if (!submitting) onDismiss() }, title = { Text("Download · ${detail.title}") }, text = {
+    AlertDialog(onDismissRequest = { if (!submitting) onDismiss() }, title = { Text(s(R.string.label_download) + " · " + detail.title) }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Server Stream", style = MaterialTheme.typography.titleSmall)
+            Text(s(R.string.label_server_stream), style = MaterialTheme.typography.titleSmall)
             StreamOptions.servers(candidates).forEach { name ->
                 FilterChip(selected = server == name, onClick = {
                     if (!submitting) { server = name; selected = null; choices = emptyList(); choice = null; error = null }
                 }, label = { Text(name) })
             }
-            if (server != null) Text("Kualitas / varian ekstensi", style = MaterialTheme.typography.titleSmall)
+            if (server != null) Text(s(R.string.label_extension_quality_variant), style = MaterialTheme.typography.titleSmall)
             StreamOptions.forServer(candidates, server).forEach { candidate ->
                 FilterChip(selected = selected == candidate, onClick = { if (!submitting) selected = candidate }, label = { Text("${candidate.name} · ${candidate.qualityLabel}") })
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (choices.isNotEmpty()) Text("Kualitas Video", style = MaterialTheme.typography.titleSmall)
+            if (choices.isNotEmpty()) Text(s(R.string.label_video_quality_ui_154), style = MaterialTheme.typography.titleSmall)
             choices.forEach { option ->
                 FilterChip(selected = choice == option, onClick = { if (!submitting) choice = option }, label = {
                     Text(option.label + (option.bitrate?.let { " · ${it / 1000} kbps" } ?: ""))
                 })
             }
-            Text("Download/moviro · Tonton dari tab Download setelah buffer awal tersedia.", style = MaterialTheme.typography.bodySmall)
+            Text(s(R.string.label_download_moviro_watch_from_downloads_after_the_initial_buffer_is_ready), style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             permissionMessage?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { requestDownload() }) { Text("Coba lagi / Lanjutkan") }
+                TextButton(onClick = { requestDownload() }) { Text(s(R.string.label_retry_continue)) }
                 TextButton(onClick = {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         android.net.Uri.parse("package:${context.packageName}")))
-                }) { Text("Buka pengaturan aplikasi") }
+                }) { Text(s(R.string.label_open_app_settings)) }
             }
         }
     }, confirmButton = {
-        TextButton(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(if (submitting) "Menyiapkan…" else "Download") }
-    }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text("Batal") } })
+        TextButton(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(if (submitting) s(R.string.label_preparing) else s(R.string.label_download)) }
+    }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text(s(R.string.label_cancel_ui_159)) } })
 }

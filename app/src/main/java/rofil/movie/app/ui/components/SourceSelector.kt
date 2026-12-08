@@ -31,8 +31,11 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
         items(options, key = { it.first }) { (id, name) ->
             FilterChip(
                 selected = id == selectedId,
+                shape = rofil.movie.app.ui.theme.DesignTokens.controlShape,
+                border = androidx.compose.foundation.BorderStroke(1.dp,
+                    androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 onClick = { if (id != selectedId) onSelect(id) },
-                label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 240.dp),
             )
         }

@@ -1,5 +1,7 @@
 package rofil.movie.app.ui.components
 
+import rofil.movie.app.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -68,6 +70,7 @@ fun PosterImage(
     contentDescription: String? = null,
     headers: Map<String, String> = emptyMap(),
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     var loading by remember(url, headers) { mutableStateOf(!url.isNullOrBlank()) }
     var failed by remember(url, headers) { mutableStateOf(url.isNullOrBlank()) }
     Box(
@@ -95,7 +98,7 @@ fun PosterImage(
             Column(Modifier.align(Alignment.Center).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Star, null, tint = TextSecondary, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.height(8.dp))
-                Text(contentDescription ?: "Poster unavailable", color = TextSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(contentDescription ?: s(R.string.label_poster_unavailable), color = TextSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -148,10 +151,7 @@ fun MoviePosterCard(
 ) {
     Column(
         modifier = modifier
-            .shadow(5.dp, RoundedCornerShape(16.dp), clip = false)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(BorderStroke(1.dp, Outline.copy(alpha = 0.25f)), RoundedCornerShape(16.dp))
+            .clip(rofil.movie.app.ui.theme.DesignTokens.posterShape)
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -208,7 +208,7 @@ fun MoviePosterCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = movie.title,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
@@ -217,7 +217,7 @@ fun MoviePosterCard(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary,
                     maxLines = 2,
@@ -234,6 +234,7 @@ fun SectionHeader(
     title: String,
     onClickSeeAll: (() -> Unit)? = null,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -248,7 +249,7 @@ fun SectionHeader(
         )
         if (onClickSeeAll != null) {
             TextButton(onClick = onClickSeeAll) {
-                Text("See all", color = TextSecondary, fontSize = 12.sp)
+                Text(s(R.string.label_see_all), color = TextSecondary, fontSize = 12.sp)
                 Icon(
                     Icons.Filled.ArrowForward,
                     contentDescription = null,
@@ -268,7 +269,7 @@ fun MovieRowSection(
     onSeeAll: (() -> Unit)? = null,
 ) {
     if (movies.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = rofil.movie.app.ui.theme.DesignTokens.sectionGap)) {
         SectionHeader(title, onSeeAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -318,7 +319,7 @@ fun MovieGrid(
 }
 
 @Composable
-fun LoadingState(message: String = "Loading…", modifier: Modifier = Modifier) {
+fun LoadingState(message: String = androidx.compose.ui.res.stringResource(R.string.label_loading), modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Primary, strokeWidth = 3.dp)
@@ -334,26 +335,31 @@ fun ErrorState(
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
+    var diagnostics by remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "Something went wrong",
+                s(R.string.label_something_went_wrong),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                message,
+                s(R.string.error_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            TextButton(onClick = { diagnostics = !diagnostics }) { Text(s(R.string.diagnostics)) }
+            if (diagnostics) Text(message, style = MaterialTheme.typography.bodySmall, color = TextSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (onRetry != null) {
                 Spacer(Modifier.height(14.dp))
                 TextButton(onClick = onRetry) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, tint = Primary)
                     Spacer(Modifier.width(6.dp))
-                    Text("Retry", color = Primary)
+                    Text(s(R.string.label_retry), color = Primary)
                 }
             }
         }
@@ -362,8 +368,18 @@ fun ErrorState(
 
 @Composable
 fun EmptyState(message: String, modifier: Modifier = Modifier) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyLarge)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = rofil.movie.app.ui.theme.DesignTokens.panelShape,
+                color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(64.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Star, null, tint = Primary) }
+            }
+            Text(s(R.string.empty_heading), style = MaterialTheme.typography.titleLarge,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
@@ -378,10 +394,10 @@ fun ChipLabel(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(50),
-        color = if (selected) Primary else SurfaceElevated,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else TextSecondary,
-        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, Outline),
+        shape = rofil.movie.app.ui.theme.DesignTokens.controlShape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else TextSecondary,
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, Outline.copy(alpha = 0.22f)),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
         Text(

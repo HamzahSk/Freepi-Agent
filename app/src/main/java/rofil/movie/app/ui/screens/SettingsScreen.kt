@@ -1,5 +1,7 @@
 package rofil.movie.app.ui.screens
 
+import rofil.movie.app.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +39,9 @@ import androidx.compose.runtime.*
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,12 +65,17 @@ fun SettingsScreen(
     onSourceSelect: (String) -> Unit,
     onPluginEnabled: (String, Boolean) -> Unit,
     themeMode: rofil.movie.app.data.ThemeMode = rofil.movie.app.data.ThemeMode.SYSTEM,
+    language: String? = null,
+    onLanguageChange: (String) -> Unit = {},
     onThemeChange: (rofil.movie.app.data.ThemeMode) -> Unit = {},
     onSync: () -> Unit,
     onClearCache: () -> Unit,
     onAutoPlayChange: (Boolean) -> Unit,
 ) {
-    var pluginFilter by remember { mutableStateOf("") }
+    val s = rofil.movie.app.ui.localization.uiStrings()
+    var pluginFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var confirmCache by remember { mutableStateOf(false) }
+    if (confirmCache) AlertCacheClear({ confirmCache = false }, { onClearCache(); confirmCache = false })
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
@@ -74,9 +84,9 @@ fun SettingsScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Settings", style = MaterialTheme.typography.headlineLarge)
+                    Text(s(R.string.label_settings), style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Make yourself at home.",
+                        s(R.string.label_make_yourself_at_home),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                     )
@@ -87,8 +97,8 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Tampilan",
-                subtitle = "Hijau yang menenangkan di siang hari, biru elegan di malam hari.",
+                title = s(R.string.label_appearance),
+                subtitle = s(R.string.label_calm_surfaces_day_and_night),
                 icon = { Icon(Icons.Filled.Settings, null, tint = Primary) },
             ) {
                 rofil.movie.app.data.ThemeMode.entries.forEach { mode ->
@@ -100,7 +110,27 @@ fun SettingsScreen(
                     ) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             androidx.compose.material3.RadioButton(selected = themeMode == mode, onClick = null)
-                            Text(mode.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                            Text(s(when (mode) { rofil.movie.app.data.ThemeMode.SYSTEM -> R.string.system_theme; rofil.movie.app.data.ThemeMode.LIGHT -> R.string.light_theme; rofil.movie.app.data.ThemeMode.DARK -> R.string.dark_theme }), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsSectionCard(s(R.string.language), s(R.string.language_hint),
+                { Icon(Icons.Filled.Info, null, tint = Primary) }) {
+                val effective = language ?: androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+                listOf("id" to "Bahasa Indonesia", "en" to "English").forEach { (code, label) ->
+                    val selected = code == effective || (code == "id" && effective == "in")
+                    androidx.compose.material3.Surface(onClick = { onLanguageChange(code) },
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        shape = rofil.movie.app.ui.theme.DesignTokens.controlShape,
+                        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected; role = Role.RadioButton }) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected, onClick = null)
+                            Text(label, Modifier.padding(start = 12.dp).weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            if (selected) Icon(Icons.Filled.CheckCircle, null, tint = Primary)
                         }
                     }
                 }
@@ -109,12 +139,12 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Sumber & ekstensi",
-                subtitle = "Choose which catalog you want to explore.",
+                title = s(R.string.label_sources_extensions),
+                subtitle = s(R.string.label_choose_which_catalog_you_want_to_explore),
                 icon = { Icon(Icons.Filled.Storage, contentDescription = null, tint = Primary) },
             ) {
-                Text("DEX plugins run as trusted app code. Enable only repository plugins you trust.", style = MaterialTheme.typography.labelSmall)
-                OutlinedTextField(value = pluginFilter, onValueChange = { pluginFilter = it }, label = { Text("Find extension") }, supportingText = { Text("Name, language or content type") }, modifier = Modifier.fillMaxWidth())
+                Text(s(R.string.label_dex_plugins_run_as_trusted_app_code_enable_only_repository_plugins_you_trus), style = MaterialTheme.typography.labelSmall)
+                OutlinedTextField(value = pluginFilter, onValueChange = { pluginFilter = it }, label = { Text(s(R.string.label_find_extension)) }, supportingText = { Text(s(R.string.label_name_language_or_content_type)) }, modifier = Modifier.fillMaxWidth())
                 sources.filter { pluginFilter.isBlank() || listOf(it.name, it.language, it.website).any { field -> field.contains(pluginFilter, ignoreCase = true) } }.forEach { source ->
                     val selected = source.id == selectedSource
                     androidx.compose.material3.Surface(
@@ -130,12 +160,15 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                 }
                                 Switch(checked = source.enabled, onCheckedChange = { onPluginEnabled(source.id, it) },
-                                    modifier = Modifier.then(Modifier.semantics { contentDescription = "Aktifkan ${source.name}" }))
+                                    modifier = Modifier.then(Modifier.semantics { contentDescription = s(R.string.enable_source, source.name) }))
                             }
-                            Text(source.status, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text(s(if (!source.enabled) R.string.plugin_disabled else if (source.status.startsWith("Loaded")) R.string.plugin_ready else if (source.status.contains("fail", true) || source.status.contains("unavailable", true)) R.string.registry_failed else R.string.plugin_pending), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            var diagnostics by remember(source.id) { mutableStateOf(false) }
+                            TextButton(onClick = { diagnostics = !diagnostics }) { Text(s(R.string.diagnostics)) }
+                            if (diagnostics) Text(source.status, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             OutlinedButton(onClick = { onSourceSelect(source.id) }, enabled = source.enabled && !selected,
                                 modifier = Modifier.fillMaxWidth()) {
-                                Text(if (selected) "Katalog aktif" else "Gunakan katalog")
+                                Text(if (selected) s(R.string.label_active_catalog) else s(R.string.label_use_catalog))
                             }
                         }
                     }
@@ -151,7 +184,7 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
                     IconButton(onClick = onSync, enabled = !syncing) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Sync source registry", tint = Primary)
+                        Icon(Icons.Filled.Refresh, contentDescription = s(R.string.label_sync_source_registry), tint = Primary)
                     }
                 }
             }
@@ -159,13 +192,13 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Playback",
-                subtitle = "Tune the first frame you see when opening a title.",
+                title = s(R.string.label_playback),
+                subtitle = s(R.string.label_tune_the_first_frame_you_see_when_opening_a_title),
                 icon = { Icon(Icons.Filled.PlayCircle, contentDescription = null, tint = Primary) },
             ) {
                 PreferenceRow(
-                    title = "Auto-play inline player",
-                    subtitle = "Resolve and start the selected provider as the detail screen opens.",
+                    title = s(R.string.label_auto_play_inline_player),
+                    subtitle = s(R.string.label_resolve_and_start_the_selected_provider_as_the_detail_screen_opens),
                     checked = autoPlayInline,
                     onCheckedChange = onAutoPlayChange,
                 )
@@ -174,18 +207,18 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Storage & diagnostics",
-                subtitle = "Room keeps favorites and history local. Remote modules are hash-verified before use.",
+                title = s(R.string.label_storage_diagnostics),
+                subtitle = s(R.string.label_room_keeps_favorites_and_history_local_remote_modules_are_hash_verified_bef),
                 icon = { Icon(Icons.Filled.Info, contentDescription = null, tint = Primary) },
             ) {
                 Text(
-                    "Catalog cache, HTTP responses, manifest snapshots, and runtime modules can be cleared together.",
+                    s(R.string.label_catalog_cache_http_responses_manifest_snapshots_and_runtime_modules_can_be_),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                 )
                 Spacer(Modifier.height(10.dp))
                 Button(
-                    onClick = onClearCache,
+                    onClick = { confirmCache = true },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SurfaceElevated,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -193,15 +226,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = null)
-                    Text("Clear synced cache", modifier = Modifier.padding(start = 8.dp))
+                    Text(s(R.string.label_clear_synced_cache), modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
         item {
-            SettingsSectionCard("Tentang aplikasi", "Film dan serial dalam satu ruang.",
+            SettingsSectionCard(s(R.string.label_about), s(R.string.label_movies_and_series_in_one_place),
                 { Icon(Icons.Filled.Info, null, tint = Primary) }) {
                 Text("rofil.movie.app", style = MaterialTheme.typography.titleSmall)
-                Text("Versi ${rofil.movie.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Text(s(R.string.version, rofil.movie.app.BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             }
         }
     }
@@ -246,4 +279,13 @@ private fun PreferenceRow(
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+@Composable
+private fun AlertCacheClear(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
+    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(s(R.string.cache_title)) }, text = { Text(s(R.string.cache_message)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(s(R.string.label_clear)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s(R.string.label_cancel)) } })
 }

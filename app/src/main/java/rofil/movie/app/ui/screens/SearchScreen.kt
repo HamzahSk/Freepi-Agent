@@ -1,5 +1,7 @@
 package rofil.movie.app.ui.screens
 
+import rofil.movie.app.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,11 +57,12 @@ fun SearchScreen(
     onSourceSelect: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.padding(top = 8.dp)) {
-        if (onBack != null) androidx.compose.material3.TextButton(onClick = onBack) { Text("Back") }
+        if (onBack != null) androidx.compose.material3.TextButton(onClick = onBack) { Text(s(R.string.label_back)) }
         Text(
-            "Search",
+            s(R.string.label_search),
             style = MaterialTheme.typography.displaySmall,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -70,15 +73,15 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            label = { Text("Search catalog") },
-            placeholder = { Text("Movies, series, artists, IMDb…", color = TextSecondary) },
+            label = { Text(s(R.string.label_search_catalog)) },
+            placeholder = { Text(s(R.string.label_movies_series_artists_imdb), color = TextSecondary) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary) },
             trailingIcon = {
                 if (state.query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "Clear", tint = TextSecondary)
+                        Icon(Icons.Filled.Clear, contentDescription = s(R.string.label_clear), tint = TextSecondary)
                     }
                 }
             },
@@ -99,11 +102,11 @@ fun SearchScreen(
         Spacer(Modifier.height(8.dp))
 
         when {
-            state.loading -> MovieGridSkeleton("Searching catalog")
+            state.loading -> MovieGridSkeleton(s(R.string.label_searching_catalog))
             state.error != null && state.items.isEmpty() -> ErrorState(state.error, onSubmit)
             state.query.trim().length < 2 -> SearchSuggestions(onPick = onQueryChange)
             state.searched && state.items.isEmpty() -> EmptyState(
-                "No results for “${state.query}”. Try a different keyword."
+                s(R.string.no_results, state.query)
             )
             else -> MovieGrid(
                 movies = state.items,
@@ -124,23 +127,26 @@ fun SearchScreen(
 
 @Composable
 private fun SearchSuggestions(onPick: (String) -> Unit) {
-    val suggestions = listOf("Action", "Comedy", "Horror", "Drama", "2026", "Sci-Fi", "Animation")
+    val s = rofil.movie.app.ui.localization.uiStrings()
+    val suggestions = listOf("Action" to R.string.suggest_action, "Comedy" to R.string.suggest_comedy,
+        "Horror" to R.string.suggest_horror, "Drama" to R.string.suggest_drama,
+        "Sci-Fi" to R.string.suggest_scifi, "Animation" to R.string.suggest_animation)
     Column(Modifier.padding(16.dp)) {
         Text(
-            "Try searching for",
+            s(R.string.label_try_searching_for),
             style = MaterialTheme.typography.labelLarge,
             color = TextSecondary,
         )
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(suggestions) { suggestion ->
-                ChipLabel(text = suggestion, onClick = { onPick(suggestion) })
+                ChipLabel(text = s(suggestion.second), onClick = { onPick(suggestion.first) })
             }
         }
         Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Results come straight from the live catalog.",
+                s(R.string.label_results_come_straight_from_the_live_catalog),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
             )

@@ -1,5 +1,7 @@
 package rofil.movie.app.ui.screens
 
+import rofil.movie.app.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,13 +48,13 @@ import rofil.movie.app.ui.theme.Primary
 import rofil.movie.app.ui.theme.TextSecondary
 import rofil.movie.app.ui.viewmodel.BrowseUiState
 
-private data class BrowseKind(val key: String, val label: String)
+private data class BrowseKind(val key: String, val label: Int)
 
 private val browseKinds = listOf(
-    BrowseKind("genre", "Genre"),
-    BrowseKind("country", "Country"),
-    BrowseKind("year", "Year"),
-    BrowseKind("quality", "Quality"),
+    BrowseKind("genre", R.string.label_genre),
+    BrowseKind("country", R.string.label_country),
+    BrowseKind("year", R.string.label_year),
+    BrowseKind("quality", R.string.label_quality),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +67,7 @@ fun BrowseScreen(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     var kind by rememberSaveable { mutableStateOf("genre") }
     var query by rememberSaveable(state.path) { mutableStateOf("") }
     val visibleItems = state.items.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
@@ -79,9 +82,9 @@ fun BrowseScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text(state.title.ifBlank { "Browse" }, maxLines = 1)
+                    Text(state.title.ifBlank { s(R.string.label_browse) }, maxLines = 1)
                     Text(
-                        "Catalog browser",
+                        s(R.string.label_catalog_browser),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                     )
@@ -89,7 +92,7 @@ fun BrowseScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s(R.string.label_back))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -99,7 +102,7 @@ fun BrowseScreen(
         )
         OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
-            placeholder = { Text("Filter loaded titles") },
+            placeholder = { Text(s(R.string.label_filter_loaded_titles)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
         LazyRow(
@@ -115,7 +118,7 @@ fun BrowseScreen(
                 }
             }, key = { it.key }) { browseKind ->
                 ChipLabel(
-                    text = browseKind.label,
+                    text = s(browseKind.label),
                     enabled = !state.filtersLoading,
                     selected = kind == browseKind.key,
                     onClick = { kind = browseKind.key },
@@ -142,11 +145,11 @@ fun BrowseScreen(
         Spacer(Modifier.height(6.dp))
 
         when {
-            state.loading -> MovieGridSkeleton("Loading ${state.title}")
+            state.loading -> MovieGridSkeleton(s(R.string.label_loading_titles))
             state.error != null && state.items.isEmpty() -> ErrorState(state.error, onRetry)
-            state.empty -> EmptyState("No titles found for this filter.")
+            state.empty -> EmptyState(s(R.string.label_no_titles_found_for_this_filter))
             visibleItems.isEmpty() && query.isNotBlank() -> Column {
-                Text("No loaded titles match this search.", color = TextSecondary, modifier = Modifier.padding(16.dp))
+                Text(s(R.string.label_no_loaded_titles_match_this_search), color = TextSecondary, modifier = Modifier.padding(16.dp))
                 GridFooter(state.loadingMore, state.hasMore, onLoadMore)
             }
             else -> MovieGrid(
@@ -168,6 +171,7 @@ fun BrowseScreen(
 
 @Composable
 fun GridFooter(loadingMore: Boolean, hasMore: Boolean, onLoadMore: () -> Unit) {
+    val s = rofil.movie.app.ui.localization.uiStrings()
     Box(
         Modifier
             .fillMaxWidth()
@@ -177,10 +181,10 @@ fun GridFooter(loadingMore: Boolean, hasMore: Boolean, onLoadMore: () -> Unit) {
         when {
             loadingMore -> SkeletonPosterRow()
             hasMore -> TextButton(onClick = onLoadMore) {
-                Text("Load more", color = Primary)
+                Text(s(R.string.label_load_more), color = Primary)
             }
             else -> Text(
-                "You have reached the end",
+                s(R.string.label_you_have_reached_the_end),
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelSmall,
             )
