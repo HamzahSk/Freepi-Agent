@@ -12,7 +12,7 @@ import java.io.File
 /**
  * Manual dependency container (small app, no DI framework required).
  *
- * CNC registry → verified CS3 DEX → CloudStream native API → repository models.
+ * nonton-indo registry → verified CS3 DEX → CloudStream native API → repository models.
  * Compose, Media3 and Room remain the UI, playback and persistence layers.
  */
 class AppContainer(application: Application) {
@@ -25,14 +25,14 @@ class AppContainer(application: Application) {
     val sourceSelection = SourceSelection(application)
     val pluginStore = rofil.movie.app.data.cloudstream.CsPluginStore(File(application.filesDir, "cloudstream"), http)
     val pluginRuntime = rofil.movie.app.data.cloudstream.CsPluginRuntime(application, pluginStore)
-    private val cloudstream = rofil.movie.app.data.cloudstream.CsCatalogDataSource(pluginRuntime) { sourceSelection.selectedId }
+    private val cloudstream = rofil.movie.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { sourceSelection.selectedId })
     val database: AppDatabase by lazy { AppDatabase.get(application) }
     val repository: MovieRepository by lazy {
         MovieRepository(
-            sourceCatalog = { id -> rofil.movie.app.data.cloudstream.CsCatalogDataSource(pluginRuntime) { id } },
+            sourceCatalog = { id -> rofil.movie.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { id }) },
             streamProvider = cloudstream, database = database,
             selectedSource = { sourceSelection.selectedId }, storeSelectedSource = sourceSelection::select,
-            identitySource = { rofil.movie.app.data.cloudstream.CsIdentity.parse(it)?.plugin },
+            identitySource = { rofil.movie.app.data.cloudstream.CsIdentity.parseSafe(it)?.plugin },
         )
     }
 
@@ -46,6 +46,10 @@ class MovieApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // CloudStream library plugins (e.g. Idlix WebViewResolver) obtain their
+        // Android Context through this contract. Without it a plugin load can
+        // fail before a single request is made.
+        com.lagradost.api.setContext(java.lang.ref.WeakReference(this as Any))
         container = AppContainer(this)
     }
 }

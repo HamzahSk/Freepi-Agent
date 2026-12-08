@@ -65,6 +65,7 @@ fun PosterImage(
     url: String?,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    headers: Map<String, String> = emptyMap(),
 ) {
     var loading by remember(url) { mutableStateOf(!url.isNullOrBlank()) }
     Box(
@@ -76,6 +77,7 @@ fun PosterImage(
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(url)
+                    .apply { headers.forEach { (key, value) -> addHeader(key, value) } }
                     .crossfade(250)
                     .build(),
                 contentDescription = contentDescription,
@@ -156,6 +158,7 @@ fun MoviePosterCard(
                 url = movie.poster,
                 contentDescription = movie.title,
                 modifier = Modifier.fillMaxSize(),
+                headers = movie.posterHeaders,
             )
             Box(
                 Modifier

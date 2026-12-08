@@ -235,6 +235,14 @@ class PlayerViewModel(
                 prepare(resolved)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                // A provider may expose several sources; a failed extractor must
+                // not stop playback when another source is still resolvable.
+                val next = index + 1
+                if (detail.sources.getOrNull(next)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+                    fallbackCount++
+                    resolveAndPlay(next, preserveFallback = true)
+                    return@launch
+                }
                 _state.value = _state.value.copy(
                     resolving = false,
                     buffering = false,

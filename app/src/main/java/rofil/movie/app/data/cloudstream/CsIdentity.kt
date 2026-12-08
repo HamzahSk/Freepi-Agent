@@ -16,5 +16,10 @@ data class CsIdentity(val plugin: String, val provider: String, val url: String,
             require(id.matches(Regex("cs-[a-f0-9]{24}")))
             return CsIdentity(id, data.getString("a"), data.getString("u"), data.optInt("s"), data.optInt("e"), data.optString("v"), data.optBoolean("k", data.optInt("e") != 0))
         }
+
+        /** Never throws on corrupt/deleted/legacy identifiers. */
+        fun parseSafe(value: String): CsIdentity? = try { parse(value) }
+        catch (_: Exception) { null }
+        catch (_: StackOverflowError) { null }
     }
 }

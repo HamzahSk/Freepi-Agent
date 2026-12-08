@@ -11,7 +11,7 @@ arsitektur. Entry dan dependency container ada di `MovieApp.kt`; navigasi ada di
 - `data/MovieRepository.kt`: facade katalog/detail/stream, cache, single-flight,
   favorite, dan watch progress; UI mengakses data melalui repository/viewmodel.
 - `data/model/Models.kt`: model sumber-netral yang dipakai Compose dan player.
-- `data/cloudstream/`: registry CNC, store CS3 terverifikasi, runtime DEX/API CloudStream, identitas dan adapter produksi.
+- `data/cloudstream/`: registry ekstensi (manifest `repo.json` nonton-indo), store CS3 terverifikasi, runtime DEX/API CloudStream, host ABI (`CloudflareKiller`, `ContextHelper`), identitas dan adapter produksi.
 - `data/download/`: antrean/index/cache Media3 privat dan foreground download service.
 - `data/scrape/`: validator bersama serta registry/JS runtime/observer lama yang sudah didekomisioning dari AppContainer.
 - `data/remote/`: transport/parser LK21 dan infrastruktur fallback player;
@@ -28,13 +28,15 @@ arsitektur. Entry dan dependency container ada di `MovieApp.kt`; navigasi ada di
 
 ## Alur dan kontrak data
 
-Alur produksi sekarang adalah CNC.json → pluginLists/plugins.json → CS3 dengan
-fileSize/SHA-256 terverifikasi → CsPluginRuntime/CloudStream MainAPI →
-CsCatalogDataSource → MovieRepository → Compose/Media3. Lihat
-`docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md`. DEX adalah kode tepercaya dengan
-izin aplikasi, bukan sandbox. Jangan menganggap hash sebagai bukti keamanan kode.
-Room tetap versi/schema yang sama. Item CNC memakai `cs1:` dengan identitas plugin,
-provider, URL detail, season/episode/varian dan penanda episode eksplisit; jangan
+Alur produksi sekarang adalah `repo.json` (ExtremeBoyGG/nonton-indo)
+→ pluginLists/plugins.json → CS3 dengan fileSize/SHA-256 terverifikasi →
+CsPluginRuntime/CloudStream MainAPI → CsCatalogDataSource → MovieRepository →
+Compose/Media3. Lihat `docs/CLOUDSTREAM_NONTON_INDO_ARCHITECTURE_2026-12-08.md`
+dan arsip `docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md`. DEX adalah kode
+terpercaya dengan izin aplikasi, bukan sandbox. Jangan menganggap hash sebagai
+bukti keamanan kode. Room tetap versi/schema yang sama. Item ekstensi memakai
+`cs1:` dengan identitas plugin, provider, URL detail, season/episode/varian dan
+penanda episode eksplisit; jangan
 menghapus/memigrasikan slug LK21/MovieBox/Movy secara heuristik. Operasi detail dan
 stream mengikuti identitas item, bukan pilihan global. Download hanya VOD MP4
 berhingga yang didukung provider; Live dan offline DRM/HLS/DASH ditolak.

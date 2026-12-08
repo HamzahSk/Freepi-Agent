@@ -245,11 +245,10 @@ object PlayerMetadata {
                     it.parent()?.tagName()?.substringAfterLast(':') == "AdaptationSet" }) return "application/dash+xml"
         }
         if (body.startsWith("<") || body.startsWith("{")) return null
-        // A successful binary response with video MIME plus a recognizable container header.
-        if (type.startsWith("video/") || type == "application/octet-stream") {
-            if (response.body.drop(4).startsWith("ftyp")) return if (type == "video/quicktime") type else "video/mp4"
-            if (response.body.startsWith("\u001aE\u00df\u00a3")) return "video/webm"
-        }
+        // A successful response with a recognizable container header is media even
+        // when a CDN mislabels it as text/plain or omits Content-Type.
+        if (response.body.drop(4).startsWith("ftyp")) return if (type == "video/quicktime") type else "video/mp4"
+        if (response.body.startsWith("\u001aE\u00df\u00a3")) return "video/webm"
         return null
     }
 }

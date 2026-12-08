@@ -16,18 +16,23 @@ import kotlin.coroutines.coroutineContext
 class CsPluginStore(private val directory: File, http: OkHttpClient, private val repositoryUrl: String = REPOSITORY) {
     private val http = http.newBuilder().followSslRedirects(false).build()
     companion object {
-        const val REPOSITORY = "https://raw.githubusercontent.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/refs/heads/builds/CNC.json"
+        const val REPOSITORY = "https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json"
     }
     @Volatile var lastRefreshError: String? = null
         private set
     private val lock = kotlinx.coroutines.sync.Mutex()
     private val snapshot get() = File(directory, "plugins.json")
+    private val marker get() = File(directory, "repository.txt")
+
+    /** The cached snapshot is only reusable for the repository that produced it. */
+    private fun snapshotMatchesRepository(): Boolean =
+        snapshot.isFile && marker.isFile && marker.readText().trim() == repositoryUrl
 
     suspend fun refresh(force: Boolean = false): List<CsPlugin> = withContext(Dispatchers.IO) {
         lock.lock()
         try {
             directory.mkdirs()
-            if (!force && snapshot.isFile) return@withContext parse(snapshot.readText())
+            if (!force && snapshotMatchesRepository()) return@withContext parse(snapshot.readText())
             try {
                 val repository = JSONObject(String(fetch(repositoryUrl, 256_000)))
                 require(repository.getInt("manifestVersion") == 1) { "Unsupported repository manifest" }
@@ -40,15 +45,21 @@ class CsPluginStore(private val directory: File, http: OkHttpClient, private val
                     for (i in 0 until array.length()) all.put(array.getJSONObject(i))
                 }
                 val plugins = parse(all.toString())
-                val temporary = File(directory, "plugins.pending")
-                temporary.writeText(all.toString())
-                check(temporary.renameTo(snapshot)) { "Cannot commit plugin registry" }
+                val pendingRegistry = File(directory, "plugins.pending")
+                val pendingMarker = File(directory, "repository.pending")
+                pendingRegistry.writeText(all.toString())
+                pendingMarker.writeText(repositoryUrl)
+                // Commit the marker last: a torn write can never pair new data with
+                // an old repository identity (or the reverse).
+                check(pendingRegistry.renameTo(snapshot)) { "Cannot commit plugin registry" }
+                check(pendingMarker.renameTo(marker)) { "Cannot commit repository identity" }
                 lastRefreshError = null
                 plugins
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 lastRefreshError = e.javaClass.simpleName
-                if (snapshot.isFile) parse(snapshot.readText()) else throw IOException("CNC registry unavailable (${e.javaClass.simpleName})")
+                if (snapshotMatchesRepository()) parse(snapshot.readText())
+                else throw IOException("Extension registry unavailable (${e.javaClass.simpleName})")
             }
         } finally { lock.unlock() }
     }

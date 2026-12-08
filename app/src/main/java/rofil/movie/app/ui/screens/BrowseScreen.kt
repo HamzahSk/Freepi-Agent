@@ -55,14 +55,6 @@ private val browseKinds = listOf(
     BrowseKind("quality", "Quality"),
 )
 
-private val quickSections = listOf(
-    "Latest" to "/latest/",
-    "Popular" to "/populer/",
-    "Top rated" to "/rating/",
-    "By year" to "/release/",
-    "Series" to "/latest-series/",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowseScreen(
@@ -72,7 +64,6 @@ fun BrowseScreen(
     onSelect: (path: String, title: String) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
-    showLegacySections: Boolean = true,
 ) {
     var kind by rememberSaveable { mutableStateOf("genre") }
     var query by rememberSaveable(state.path) { mutableStateOf("") }
@@ -111,19 +102,6 @@ fun BrowseScreen(
             placeholder = { Text("Filter loaded titles") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(if (showLegacySections) quickSections else emptyList(), key = { it.second }) { (label, path) ->
-                ChipLabel(
-                    text = label,
-                    selected = state.path == path,
-                    onClick = { onSelect(path, label) },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

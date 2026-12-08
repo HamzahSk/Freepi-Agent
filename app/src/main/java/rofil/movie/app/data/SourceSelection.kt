@@ -14,6 +14,7 @@ class SourceSelection(context: Context) {
     }
 
     companion object {
+        // Retained only for archived regression code; production IDs are `cs-...`.
         const val LK21 = "lk21"
         const val MOVIEBOX = "moviebox"
         private const val KEY = "selected_source"

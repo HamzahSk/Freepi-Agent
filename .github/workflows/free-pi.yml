@@ -198,6 +198,17 @@ jobs:
           if [ -n "${INPUT_TOOLS}" ]; then
             args+=(--tools "$INPUT_TOOLS")
           fi
+
+          # Skills live in .github/skills/<name>/SKILL.md and are passed explicitly,
+          # so they load even with --no-approve (no project trust in CI). See
+          # .github/skills/README.md.
+          if [ -d .github/skills ]; then
+            for skill_dir in .github/skills/*/; do
+              [ -f "${skill_dir}SKILL.md" ] || continue
+              args+=(--skill "${skill_dir%/}")
+              echo "Loaded skill: ${skill_dir%/}"
+            done
+          fi
           if [ "${INPUT_MODE}" = "json" ]; then
             args+=(--mode json)
             ext=jsonl

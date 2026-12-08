@@ -100,6 +100,22 @@ Artinya pemakaian CI ikut memotong allowance harian akunmu. Satu run yang wajar
 biasanya kecil (`ai/1.6` atau lebih untuk model non-free), tapi jangan pasang
 jadwal `cron` ketat.
 
+## Skill agent (`.github/skills/`)
+
+Skill memberi agent instruksi khusus repo dan dimuat hanya saat relevan. Satu
+skill = satu folder berisi `SKILL.md`; detail lengkap dan cara menambah ada di
+`.github/skills/README.md`.
+
+- `free-pi.yml` mengirim satu `--skill` untuk setiap `.github/skills/*/SKILL.md`.
+  Flag ini tetap dimuat walau workflow memakai `--no-approve`, jadi tidak perlu
+  `.pi/skills/` dan tidak perlu menyalakan trust project di runner.
+- `codex.yml` menyalin folder yang sama ke `$CODEX_HOME/skills` (scope user),
+  bukan ke `.agents/skills` di working tree, supaya tidak ikut ter-push.
+- Formatnya [Agent Skills](https://agentskills.io/specification), sama dengan
+  skill Codex (`.agents/skills`) dan Claude Code (`.claude/skills`), jadi isi
+  skill bisa dipakai ulang lintas agent; yang tidak portabel hanya perintah slash
+  dan nama tool. Lihat bagian kompatibilitas di `.github/skills/README.md`.
+
 ## Hal yang perlu diingat
 
 - **Token kedaluwarsa.** Umurnya sekitar 3 bulan. Workflow mengecek `exp` dan

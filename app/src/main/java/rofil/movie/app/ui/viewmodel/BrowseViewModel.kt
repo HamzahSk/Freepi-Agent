@@ -61,6 +61,20 @@ class BrowseViewModel(
     fun loadFirst(path: String, title: String) {
         pageJob?.cancel()
         loadingJob = false
+        if (path.isBlank()) {
+            nextUrl = null
+            _state.value = _state.value.copy(
+                path = path,
+                title = title,
+                loading = false,
+                loadingMore = false,
+                items = emptyList(),
+                hasMore = false,
+                empty = true,
+                error = "Choose a category from Home to browse this extension.",
+            )
+            return
+        }
         _state.value = _state.value.copy(
             path = path,
             title = title,

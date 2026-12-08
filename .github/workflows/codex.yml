@@ -180,6 +180,24 @@ jobs:
           codex --version
           codex exec resume --help >/dev/null
 
+      - name: Install shared skills for Codex
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # Skills are kept in .github/skills/<name>/SKILL.md (see
+          # .github/skills/README.md). Codex scans .agents/skills in the working
+          # tree; copy into CODEX_HOME (user scope) instead so the push step below
+          # never commits them.
+          if [ -d .github/skills ]; then
+            mkdir -p "$CODEX_HOME/skills"
+            for skill_dir in .github/skills/*/; do
+              [ -f "${skill_dir}SKILL.md" ] || continue
+              cp -a "$skill_dir" "$CODEX_HOME/skills/"
+              echo "Installed skill: $(basename "$skill_dir")"
+            done
+            ls -1 "$CODEX_HOME/skills"
+          fi
+
       - name: Run Codex with session recovery
         shell: bash
         run: |

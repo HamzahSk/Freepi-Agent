@@ -92,16 +92,17 @@ fun AppRoot() {
                 withContext(Dispatchers.IO) { container.pluginStore.refresh(force) }
             }.onSuccess { manifest ->
                 remoteSources = manifest.map { RemoteSourceOption(it.id, it.name, it.version.toString(), it.language, it.tvTypes.joinToString(), container.pluginRuntime.enabled(it.id), container.pluginRuntime.status(it.id)) }
-                if (remoteSources.isNotEmpty() && remoteSources.none { it.id == selectedSource }) {
-                    container.repository.selectSource(remoteSources.first().id)
-                    selectedSource = remoteSources.first().id
+                val enabled = remoteSources.filter { it.enabled }
+                if (enabled.isNotEmpty() && enabled.none { it.id == selectedSource }) {
+                    container.repository.selectSource(enabled.first().id)
+                    selectedSource = enabled.first().id
                 }
                 container.repository.clearCaches()
                 manifestStatus = if (container.pluginStore.lastRefreshError != null) "Using last verified registry · update failed"
-                    else "CNC · ${remoteSources.size} plugins · select a plugin to load"
+                    else "nonton-indo · ${remoteSources.size} plugins · select a plugin to load"
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                manifestStatus = "CNC registry unavailable (${error.javaClass.simpleName})"
+                manifestStatus = "nonton-indo registry unavailable (${error.javaClass.simpleName})"
             }
             syncingManifest = false
         }
@@ -242,8 +243,13 @@ fun AppRoot() {
                     onSync = { syncManifest(true) },
                     onClearCache = {
                         container.repository.clearCaches()
-                        scope.launch { container.pluginRuntime.reset(); container.pluginStore.clear() }
-                        manifestStatus = "Cache cleared · sync the registry to reconnect"
+                        remoteSources = emptyList()
+                        scope.launch {
+                            container.pluginRuntime.reset()
+                            container.pluginStore.clear()
+                            manifestStatus = "Cache cleared · syncing nonton-indo registry"
+                            syncManifest(true)
+                        }
                     },
                     onAutoPlayChange = {
                         autoPlayInline = it
@@ -308,7 +314,7 @@ fun AppRoot() {
                     navArgument("title") { type = NavType.StringType },
                 ),
             ) { entry ->
-                val path = entry.arguments?.getString("path") ?: "/latest/"
+                val path = entry.arguments?.getString("path").orEmpty()
                 val title = entry.arguments?.getString("title") ?: "Browse"
                 val vm: BrowseViewModel = viewModel(
                     key = "browse:$path",
@@ -316,7 +322,6 @@ fun AppRoot() {
                 )
                 val state by vm.state.collectAsStateWithLifecycleCompat()
                 BrowseScreen(
-                    showLegacySections = selectedSource == "lk21",
                     state = state,
                     onBack = { navController.popBackStack() },
                     onMovieClick = { navController.navigateDetail(it.slug) },

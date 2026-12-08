@@ -23,7 +23,7 @@ class StreamResponseValidatorTest {
             server.enqueue(MockResponse().setHeader("Content-Type", "text/plain").setBody("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n720.m3u8\n"))
             val result = StreamResponseValidator(OkHttpClient()).resolve(data(item(server.url("/bad.mp4").toString()), item(server.url("/manifest?token=abc").toString())), source)
             assertEquals("application/x-mpegURL", result.mimeType)
-            assertTrue(result.url.endsWith("/manifest?token=abc"))
+            assertTrue("resolved to ${result.url}", result.url.endsWith("/manifest?token=abc"))
             assertEquals("https://site.test/detail", result.headers["Referer"])
             assertEquals("signed=value", result.headers["Cookie"])
             repeat(2) {

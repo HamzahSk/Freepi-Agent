@@ -2,127 +2,452 @@ package rofil.movie.app.data.cloudstream
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import rofil.movie.app.data.model.*
+import rofil.movie.app.data.remote.StreamResolutionException
 import rofil.movie.app.data.scrape.CatalogDataSource
 import rofil.movie.app.data.scrape.StreamProvider
 import rofil.movie.app.data.scrape.StreamResponseValidator
+import java.util.Collections
 
-/** Maps the native CloudStream API directly into the existing source-neutral UI models. */
-class CsCatalogDataSource(private val runtime: CsProviderRegistry, private val selected: () -> String) : CatalogDataSource, StreamProvider {
-    private val validator = StreamResponseValidator()
-    private suspend fun <T> call(block: suspend () -> T): T = withContext(Dispatchers.IO) { withTimeout(90_000) { block() } }
+/**
+ * Maps the native CloudStream API directly into the existing source-neutral UI models.
+ *
+ * Every catalog/detail/stream value originates from the selected, verified `.cs3`
+ * plugin. There is no fallback to the archived LK21/MovieBox/Movy scrapers.
+ */
+class CsCatalogDataSource(
+    private val runtime: CsProviderRegistry,
+    private val selected: () -> String,
+    private val validator: StreamResponseValidator = StreamResponseValidator(),
+) : CatalogDataSource, StreamProvider {
+
+    private suspend fun <T> call(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { withTimeout(90_000) { block() } }
+
+    private suspend fun provider(pluginId: String, name: String?): MainAPI {
+        require(pluginId.matches(Regex("cs-[a-f0-9]{24}"))) { "Unknown extension plugin identity" }
+        val providers = runtime.providers(pluginId)
+        require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
+        if (name.isNullOrBlank()) return providers.first()
+        return providers.firstOrNull { it.name == name }
+            ?: throw IllegalStateException("Provider '$name' is not registered by this extension")
+    }
+
     private fun card(plugin: String, api: MainAPI, item: SearchResponse): MovieCard {
         val slug = CsIdentity(plugin, api.name, item.url).slug()
-        return MovieCard(slug, item.name, slug, item.posterUrl, item.score?.toString(), item.quality?.name, null, emptyList(), null)
+        val year = when (item) {
+            is MovieSearchResponse -> item.year?.toString()
+            is TvSeriesSearchResponse -> item.year?.toString()
+            is AnimeSearchResponse -> item.year?.toString()
+            else -> null
+        }
+        return MovieCard(
+            slug = slug,
+            title = item.name,
+            url = slug,
+            poster = item.posterUrl,
+            rating = item.score?.toString(),
+            quality = item.quality?.name,
+            duration = null,
+            genres = emptyList(),
+            year = year,
+            posterHeaders = item.posterHeaders.orEmpty(),
+        )
     }
+
+    /** Opaque route that carries the original section request and provider identity. */
+    private fun sectionPath(
+        plugin: String,
+        api: MainAPI,
+        name: String,
+        section: String,
+        horizontal: Boolean,
+        page: Int,
+    ): String = CsIdentity(
+        plugin,
+        api.name,
+        JSONObject()
+            .put("name", name)
+            .put("section", section)
+            .put("horizontal", horizontal)
+            .put("page", page)
+            .toString(),
+    ).slug()
+
     override suspend fun home(forceRefresh: Boolean): HomeData = call {
         val plugin = selected()
+        val providers = runtime.providers(plugin)
+        require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
+
         val shelves = mutableListOf<HomeShelf>()
         val filters = mutableListOf<FilterOption>()
-        runtime.providers(plugin).forEach { api ->
-            if (api.hasMainPage) api.mainPage.forEach { section ->
-                val response = api.getMainPage(1, MainPageRequest(section.name, section.data, section.horizontalImages))
-                response?.items?.forEach { shelf -> shelves += HomeShelf(shelf.name, shelf.list.map { card(plugin, api, it) }) }
-                filters += FilterOption("${api.name} · ${section.name}", CsIdentity(plugin, api.name, JSONObject().put("section", section.data).put("name", section.name).put("horizontal", section.horizontalImages).put("page", 1).toString()).slug())
+        val failures = mutableListOf<Throwable>()
+        var attempted = 0
+
+        providers.forEach { api ->
+            if (!api.hasMainPage) return@forEach
+            // Some bundles register hasMainPage but expose no section descriptors.
+            // A default empty request is the documented CloudStream fallback.
+            val sections = api.mainPage.ifEmpty { listOf(MainPageData("Home", "", false)) }
+            sections.forEach { section ->
+                attempted++
+                val request = MainPageRequest(section.name, section.data, section.horizontalImages)
+                val route = sectionPath(plugin, api, section.name, section.data, section.horizontalImages, 1)
+                val response = try {
+                    api.getMainPage(1, request)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (e is VirtualMachineError || e is ThreadDeath) throw e
+                    failures += e
+                    null
+                }
+                response?.items.orEmpty().forEach { shelf ->
+                    val items = shelf.list.orEmpty()
+                    if (items.isEmpty()) return@forEach
+                    shelves += HomeShelf(
+                        title = shelf.name.ifBlank { section.name.ifBlank { api.name } },
+                        movies = items.map { card(plugin, api, it) },
+                        path = route,
+                    )
+                }
+                val label = if (providers.size > 1) "${api.name} · ${section.name}" else section.name
+                if (filters.none { it.path == route }) {
+                    filters += FilterOption(label.ifBlank { api.name }, route)
+                }
             }
         }
-        val first = shelves.firstOrNull()?.movies.orEmpty()
-        HomeData(first, emptyList(), emptyList(), emptyList(), emptyList(), FilterCatalog(filters, emptyList(), emptyList(), emptyList()), System.currentTimeMillis(), shelves)
+
+        if (shelves.isEmpty() && attempted > 0 && failures.size == attempted) {
+            throw failures.first()
+        }
+
+        HomeData(
+            featured = shelves.firstOrNull()?.movies.orEmpty(),
+            popular = shelves.getOrNull(0)?.movies.orEmpty(),
+            latest = shelves.getOrNull(1)?.movies.orEmpty(),
+            recommended = shelves.getOrNull(2)?.movies.orEmpty(),
+            series = shelves.getOrNull(3)?.movies.orEmpty(),
+            filters = FilterCatalog(filters, emptyList(), emptyList(), emptyList()),
+            updatedAt = System.currentTimeMillis(),
+            shelves = shelves,
+        )
     }
+
     override suspend fun list(pathOrUrl: String, forceRefresh: Boolean): ListPage = call {
-        val route = CsIdentity.parse(pathOrUrl) ?: error("Legacy catalog route is unavailable; choose a CNC plugin")
-        val data = JSONObject(route.url)
-        if (data.has("requests")) return@call searchPage(route, data.getString("query"), data.getJSONArray("requests"))
-        val api = runtime.providers(route.plugin).first { it.name == route.provider }
-        val page = data.getInt("page").also { require(it in 1..10000) }
-        val items: List<SearchResponse>
-        val more: Boolean
+        val route = CsIdentity.parseSafe(pathOrUrl)
+            ?: error("Legacy catalog route is unavailable; reopen the title from an active extension")
+        val data = runCatching { JSONObject(route.url) }.getOrElse {
+            throw IllegalArgumentException("Invalid extension route")
+        }
+        if (data.has("requests")) {
+            return@call searchPage(route, data.optString("query"), data.getJSONArray("requests"))
+        }
+        val api = provider(route.plugin, route.provider.takeIf { it.isNotBlank() })
+        val page = data.optInt("page", 1).also { require(it in 1..10_000) }
+
         if (data.has("query")) {
             val response = api.search(data.getString("query"), page)
-            items = response?.items.orEmpty(); more = response?.hasNext == true
-        } else {
-            val response = api.getMainPage(page, MainPageRequest(data.getString("name"), data.getString("section"), data.optBoolean("horizontal")))
-            items = response?.items.orEmpty().flatMap { it.list }; more = response?.hasNext == true
+            val items = response?.items.orEmpty()
+            val more = response?.hasNext == true
+            return@call ListPage(
+                items = items.map { card(route.plugin, api, it) }.distinctBy { it.slug },
+                page = page,
+                totalPages = if (more) page + 1 else page,
+                nextPageUrl = if (more) route.copy(
+                    url = JSONObject(route.url).put("page", page + 1).toString(),
+                ).slug() else null,
+            )
         }
-        ListPage(items.map { card(route.plugin, api, it) }, page, if (more) page + 1 else page,
-            if (more) route.copy(url = data.put("page", page + 1).toString()).slug() else null)
+
+        val response = api.getMainPage(
+            page,
+            MainPageRequest(
+                data.optString("name"),
+                data.optString("section"),
+                data.optBoolean("horizontal"),
+            ),
+        )
+        val items = response?.items.orEmpty().flatMap { it.list.orEmpty() }
+        val more = response?.hasNext == true
+        ListPage(
+            items = items.map { card(route.plugin, api, it) }.distinctBy { it.slug },
+            page = page,
+            totalPages = if (more) page + 1 else page,
+            nextPageUrl = if (more) route.copy(
+                url = JSONObject(route.url).put("page", page + 1).toString(),
+            ).slug() else null,
+        )
     }
+
     override suspend fun search(query: String, forceRefresh: Boolean): ListPage = call {
         val plugin = selected()
         val providers = runtime.providers(plugin)
+        require(providers.isNotEmpty()) { "Plugin registered no search providers" }
         val requests = JSONArray()
         providers.forEach { api -> requests.put(JSONObject().put("api", api.name).put("page", 1)) }
         searchPage(CsIdentity(plugin, "", ""), query, requests)
     }
+
     private suspend fun searchPage(route: CsIdentity, query: String, requests: JSONArray): ListPage {
         val providers = runtime.providers(route.plugin)
         val cards = mutableListOf<MovieCard>()
         val next = JSONArray()
+        var succeeded = 0
+        var lastError: Throwable? = null
+
         for (index in 0 until requests.length()) {
             val request = requests.getJSONObject(index)
-            val api = providers.first { it.name == request.getString("api") }
-            val page = request.getInt("page").also { require(it in 1..10000) }
-            val response = api.search(query, page)
-            cards += response?.items.orEmpty().map { card(route.plugin, api, it) }
-            if (response?.hasNext == true) next.put(JSONObject().put("api", api.name).put("page", page + 1))
+            val api = providers.firstOrNull { it.name == request.getString("api") } ?: continue
+            val page = request.getInt("page").also { require(it in 1..10_000) }
+            try {
+                val response = api.search(query, page)
+                succeeded++
+                cards += response?.items.orEmpty().map { card(route.plugin, api, it) }
+                if (response?.hasNext == true) {
+                    next.put(JSONObject().put("api", api.name).put("page", page + 1))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (e is VirtualMachineError || e is ThreadDeath) throw e
+                lastError = e
+            }
         }
-        return ListPage(cards.distinctBy { it.slug }, 1, 1, if (next.length() == 0) null else
-            route.copy(url = JSONObject().put("query", query).put("requests", next).toString()).slug())
+        // Surface a real provider failure instead of pretending the catalog is empty.
+        if (succeeded == 0 && lastError != null) throw lastError!!
+        return ListPage(
+            items = cards.distinctBy { it.slug },
+            page = 1,
+            totalPages = if (next.length() == 0) 1 else 2,
+            nextPageUrl = if (next.length() == 0) null else route.copy(
+                url = JSONObject().put("query", query).put("requests", next).toString(),
+            ).slug(),
+        )
     }
 
     override suspend fun detail(slugOrUrl: String, forceRefresh: Boolean): MovieDetail = call {
-        val id = CsIdentity.parse(slugOrUrl) ?: error("Legacy library item retained; reopen this title from a CNC catalog")
-        val api = runtime.providers(id.plugin).first { it.name == id.provider }
+        val id = CsIdentity.parseSafe(slugOrUrl)
+            ?: error("Legacy library item retained; reopen this title from an active extension")
+        val api = provider(id.plugin, id.provider.takeIf { it.isNotBlank() })
         val response = api.load(id.url) ?: error("Plugin returned no detail")
-        val episodes: List<Pair<String, Episode>> = when (response) {
-            is TvSeriesLoadResponse -> response.episodes.map { "" to it }
-            is AnimeLoadResponse -> response.episodes.flatMap { (dub, episodes) -> episodes.map { dub.name to it } }
+
+        val referenceEpisodes: List<Pair<String, Episode>> = when (response) {
+            is TvSeriesLoadResponse -> response.episodes.orEmpty().map { "" to it }
+            is AnimeLoadResponse -> response.episodes.orEmpty().flatMap { (dub, episodes) ->
+                episodes.orEmpty().map { dub.name to it }
+            }
             else -> emptyList()
         }
-        val indexed = episodes.mapIndexed { index, (variant, ep) ->
-            // Preserve specials season 0; only absent numbers receive deterministic defaults.
-            CsIdentity(id.plugin, api.name, id.url, ep.season ?: 1, ep.episode ?: (index + 1), variant, isEpisode = true) to ep
+        // Preserve explicit S0/E0 specials. Only absent numbers receive per-variant,
+        // per-season deterministic defaults so identities never collide silently.
+        val counters = mutableMapOf<String, Int>()
+        val indexed = referenceEpisodes.map { (variant, episode) ->
+            val season = episode.season ?: 1
+            val key = "$variant|$season"
+            val nextDefault = (counters[key] ?: 0) + 1
+            counters[key] = nextDefault
+            val number = episode.episode ?: nextDefault
+            CsIdentity(
+                plugin = id.plugin,
+                provider = api.name,
+                url = id.url,
+                season = season,
+                episode = number,
+                variant = variant,
+                isEpisode = true,
+            ) to episode
         }
-        fun source(identity: CsIdentity, payload: String, label: String) = StreamSource(api.name, label, payload, payload, null, emptyList(), id.plugin,
-            api.name, id.url, identity.season, identity.episode)
-        val sources = if (indexed.isNotEmpty()) indexed.filter { id.isEpisode && (it.first.season == id.season && it.first.episode == id.episode && (id.variant.isEmpty() || it.first.variant == id.variant)) }
-            .map { (identity, episode) -> source(identity, episode.data, "${identity.variant} S${identity.season} E${identity.episode} · ${episode.name.orEmpty()}") }
-        else when (response) {
-            is MovieLoadResponse -> listOf(source(id, response.dataUrl, api.name))
-            is LiveStreamLoadResponse -> listOf(source(id, response.dataUrl, "${api.name} · Live"))
+
+        fun source(identity: CsIdentity, payload: String, label: String) = StreamSource(
+            provider = api.name,
+            label = label,
+            embedUrl = payload,
+            decodedUrl = payload,
+            maxQuality = null,
+            qualities = emptyList(),
+            sourceId = id.plugin,
+            externalId = api.name,
+            detailPath = id.url,
+            season = identity.season,
+            episode = identity.episode,
+        )
+
+        val matchingEpisodes = indexed.filter { (identity, episode) ->
+            id.isEpisode &&
+                identity.season == id.season &&
+                identity.episode == id.episode &&
+                (id.variant.isBlank() || identity.variant == id.variant) &&
+                episode.data.isNotBlank()
+        }
+        val sources = when {
+            matchingEpisodes.isNotEmpty() -> matchingEpisodes.map { (identity, episode) ->
+                source(
+                    identity,
+                    episode.data,
+                    listOf(identity.variant, epLabel(identity.season, identity.episode), episode.name.orEmpty())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
+                )
+            }
+            !id.isEpisode -> when (response) {
+                is MovieLoadResponse -> listOf(source(id, response.dataUrl, api.name))
+                is LiveStreamLoadResponse -> listOf(source(id, response.dataUrl, "${api.name} · Live"))
+                else -> emptyList()
+            }
             else -> emptyList()
         }
-        val seasons = indexed.groupBy { it.first.season }.map { (season, list) -> SeriesSeason(season, list.map { (identity, ep) ->
-            SeriesEpisode(identity.episode, listOf(identity.variant, ep.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Episode ${identity.episode}" }, identity.slug()) }) }
-        MovieDetail(slugOrUrl, response.name, slugOrUrl, response.posterUrl, response.backgroundPosterUrl, response.plot.orEmpty(), response.year?.toString(),
-            response.duration?.let { "$it min" }, response.duration?.toLong()?.times(60_000), response.score?.toString(), null, response.syncData["imdb"], null,
-            emptyList(), response.tags.orEmpty(), emptyList(), response.actors.orEmpty().map { it.actor.name }, null, null, null, null, sources, emptyList(),
-            response.recommendations.orEmpty().map { card(id.plugin, api, it) }, series = if (seasons.isEmpty()) null else SeriesInfo(
-                totalSeasons = seasons.size, totalEpisodes = indexed.size, currentSeason = id.season, currentEpisode = id.episode,
-                firstSlug = seasons.first().episodes.firstOrNull()?.slug, seriesSlug = id.copy(season = 0, episode = 0, variant = "", isEpisode = false).slug(), seasons = seasons),
-            contentType = response.type.name, downloadSupported = api.hasDownloadSupport && response.type != TvType.Live)
+
+        val seasons = indexed.groupBy { it.first.season }
+            .toSortedMap()
+            .map { (season, list) ->
+                SeriesSeason(
+                    number = season,
+                    episodes = list.map { (identity, episode) ->
+                        SeriesEpisode(
+                            number = identity.episode,
+                            title = listOf(identity.variant, episode.name.orEmpty())
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                                .ifBlank { "Episode ${identity.episode}" },
+                            slug = identity.slug(),
+                        )
+                    },
+                )
+            }
+        val flat = seasons.flatMap { it.episodes }
+        val currentIndex = flat.indexOfFirst { it.slug == slugOrUrl }
+        val seriesIdentity = id.copy(season = 0, episode = 0, variant = "", isEpisode = false).slug()
+        val series = if (seasons.isEmpty()) null else SeriesInfo(
+            totalSeasons = seasons.size,
+            totalEpisodes = indexed.size,
+            currentSeason = id.season.takeIf { id.isEpisode },
+            currentEpisode = id.episode.takeIf { id.isEpisode },
+            firstSlug = flat.firstOrNull()?.slug,
+            latestSlug = flat.lastOrNull()?.slug,
+            nextSlug = if (currentIndex >= 0) flat.getOrNull(currentIndex + 1)?.slug else null,
+            prevSlug = if (currentIndex > 0) flat.getOrNull(currentIndex - 1)?.slug else null,
+            seriesSlug = seriesIdentity,
+            seriesTitle = response.name,
+            seasons = seasons,
+        )
+
+        val tvType = response.type
+        MovieDetail(
+            slug = slugOrUrl,
+            title = response.name,
+            url = slugOrUrl,
+            poster = response.posterUrl,
+            backdrop = response.backgroundPosterUrl,
+            synopsis = response.plot.orEmpty(),
+            year = response.year?.toString(),
+            durationText = response.duration?.let { "$it min" },
+            durationMs = response.duration?.toLong()?.times(60_000),
+            rating = response.score?.toString(),
+            ratingCount = null,
+            imdbId = response.syncData["imdb"] ?: response.syncData["imdb_id"],
+            quality = null,
+            countries = emptyList(),
+            genres = response.tags.orEmpty(),
+            directors = emptyList(),
+            cast = response.actors.orEmpty().mapNotNull { it.actor?.name }.filter { it.isNotBlank() },
+            translator = null,
+            published = null,
+            uploaded = null,
+            trailerUrl = response.trailers.orEmpty().firstOrNull()?.extractorUrl,
+            sources = sources,
+            subtitles = emptyList(),
+            related = response.recommendations.orEmpty().map { card(id.plugin, api, it) },
+            series = series,
+            contentType = tvType.name,
+            downloadSupported = api.hasDownloadSupport && tvType != TvType.Live,
+            posterHeaders = response.posterHeaders.orEmpty(),
+        )
     }
+
+    private fun epLabel(season: Int, episode: Int): String =
+        if (season == 0 && episode == 0) "" else "S$season E$episode"
+
     override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = call {
-        val api = runtime.providers(source.sourceId).first { it.name == source.externalId }
-        val links = java.util.Collections.synchronizedList(mutableListOf<ExtractorLink>())
-        val subtitles = java.util.Collections.synchronizedList(mutableListOf<SubtitleTrack>())
-        api.loadLinks(source.decodedUrl, false, { subtitles += SubtitleTrack(it.lang, it.url, it.langTag, it.headers.orEmpty()) }, { links += it })
-        val candidates = JSONArray()
-        // DRM/session/interceptor links need host capabilities beyond raw Media3 HTTP; fail closed.
-        links.toList().sortedByDescending { it.quality }.forEach { link ->
-            if (link.url in source.excludedUrls) return@forEach
-            if (link.javaClass != ExtractorLink::class.java || api.getVideoInterceptor(link) != null) return@forEach
-            if (link.type.name !in setOf("VIDEO", "M3U8", "DASH")) return@forEach
-            candidates.put(JSONObject().put("url", link.url).put("headers", JSONObject(link.getAllHeaders())))
+        require(source.sourceId.matches(Regex("cs-[a-f0-9]{24}"))) {
+            "Legacy stream source retained; reopen this title from an active extension"
         }
+        val api = provider(source.sourceId, source.externalId)
+        val payload = source.decodedUrl.ifBlank { source.embedUrl }
+        require(payload.isNotBlank()) { "Extension episode has no playback payload" }
+
+        val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
+        val subtitles = Collections.synchronizedList(mutableListOf<SubtitleTrack>())
+        var extractionError: Throwable? = null
+        try {
+            api.loadLinks(
+                payload,
+                false,
+                { subtitle ->
+                    runCatching {
+                        val url = subtitle.url
+                        if (url.startsWith("https://") || url.startsWith("http://")) {
+                            subtitles += SubtitleTrack(
+                                label = subtitle.lang.ifBlank { "Subtitle" },
+                                url = url,
+                                language = subtitle.langTag,
+                                headers = subtitle.headers.orEmpty(),
+                            )
+                        }
+                    }
+                },
+                { link ->
+                    // Callback code may throw; never let one extractor abort the rest.
+                    runCatching { links += link }
+                },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (e is VirtualMachineError || e is ThreadDeath) throw e
+            extractionError = e
+        }
+
+        val candidates = JSONArray()
+        val seen = mutableSetOf<String>()
+        links.toList().sortedByDescending { it.quality }.forEach { link ->
+            if (link.url.isBlank()) return@forEach
+            if (link.url in source.excludedUrls) return@forEach
+            // DRM/session links require host capabilities Media3 does not provide.
+            if (link.javaClass != ExtractorLink::class.java) return@forEach
+            if (runCatching { api.getVideoInterceptor(link) }.getOrNull() != null) return@forEach
+            if (link.type !in setOf(ExtractorLinkType.VIDEO, ExtractorLinkType.M3U8, ExtractorLinkType.DASH)) return@forEach
+            val headers = link.getAllHeaders().filterValues { it.isNotBlank() }
+            if (!seen.add(link.url + "|" + headers.entries.sortedBy { it.key })) return@forEach
+            candidates.put(JSONObject().put("url", link.url).put("headers", JSONObject(headers)))
+        }
+        if (candidates.length() == 0) {
+            throw StreamResolutionException(
+                "STREAM_EXTRACTION: extension returned no playable links" +
+                    (extractionError?.let { " (${it.javaClass.simpleName})" } ?: ""),
+            )
+        }
+
         val validated = validator.resolve(JSONObject().put("media", candidates), source)
         val chosen = links.toList().firstOrNull { it.url == validated.candidateUrl }
-        validated.copy(audioTracks = chosen?.audioTracks.orEmpty().filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
-            .map { AudioTrack(it.url, it.headers.orEmpty()) }, subtitles = (validated.subtitles + subtitles.toList().filter { it.url.startsWith("https://") || it.url.startsWith("http://") }).distinctBy { it.url }, isLive = detail.contentType == "Live")
+        val audio = chosen?.audioTracks.orEmpty()
+            .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+            .map { AudioTrack(it.url, it.headers.orEmpty()) }
+        validated.copy(
+            provider = source.provider,
+            label = source.label,
+            subtitles = (validated.subtitles + subtitles.toList())
+                .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+                .distinctBy { it.url },
+            audioTracks = audio,
+            isLive = detail.contentType == TvType.Live.name,
+        )
     }
 }

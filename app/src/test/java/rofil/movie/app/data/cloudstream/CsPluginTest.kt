@@ -19,11 +19,20 @@ class CsPluginTest {
     @Test fun publicRegistryMetadataParsesWithoutAssumingInternalNamesAreSlugs() {
         val json = JSONArray(javaClass.getResource("/cloudstream/plugins.json")!!.readText())
         val plugins = (0 until json.length()).map { CsPlugin.parse(json.getJSONObject(it)) }
-        assertEquals(47, plugins.size)
-        assertEquals(47, plugins.map { it.id }.distinct().size)
-        assertTrue(plugins.any { it.internalName == "CNC Verse" })
+        assertEquals(26, plugins.size)
+        assertEquals(26, plugins.map { it.id }.distinct().size)
+        assertTrue(plugins.any { it.internalName == "Anichin" })
+        assertTrue(plugins.any { it.internalName == "Idlix" })
+        assertTrue(plugins.any { it.internalName == "LK21" })
         assertTrue(plugins.all { it.fileHash.length == 64 && it.id.matches(Regex("cs-[a-f0-9]{24}")) })
-        assertTrue(plugins.flatMap { it.tvTypes }.containsAll(listOf("Live", "Anime", "Movie", "OVA")))
+        assertTrue(plugins.flatMap { it.tvTypes }.containsAll(listOf("Anime", "Movie", "TvSeries", "NSFW")))
+        assertTrue(plugins.filter { it.internalName == "Idlix" }.single().language == "id")
+    }
+    @Test fun cloudflareHostAbiParsesCookieHeaders() {
+        val cookies = com.lagradost.cloudstream3.network.CloudflareKiller.parseCookieMap(
+            "cf_clearance=abc123; __cf_bm=xyz; broken; empty=",
+        )
+        assertEquals(mapOf("cf_clearance" to "abc123", "__cf_bm" to "xyz"), cookies)
     }
     @Test fun identitySurvivesUnicodeSpecialsAndProviderSwitches() {
         val id = CsIdentity("cs-" + "a".repeat(24), "A: Tamil / 日本", "https://example.com/title?x=1&y=2", 0, 4, "Dubbed")
@@ -46,6 +55,34 @@ class CsPluginTest {
         .put("name", "Unit Test").put("internalName", "Unit Test").put("version", 7).put("apiVersion", 1)
         .put("status", 1).put("url", url).put("fileSize", bytes.size).put("fileHash", "sha256-${sha256(bytes)}")
 
+    @Test fun cachedRegistryIsNotReusedAcrossRepositories(): Unit = runBlocking {
+        val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").addSubjectAlternativeName("127.0.0.1").build()
+        val handshake = HandshakeCertificates.Builder().heldCertificate(cert).build()
+        val server = MockWebServer()
+        server.useHttps(handshake.sslSocketFactory(), false)
+        server.start()
+        val directory = Files.createTempDirectory("cs-plugin-repository-test").toFile()
+        try {
+            val clientTrusted = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+            val http = OkHttpClient.Builder().sslSocketFactory(clientTrusted.sslSocketFactory(), clientTrusted.trustManager).build()
+            val bytes = archive()
+            val a = metadata(server.url("/a.cs3").toString(), bytes).put("internalName", "Repo A").put("name", "Repo A")
+            val b = metadata(server.url("/b.cs3").toString(), bytes).put("internalName", "Repo B").put("name", "Repo B")
+            val pluginB = JSONArray().put(b).toString()
+            server.enqueue(MockResponse().setBody("""{"manifestVersion":1,"pluginLists":["${server.url("/a-plugins.json").toString().replace("localhost", "127.0.0.1")}"]}"""))
+            server.enqueue(MockResponse().setBody(JSONArray().put(a).toString()))
+            val storeA = CsPluginStore(directory, http, server.url("/a.json").toString().replace("localhost", "127.0.0.1"))
+            assertEquals(listOf("Repo A"), storeA.refresh(false).map { it.internalName })
+
+            // A new repository must not silently reuse the previous snapshot.
+            server.enqueue(MockResponse().setBody("""{"manifestVersion":1,"pluginLists":["${server.url("/b-plugins.json").toString().replace("localhost", "127.0.0.1")}"]}"""))
+            server.enqueue(MockResponse().setBody(pluginB))
+            val storeB = CsPluginStore(directory, http, server.url("/b.json").toString().replace("localhost", "127.0.0.1"))
+            assertEquals(listOf("Repo B"), storeB.refresh(false).map { it.internalName })
+            assertEquals(4, server.requestCount)
+        } finally { directory.deleteRecursively(); server.shutdown() }
+    }
+
     @Test fun malformedMetadataFailsClosed() {
         val bytes = archive()
         val valid = metadata("https://example.com/test.cs3", bytes)
@@ -63,7 +100,7 @@ class CsPluginTest {
         try {
             val http = OkHttpClient.Builder().sslSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory(),
                 HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().trustManager).build()
-            val store = CsPluginStore(directory, http, server.url("/CNC.json").toString())
+            val store = CsPluginStore(directory, http, server.url("/repo.json").toString())
             val bytes = archive()
             val metadata = metadata(server.url("/sample.cs3").toString(), bytes)
             val plugin = CsPlugin.parse(metadata)

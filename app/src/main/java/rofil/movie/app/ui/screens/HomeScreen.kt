@@ -72,9 +72,9 @@ fun HomeScreen(
     onBrowse: (path: String, title: String) -> Unit,
     onSearch: () -> Unit,
     onRefresh: () -> Unit,
-    sourceId: String = "lk21",
+    sourceId: String = "",
     onSourceSelect: (String) -> Unit = {},
-    sourceOptions: List<Pair<String, String>> = listOf("lk21" to "LK21", "moviebox" to "MovieBox"),
+    sourceOptions: List<Pair<String, String>> = emptyList(),
 ) {
     when {
         state.loading -> HomeSkeleton(
@@ -166,7 +166,12 @@ private fun HomeContent(
         }
         if (data.shelves.isNotEmpty()) {
             items(data.shelves) { shelf ->
-                MovieRowSection(title = shelf.title, movies = shelf.movies, onMovieClick = onMovieClick)
+                MovieRowSection(
+                    title = shelf.title,
+                    movies = shelf.movies,
+                    onMovieClick = onMovieClick,
+                    onSeeAll = shelf.path?.let { path -> { onBrowse(path, shelf.title) } },
+                )
             }
         } else {
             item {
@@ -174,7 +179,6 @@ private fun HomeContent(
                     title = "Popular now",
                     movies = data.popular,
                     onMovieClick = onMovieClick,
-                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/populer/", "Popular now") }) else null,
                 )
             }
             item {
@@ -182,7 +186,6 @@ private fun HomeContent(
                     title = "New releases",
                     movies = data.latest,
                     onMovieClick = onMovieClick,
-                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/latest/", "New releases") }) else null,
                 )
             }
             item {
@@ -190,7 +193,6 @@ private fun HomeContent(
                     title = "Recommended for you",
                     movies = data.recommended,
                     onMovieClick = onMovieClick,
-                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/rekomendasi-film-pintar", "Recommended") }) else null,
                 )
             }
             item {
@@ -198,13 +200,12 @@ private fun HomeContent(
                     title = "Series & drama",
                     movies = data.series,
                     onMovieClick = onMovieClick,
-                    onSeeAll = if (sourceId == "lk21") ({ onBrowse("/latest-series/", "Series & drama") }) else null,
                 )
             }
         }
         if (data.filters.genres.isNotEmpty()) {
             item {
-                SectionHeader("Browse by genre")
+                SectionHeader("Browse by category")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -215,24 +216,6 @@ private fun HomeContent(
                             onClick = { onBrowse(genre.path, genre.name) },
                         )
                     }
-                }
-                Spacer(Modifier.height(6.dp))
-                if (sourceId == "lk21") Row(
-                    Modifier.padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ChipLabel(
-                        text = "Top rated",
-                        onClick = { onBrowse("/rating/", "Top rated") },
-                    )
-                    ChipLabel(
-                        text = "By year",
-                        onClick = { onBrowse("/release/", "By year") },
-                    )
-                    ChipLabel(
-                        text = "All movies",
-                        onClick = { onBrowse("/latest/", "All movies") },
-                    )
                 }
             }
         }
@@ -288,10 +271,11 @@ private fun BrandBar(
                 letterSpacing = 2.sp,
             )
             Text(
-                sourceId.uppercase(),
+                sourceOptions.firstOrNull { it.first == sourceId }?.second?.ifBlank { null }
+                    ?: sourceId.takeIf { it.isNotBlank() } ?: "No extension selected",
                 style = MaterialTheme.typography.labelSmall,
                 color = Primary,
-                letterSpacing = 3.sp,
+                letterSpacing = 1.sp,
             )
         }
         Box {
@@ -338,6 +322,7 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(movie.poster)
+                    .apply { movie.posterHeaders.forEach { (key, value) -> addHeader(key, value) } }
                     .crossfade(true)
                     .build(),
                 contentDescription = movie.title,

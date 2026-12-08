@@ -30,8 +30,8 @@ data class CsPlugin(
             require(size in 1..MAX_PLUGIN_BYTES) { "Invalid plugin size" }
             val internal = item.getString("internalName")
             require(internal.isNotBlank() && internal.length <= 200)
-            return CsPlugin(internal, item.getString("name"), item.getInt("apiVersion"), item.getInt("version"),
-                https(item.getString("url")), hash, size, item.getInt("status"),
+            return CsPlugin(internal, item.getString("name"), item.optInt("apiVersion", 1), item.getInt("version"),
+                https(item.getString("url")), hash, size, item.optInt("status", 1),
                 item.optJSONArray("tvTypes").strings(), item.optString("language"),
                 item.optString("description"), item.optString("iconUrl"))
         }

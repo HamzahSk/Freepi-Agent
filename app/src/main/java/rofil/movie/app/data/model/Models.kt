@@ -11,6 +11,8 @@ data class MovieCard(
     val duration: String?,
     val genres: List<String>,
     val year: String?,
+    /** Poster CDN headers supplied by the extension (Referer/User-Agent). */
+    val posterHeaders: Map<String, String> = emptyMap(),
 )
 
 /** One catalog page of cards. */
@@ -24,7 +26,12 @@ data class ListPage(
 }
 
 /** One source-provided shelf, in the order returned by the catalog. */
-data class HomeShelf(val title: String, val movies: List<MovieCard>)
+data class HomeShelf(
+    val title: String,
+    val movies: List<MovieCard>,
+    /** Opaque extension route for the original MainPageRequest, or null. */
+    val path: String? = null,
+)
 
 /** Home screen aggregate payload. */
 data class FilterOption(val name: String, val path: String)
@@ -103,6 +110,8 @@ data class MovieDetail(
     val postId: String? = null,
     val contentType: String? = null,
     val downloadSupported: Boolean = false,
+    /** Poster/backdrop CDN headers supplied by the extension. */
+    val posterHeaders: Map<String, String> = emptyMap(),
 )
 
 /** One episode entry, as emitted by the `#season-data` JSON block. */

@@ -1,23 +1,24 @@
 # rofil.movie.app
 
 A native Android catalog/player built with Kotlin, Compose, Media3 and Room.
-Production sources now come from the **CNC CloudStream repository**, using
+Production sources come from the **nonton-indo CloudStream repository**, using
 verified native `.cs3` extension bundles rather than the old movie-source JS
 modules or RemoteSourceRuntime.
 
 ```text
-CNC.json → pluginLists/plugins.json → size + SHA-256 verified .cs3
+repo.json → pluginLists/plugins.json → size + SHA-256 verified .cs3
     → CsPluginRuntime (native CloudStream API + plugin/extractor registration)
     → CsCatalogDataSource → MovieRepository → Compose / Room / Media3
 ```
 
 Repository manifest:
-`https://raw.githubusercontent.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/refs/heads/builds/CNC.json`.
+`https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json`.
 
-See [the CNC audit and architecture](docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md)
+See [the nonton-indo audit and architecture](docs/CLOUDSTREAM_NONTON_INDO_ARCHITECTURE_2026-12-08.md)
 for inspected bundles, feature mapping, security boundaries, identity migration,
-verification results and technical limitations. See [the dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md)
-for upstream source and licensing.
+verification results and technical limitations. The previous CNC migration is
+[documented separately](docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md). See [the
+dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md) for upstream source and licensing.
 
 ## Features and boundaries
 
@@ -53,7 +54,7 @@ verification. A metadata or network-fixture test is not playback evidence.
 ```text
 app/src/main/java/rofil/movie/app/
   MovieApp.kt                  production dependency container
-  data/cloudstream/            CNC registry, verified store, DEX runtime, identity, adapter
+  data/cloudstream/            extension registry (nonton-indo repo.json), verified store, DEX runtime, identity, adapter
   data/download/               private Media3 download queue/cache/service
   data/model/                  source-neutral Compose/playback models
   data/local/                  existing Room entities/DAOs (schema unchanged)
@@ -86,9 +87,10 @@ npm test --prefix tools/extension-integration
 npm run audit:cloudstream --prefix tools/extension-integration
 ```
 
-The npm test command covers archived JS snapshots/adapters/observer. The new CNC
-audit uses Chromium Network CDP for live public repository/bundle inspection;
-it does not execute DEX. Existing full-suite LK21 extraction tests need captures
+The npm test command covers archived JS snapshots/adapters/observer. The
+`npm run audit:cloudstream` audit uses Chromium Network CDP for live public
+repository/bundle inspection of `ExtremeBoyGG/nonton-indo`; it does not
+execute DEX. Existing full-suite LK21 extraction tests need captures
 not present in this checkout; focused and full outcomes are documented separately.
 An instrumentation APK build is not a device-test run.
 

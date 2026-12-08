@@ -208,6 +208,7 @@ private fun DetailContent(
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(detail.backdrop ?: detail.poster)
+                            .apply { detail.posterHeaders.forEach { (key, value) -> addHeader(key, value) } }
                             .crossfade(true)
                             .build(),
                         contentDescription = detail.title,

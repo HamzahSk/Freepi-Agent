@@ -53,7 +53,7 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
     override suspend fun providers(id: String): List<MainAPI> {
         try {
             return withContext(Dispatchers.IO) { lock.withLock {
-                val metadata = store.refresh().firstOrNull { it.id == id } ?: error("Plugin unavailable; sync CNC registry")
+                val metadata = store.refresh().firstOrNull { it.id == id } ?: error("Plugin unavailable; sync the extension registry")
                 require(enabled(id)) { "Plugin disabled" }
                 require(metadata.status != 0) { "Plugin reported offline by repository" }
                 require(metadata.apiVersion == 1) { "Unsupported CloudStream API version" }
@@ -95,7 +95,7 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
             if (e is VirtualMachineError || e is ThreadDeath) throw e
             // Plugin exceptions may contain credentials/URLs. Expose only their class.
             publish(id, "Unavailable / incompatible (${e.javaClass.simpleName})")
-            throw IllegalStateException("CNC plugin unavailable or incompatible (${e.javaClass.simpleName}); check enable state and sync registry")
+            throw IllegalStateException("extension plugin unavailable or incompatible (${e.javaClass.simpleName}); check enable state and sync registry")
         }
     }
 }
