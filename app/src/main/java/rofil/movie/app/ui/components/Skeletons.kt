@@ -43,8 +43,9 @@ fun SkeletonLoading(label: String, content: @Composable () -> Unit) {
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier) {
     val pulse = LocalPulse.current
+    val color = SurfaceElevated
     Box(modifier.drawBehind {
-        drawRoundRect(SurfaceElevated.copy(alpha = pulse.value), cornerRadius = CornerRadius(10.dp.toPx()))
+        drawRoundRect(color.copy(alpha = pulse.value), cornerRadius = CornerRadius(10.dp.toPx()))
     })
 }
 

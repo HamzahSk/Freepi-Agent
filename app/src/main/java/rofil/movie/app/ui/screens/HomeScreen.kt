@@ -35,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -90,8 +92,14 @@ fun HomeScreen(
                 }
             },
         )
-        state.error != null && state.data == null -> ErrorState(state.error, onRefresh)
-        state.data == null -> EmptyState("No movies available right now.")
+        state.error != null && state.data == null -> Column {
+            BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
+            ErrorState(state.error, onRefresh)
+        }
+        state.data == null -> Column {
+            BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
+            EmptyState("No movies available right now. Try another extension.")
+        }
         else -> HomeContent(
             data = state.data,
             refreshing = state.refreshing,
@@ -239,72 +247,20 @@ private fun BrandBar(
     onSourceSelect: (String) -> Unit,
     sourceOptions: List<Pair<String, String>>,
 ) {
-    val expanded = remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SurfaceGlass, RoundedCornerShape(18.dp))
-            .border(BorderStroke(1.dp, rofil.movie.app.ui.theme.Outline.copy(alpha = 0.65f)), RoundedCornerShape(18.dp))
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(28.dp)
-                .background(Primary, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "FREEPI",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp,
-            )
-            Text(
-                sourceOptions.firstOrNull { it.first == sourceId }?.second?.ifBlank { null }
-                    ?: sourceId.takeIf { it.isNotBlank() } ?: "No extension selected",
-                style = MaterialTheme.typography.labelSmall,
-                color = Primary,
-                letterSpacing = 1.sp,
-            )
-        }
-        Box {
-            Text(
-                "Source ▾",
-                color = Primary,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.clickable { expanded.value = true }.padding(horizontal = 8.dp, vertical = 10.dp),
-            )
-            DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }) {
-                sourceOptions.forEach { (id, name) ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = { expanded.value = false; onSourceSelect(id) })
-                }
+            Column(Modifier.weight(1f)) {
+                Text("FREEPI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                Text("Your next great watch", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             }
+            if (refreshing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = TextSecondary) }
+            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = Primary) }
         }
-        if (refreshing) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = Primary,
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = TextSecondary)
-        }
-        IconButton(onClick = onSearch) {
-            Icon(Icons.Filled.Search, contentDescription = "Search", tint = TextSecondary)
-        }
+        rofil.movie.app.ui.components.SourceSelector(sourceId, sourceOptions, onSourceSelect)
     }
 }
 
@@ -313,23 +269,14 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(420.dp)
-            .padding(horizontal = 12.dp)
+            .height(400.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .shadow(8.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(Color.Black, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
-        if (!movie.poster.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(movie.poster)
-                    .apply { movie.posterHeaders.forEach { (key, value) -> addHeader(key, value) } }
-                    .crossfade(true)
-                    .build(),
-                contentDescription = movie.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        rofil.movie.app.ui.components.PosterImage(movie.poster, Modifier.fillMaxSize(), movie.title, movie.posterHeaders)
         Box(
             Modifier
                 .fillMaxSize()
@@ -352,13 +299,13 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 if (!movie.year.isNullOrBlank()) {
                     Text(
                         movie.year,
-                        color = TextSecondary,
+                        color = Color(0xFFD7E2EE),
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Spacer(Modifier.width(8.dp))
                 }
                 if (!movie.rating.isNullOrBlank()) {
-                    Icon(Icons.Filled.Star, null, tint = Accent, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Star, null, tint = Color(0xFFFFD582), modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(
                         movie.rating,
@@ -370,8 +317,8 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 if (!movie.quality.isNullOrBlank()) {
                     Text(
                         movie.quality.uppercase(),
-                        color = Color.White,
-                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .background(Primary, RoundedCornerShape(4.dp))
@@ -392,7 +339,7 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 Text(
                     movie.genres.joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+                    color = Color(0xFFD7E2EE),
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -402,9 +349,9 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Watch now", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Explore title", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }

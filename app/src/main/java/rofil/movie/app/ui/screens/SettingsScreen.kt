@@ -57,11 +57,8 @@ fun SettingsScreen(
     autoPlayInline: Boolean,
     onSourceSelect: (String) -> Unit,
     onPluginEnabled: (String, Boolean) -> Unit,
-    downloadRows: List<Pair<String, String>> = emptyList(),
-    onOfflinePlay: (String) -> Unit = {},
-    onDownloadRemove: (String) -> Unit = {},
-    onDownloadsPause: () -> Unit = {},
-    onDownloadsResume: () -> Unit = {},
+    themeMode: rofil.movie.app.data.ThemeMode = rofil.movie.app.data.ThemeMode.SYSTEM,
+    onThemeChange: (rofil.movie.app.data.ThemeMode) -> Unit = {},
     onSync: () -> Unit,
     onClearCache: () -> Unit,
     onAutoPlayChange: (Boolean) -> Unit,
@@ -77,7 +74,7 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Settings", style = MaterialTheme.typography.displaySmall)
                     Text(
-                        "Keep your catalog, runtime, and playback preferences in one place.",
+                        "Make yourself at home.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                     )
@@ -88,12 +85,34 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Remote source",
-                subtitle = "The active source supplies catalog and stream data through the synced runtime.",
+                title = "Tema Tampilan",
+                subtitle = "Hijau yang menenangkan di siang hari, biru elegan di malam hari.",
+                icon = { Icon(Icons.Filled.Settings, null, tint = Primary) },
+            ) {
+                rofil.movie.app.data.ThemeMode.entries.forEach { mode ->
+                    androidx.compose.material3.Surface(
+                        onClick = { onThemeChange(mode) },
+                        color = if (themeMode == mode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected = themeMode == mode, onClick = null)
+                            Text(mode.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsSectionCard(
+                title = "Extensions",
+                subtitle = "Choose which catalog you want to explore.",
                 icon = { Icon(Icons.Filled.Storage, contentDescription = null, tint = Primary) },
             ) {
                 Text("DEX plugins run as trusted app code. Enable only repository plugins you trust.", style = MaterialTheme.typography.labelSmall)
-                OutlinedTextField(value = pluginFilter, onValueChange = { pluginFilter = it }, label = { Text("Filter plugin / language / content type") })
+                OutlinedTextField(value = pluginFilter, onValueChange = { pluginFilter = it }, label = { Text("Find extension") }, supportingText = { Text("Name, language or content type") }, modifier = Modifier.fillMaxWidth())
                 sources.filter { pluginFilter.isBlank() || listOf(it.name, it.language, it.website).any { field -> field.contains(pluginFilter, ignoreCase = true) } }.forEach { source ->
                     val selected = source.id == selectedSource
                     OutlinedButton(
@@ -140,22 +159,6 @@ fun SettingsScreen(
         }
 
         item {
-            Column {
-                Text("Offline downloads", style = MaterialTheme.typography.titleLarge)
-                Row {
-                    TextButton(onClick = onDownloadsPause) { Text("Pause") }
-                    TextButton(onClick = onDownloadsResume) { Text("Resume") }
-                }
-                downloadRows.forEach { (id, label) ->
-                    Text(label)
-                    Row {
-                        TextButton(onClick = { onOfflinePlay(id) }) { Text("Play offline") }
-                        TextButton(onClick = { onDownloadRemove(id) }) { Text("Remove") }
-                    }
-                }
-            }
-        }
-        item {
             SettingsSectionCard(
                 title = "Playback",
                 subtitle = "Tune the first frame you see when opening a title.",
@@ -196,14 +199,7 @@ fun SettingsScreen(
             }
         }
 
-        item {
-            Text(
-                "For stage-level scraping diagnostics, use adb logcat -s FreepiScrape. URLs and page contents are redacted from those logs.",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+
     }
 }
 
@@ -223,7 +219,7 @@ private fun SettingsSectionCard(
                 icon()
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge)
-                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
             }
             Spacer(Modifier.height(14.dp))

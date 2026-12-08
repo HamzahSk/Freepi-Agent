@@ -1,45 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Session ID: 01a22bef-168f-75d0-a66c-335f8ef900ff
+Session ID: 01a2553d-590d-7493-b0d9-617a988341ea
 Last status: completed
 
 Final Codex response:
-Jalur produksi sudah dimigrasikan ke **CNC CloudStream `.cs3`**, menggunakan host API CloudStream 4.8.0. `AppContainer` dan `MovieRepository` tidak lagi membangun atau memakai `RemoteSourceRuntime`, registry HamzahSk, maupun fallback katalog lama.
+Implementasi selesai:
 
-**Hasil audit 30 November 2026:** `CNC.json` menunjuk ke `plugins.json` yang memuat **47 plugin**. Ukuran, SHA-256, struktur ZIP, dan versi manifest berhasil diverifikasi untuk:
+- Tema persisten: Ikuti Sistem, terang hijau, dan gelap biru.
+- Tab Download dengan progress, pause/resume, playback offline, dan konfirmasi hapus.
+- Source horizontal di Home/Search, termasuk saat loading atau error.
+- Hero, poster, dan detail dirapikan; pilihan season/episode serta aksi playback disinkronkan.
+- Fullscreen memakai instance player yang sama tanpa resolve ulang. Kontinuitas posisi, pause, kecepatan, dan subtitle lulus pengujian emulator.
 
-| Plugin | Versi | Ukuran |
-|---|---:|---:|
-| MovieBoxProvider | 55 | 94.906 byte |
-| CNC Verse | 116 | 92.749 byte |
-| CastleTvProvider | 48 | 88.396 byte |
-| ClownIPTVProvider | 2 | 42.754 byte |
+Verifikasi: build APK berhasil, 67 unit test terfokus lulus, 11 test UI/regresi emulator lulus, dan npm test lulus. Suite unit penuh: **130/136 lulus**; enam kegagalan lama berasal dari capture LK21 yang tidak tersedia.
 
-Keempatnya berisi `manifest.json` dan `classes.dex`; **CNC Verse juga membutuhkan resource Android**. Audit Chromium/CDP dan hash lengkap tersedia dalam [laporan audit publik]( /home/runner/work/Freepi-Agent/Freepi-Agent/docs/CNC_PUBLIC_BUNDLE_AUDIT_2026-11-30.json).
-
-**Pemetaan implementasi:**
-
-| Area | Perubahan |
-|---|---|
-| Plugin Manager | Registry CNC, verifikasi ukuran/hash, cache bundle, loader DEX, enable/disable, dan status plugin. |
-| Home/Katalog | Shelves asli, kategori provider, pagination, serta pemilihan/filter metadata plugin. |
-| Search | Pencarian antar-provider dalam plugin terpilih, dengan pagination yang mempertahankan konteks provider. |
-| Detail | Metadata, related, season/episode, varian anime, dan episode spesial `S0/E0`. |
-| Player | Validasi respons media, headers, subtitle, audio terpisah, serta fallback kandidat dan kegagalan playback yang dibatasi. |
-| Download/Offline | Antrean Media3 persisten untuk MP4 VOD berhingga; pause/resume/remove/status dan playback dari cache. |
-| Cache/DB | Cache mengikuti identitas sumber; schema/version Room dan primary key lama tidak diubah. |
-
-Identitas baru memakai `cs1:` dengan konteks plugin/provider/episode. Entri library lama tetap disimpan, tetapi perlu ditemukan kembali melalui katalog CNC karena pemetaan otomatis antar-provider tidak aman.
-
-Implementasi utama ditambahkan pada `data/cloudstream/`, `data/download/`, host ABI Android, dan `OfflineScreen.kt`. Wiring aplikasi, repository, player, Settings, Gradle, serta pengujian ikut diperbarui. Kode JS/runtime dan adapter lama **dipertahankan sebagai arsip regresi**, tetapi diputus dari jalur produksi. Daftar lengkap **39 file** tersedia dalam [dokumentasi arsitektur dan perubahan]( /home/runner/work/Freepi-Agent/Freepi-Agent/docs/CLOUDSTREAM_ARCHITECTURE_2026-11-30.md).
-
-**Hasil verifikasi:**
-
-- Tes terfokus: **53/53 lulus**, tanpa skip.
-- Suite penuh: **119 tes; 113 lulus, 6 gagal** pada kasus capture LK21 yang memang tidak tersedia. Tidak ada tes yang dihapus atau dinonaktifkan.
-- `assembleDebug assembleDebugAndroidTest`: **berhasil**.
-- `npm ci`, tes fixture JS arsip, dan audit CNC melalui Chromium/CDP: **berhasil**.
-- `git diff --check`: **bersih**.
-
-Batasan yang masih berlaku: download hanya MP4 VOD; offline HLS/DASH, DRM, custom video interceptor, dan pencarian global lintas-bundle belum didukung. Plugin DEX berjalan dengan izin aplikasi—hash menyediakan integritas, **bukan sandbox**. Playback live, pemuatan resource plugin, dan penyelesaian download belum diuji di perangkat Android; keberhasilan build tidak membuktikan seluruh 47 plugin dapat diputar.
+[Audit lengkap, screenshot, keputusan desain, dan daftar file berubah](/home/runner/work/Freepi-Agent/Freepi-Agent/docs/UI_UX_AUDIT_2026-12-08.md).

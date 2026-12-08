@@ -33,11 +33,9 @@ class DetailViewModel(
     val isFavorite: StateFlow<Boolean> = repository.isFavorite(slug)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    init {
-        load()
-    }
-
     private var loadJob: kotlinx.coroutines.Job? = null
+
+    init { load() }
 
     fun load(forceRefresh: Boolean = false) {
         loadJob?.cancel()

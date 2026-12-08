@@ -22,6 +22,10 @@ dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md) for upstream source and lice
 
 ## Features and boundaries
 
+- Appearance follows the system by default, with persistent calm green light and
+  blue dark overrides in Settings. Home and Search share scrollable source controls.
+- Inline and fullscreen playback share the detail-owned player session, including
+  position, pause state, stream and subtitle tracks across orientation changes.
 - Home shelves preserve provider category titles/order; Browse retains native
   section requests and pagination. Settings supports plugin selection,
   enable/disable/status, sync, cache clearing and filtering plugin metadata by
@@ -36,7 +40,7 @@ dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md) for upstream source and lice
   native. DRM/custom-interceptor links are explicitly unsupported.
 - Offline MP4 VOD uses a persistent private Media3 queue/cache/index with a
   foreground service, status, pause/resume/remove and completed-download playback
-  from Settings. Only provider-supported media with a known finite length is
+  from the Download tab. Only provider-supported media with a known finite length is
   queued. Live, HLS/DASH offline, DRM offline and separate audio downloads are
   unavailable. Expired URLs require resolving again; OS/reboot scheduling and
   external subtitle downloads are not implemented.
@@ -96,3 +100,5 @@ An instrumentation APK build is not a device-test run.
 
 The default debug split targets arm64-v8a; pass `-Pabis=universal` for all ABIs.
 See `app/build/outputs/apk/debug/output-metadata.json` for the produced APK name.
+
+See [the UI/UX audit and verification](docs/UI_UX_AUDIT_2026-12-08.md) for design decisions, screenshots and device-test limits.

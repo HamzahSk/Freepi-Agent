@@ -22,6 +22,7 @@ class AppContainer(application: Application) {
     val playerHttpClient = http.newBuilder().callTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
     val downloads by lazy { rofil.movie.app.data.download.OfflineDownloads(application, playerHttpClient) }
+    val appearance = rofil.movie.app.data.AppearancePreferences(application)
     val sourceSelection = SourceSelection(application)
     val pluginStore = rofil.movie.app.data.cloudstream.CsPluginStore(File(application.filesDir, "cloudstream"), http)
     val pluginRuntime = rofil.movie.app.data.cloudstream.CsPluginRuntime(application, pluginStore)

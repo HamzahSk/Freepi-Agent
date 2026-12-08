@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 data class HomeUiState(
     val loading: Boolean = true,
@@ -29,11 +30,18 @@ class HomeViewModel(private val repository: MovieRepository) : ViewModel() {
         repository.continueWatching()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    init {
+    private var loadJob: kotlinx.coroutines.Job? = null
+    private var sourceId = repository.selectedSourceId
+
+    init { load() }
+
+    fun sourceChanged() {
+        if (sourceId == repository.selectedSourceId) return
+        sourceId = repository.selectedSourceId
+        loadJob?.cancel()
+        _state.value = HomeUiState()
         load()
     }
-
-    private var loadJob: kotlinx.coroutines.Job? = null
 
     fun load(forceRefresh: Boolean = false) {
         loadJob?.cancel()
@@ -46,6 +54,7 @@ class HomeViewModel(private val repository: MovieRepository) : ViewModel() {
         loadJob = viewModelScope.launch {
             try {
                 val data = repository.home(forceRefresh)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 _state.value = HomeUiState(loading = false, refreshing = false, data = data)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t

@@ -8,9 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -78,11 +82,12 @@ import rofil.movie.app.ui.viewmodel.PlayerViewModel
 import kotlinx.coroutines.delay
 
 @Composable
-fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
-    val state by viewModel.state.collectAsState()
+fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle: Boolean = true) {
+    if (manageLifecycle) rofil.movie.app.ui.components.PlaybackLifecycle(viewModel)
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    var landscape by remember { mutableStateOf(true) }
+    val landscape = true
     var showSpeed by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showSubtitles by remember { mutableStateOf(false) }
@@ -94,6 +99,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     }
 
     DisposableEffect(Unit) {
+        val previousOrientation = activity?.requestedOrientation
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
@@ -103,7 +109,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller?.show(WindowInsetsCompat.Type.systemBars())
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -132,19 +138,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 indication = null,
             ) { viewModel.setControlsVisible(!state.controlsVisible) }
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = viewModel.player
-                    useController = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setKeepContentOnPlayerReset(true)
-                }
-            },
-            update = { view -> view.player = viewModel.player },
-            modifier = Modifier.fillMaxSize(),
-        )
+        rofil.movie.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize())
 
         // Transparent tap layer so controls toggle reliably over the surface.
         Box(
@@ -190,7 +184,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         state.error.orEmpty(),
-                        color = TextSecondary,
+                        color = Color(0xFFCBD5E1),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
@@ -224,6 +218,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                                 listOf(Color(0xDD000000), Color.Transparent)
                             )
                         )
+                        .padding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues())
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -249,7 +244,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                             state.resolved?.provider
                                 ?.ifBlank { state.detail?.sources?.getOrNull(state.sourceIndex)?.provider }
                                 ?: "Native player",
-                            color = TextSecondary,
+                            color = Color(0xFFCBD5E1),
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -285,6 +280,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                                 listOf(Color.Transparent, Color(0xE6000000))
                             )
                         )
+                        .padding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues())
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     var scrubbing by remember { mutableStateOf(false) }
@@ -310,16 +306,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Text(
+                        "${formatPlayerTime(sliderValue)} / ${formatPlayerTime(state.durationMs)}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "${formatPlayerTime(sliderValue)} / ${formatPlayerTime(state.durationMs)}",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                        )
                         ControlIcon(
                             icon = Icons.Filled.Speed,
                             label = "${state.speed}x",
@@ -340,10 +335,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                             label = "Source",
                             enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
                         ) { showSources = true }
-                        IconButton(onClick = { landscape = !landscape }) {
+                        IconButton(onClick = { viewModel.saveProgress(force = true); onBack() }) {
                             Icon(
                                 if (landscape) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                                contentDescription = "Toggle fullscreen",
+                                contentDescription = "Exit fullscreen",
                                 tint = Color.White,
                             )
                         }
@@ -424,7 +419,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                             Text(
                                 qualities.joinToString(" · ") { "${it}p" },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
+                                color = Color(0xFFCBD5E1),
                             )
                         }
                     }
@@ -451,7 +446,7 @@ private fun LargeRoundButton(
             .size(size)
             .background(background, RoundedCornerShape(50))
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+        Icon(icon, contentDescription = description, tint = if (background == Primary) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(size * 0.5f))
     }
 }
 
@@ -463,9 +458,9 @@ private fun ControlIcon(
     onClick: () -> Unit,
 ) {
     TextButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = label, tint = if (enabled) Color.White else TextSecondary, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(3.dp))
-        Text(label, color = Color.White, fontSize = 10.sp)
+        Text(label, color = if (enabled) Color.White else Color(0xFF94A3B8), fontSize = 12.sp)
     }
 }
 
@@ -482,9 +477,9 @@ private fun ActionPill(
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text(text, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 

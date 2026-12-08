@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 data class SearchUiState(
     val query: String = "",
@@ -22,7 +23,12 @@ data class SearchUiState(
     val error: String? = null,
 )
 
-class SearchViewModel(private val repository: MovieRepository) : ViewModel() {
+class SearchViewModel internal constructor(
+    private val searchCatalog: suspend (String) -> rofil.movie.app.data.model.ListPage,
+    private val listCatalog: suspend (String) -> rofil.movie.app.data.model.ListPage,
+) : ViewModel() {
+    constructor(repository: MovieRepository) : this({ repository.search(it) }, { repository.list(it) })
+
 
     private val _state = MutableStateFlow(SearchUiState())
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
@@ -42,6 +48,7 @@ class SearchViewModel(private val repository: MovieRepository) : ViewModel() {
                 items = emptyList(),
                 loading = false,
                 searched = false,
+                hasMore = false,
                 error = null,
             )
             return
@@ -53,6 +60,16 @@ class SearchViewModel(private val repository: MovieRepository) : ViewModel() {
             delay(450)
             runSearch(query)
         }
+    }
+
+    /** Cancel both result and continuation requests before changing their source context. */
+    fun sourceChanged() {
+        debounceJob?.cancel()
+        moreJob?.cancel()
+        nextUrl = null
+        val query = _state.value.query
+        _state.value = SearchUiState(query = query)
+        submit()
     }
 
     fun submit() {
@@ -68,7 +85,8 @@ class SearchViewModel(private val repository: MovieRepository) : ViewModel() {
         _state.value = _state.value.copy(loading = true, loadingMore = false, error = null, searched = true)
         nextUrl = null
         try {
-            val page = repository.search(query)
+            val page = searchCatalog(query)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             nextUrl = page.nextPageUrl
             _state.value = _state.value.copy(
                 items = page.items,
@@ -87,7 +105,8 @@ class SearchViewModel(private val repository: MovieRepository) : ViewModel() {
         _state.value = _state.value.copy(loadingMore = true)
         moreJob = viewModelScope.launch {
             try {
-                val page = repository.list(url)
+                val page = listCatalog(url)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 nextUrl = page.nextPageUrl
                 _state.value = _state.value.copy(
                     items = (_state.value.items + page.items).distinctBy { it.slug },

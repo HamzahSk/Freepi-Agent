@@ -107,7 +107,7 @@ fun BrowseScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(browseKinds.filter { option ->
-                when (option.key) {
+                state.filtersLoading || when (option.key) {
                     "country" -> !state.filters?.countries.isNullOrEmpty()
                     "year" -> !state.filters?.years.isNullOrEmpty()
                     "quality" -> !state.filters?.qualities.isNullOrEmpty()
@@ -116,6 +116,7 @@ fun BrowseScreen(
             }, key = { it.key }) { browseKind ->
                 ChipLabel(
                     text = browseKind.label,
+                    enabled = !state.filtersLoading,
                     selected = kind == browseKind.key,
                     onClick = { kind = browseKind.key },
                 )

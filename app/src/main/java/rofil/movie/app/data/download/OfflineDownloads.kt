@@ -51,6 +51,13 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) = refresh()
         })
     }
+    /** Current manager objects carry byte progress between index/listener updates. */
+    fun snapshot(): List<Download> {
+        val active = manager.currentDownloads.associateBy { it.request.id }
+        return downloads.value.map { active[it.request.id] ?: it } +
+            active.values.filter { current -> downloads.value.none { it.request.id == current.request.id } }
+    }
+
     private fun refresh() {
         index.getDownloads().use { cursor ->
             val list = mutableListOf<Download>()
@@ -78,6 +85,8 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, request, true)
     }
     fun remove(id: String) = DownloadService.sendRemoveDownload(context, OfflineDownloadService::class.java, id, false)
+    fun pause(id: String) = DownloadService.sendSetStopReason(context, OfflineDownloadService::class.java, id, 1, false)
+    fun resume(id: String) = DownloadService.sendSetStopReason(context, OfflineDownloadService::class.java, id, Download.STOP_REASON_NONE, true)
     fun pause() = DownloadService.sendPauseDownloads(context, OfflineDownloadService::class.java, false)
     fun resume() = DownloadService.sendResumeDownloads(context, OfflineDownloadService::class.java, true)
     fun offlineSourceFactory() = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(null)

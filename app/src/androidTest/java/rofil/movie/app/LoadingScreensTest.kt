@@ -42,7 +42,7 @@ class LoadingScreensTest {
     @Test fun searchInputAndSuggestionsRemainUsableAndResultsHaveSkeletons() {
         var state by mutableStateOf(SearchUiState())
         compose.setContent { TestContent { SearchScreen(state, { state = state.copy(query = it) }, {}, {}, {}) } }
-        compose.onNodeWithText("Movies, series, artists, IMDb…").assertIsDisplayed()
+        compose.onNodeWithText("Search catalog").assertIsDisplayed()
         compose.onNodeWithText("Try searching for").assertIsDisplayed()
         compose.runOnIdle { state = SearchUiState(query = "Movie", loading = true) }
         compose.onNodeWithContentDescription("Searching catalog").assertIsDisplayed()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,7 +68,8 @@ fun PosterImage(
     contentDescription: String? = null,
     headers: Map<String, String> = emptyMap(),
 ) {
-    var loading by remember(url) { mutableStateOf(!url.isNullOrBlank()) }
+    var loading by remember(url, headers) { mutableStateOf(!url.isNullOrBlank()) }
+    var failed by remember(url, headers) { mutableStateOf(url.isNullOrBlank()) }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -84,13 +86,16 @@ fun PosterImage(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onLoading = { loading = true },
-                onSuccess = { loading = false },
-                onError = { loading = false },
+                onSuccess = { loading = false; failed = false },
+                onError = { loading = false; failed = true },
             )
             if (loading) SkeletonBlock(Modifier.fillMaxSize())
-        } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No poster", color = TextSecondary, fontSize = 11.sp)
+        }
+        if (failed) {
+            Column(Modifier.align(Alignment.Center).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Star, null, tint = TextSecondary, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(contentDescription ?: "Poster unavailable", color = TextSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -122,8 +127,8 @@ fun QualityBadge(quality: String?, modifier: Modifier = Modifier) {
     if (quality.isNullOrBlank()) return
     Text(
         text = quality.uppercase(),
-        color = Color.White,
-        fontSize = 9.sp,
+        color = MaterialTheme.colorScheme.onPrimary,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         modifier = modifier
             .clip(RoundedCornerShape(4.dp))
@@ -143,10 +148,10 @@ fun MoviePosterCard(
 ) {
     Column(
         modifier = modifier
-            .shadow(3.dp, RoundedCornerShape(12.dp), clip = false)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SurfaceElevated.copy(alpha = 0.55f))
-            .border(BorderStroke(1.dp, Outline.copy(alpha = 0.55f)))
+            .shadow(5.dp, RoundedCornerShape(16.dp), clip = false)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(BorderStroke(1.dp, Outline.copy(alpha = 0.25f)), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -203,6 +208,7 @@ fun MoviePosterCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = movie.title,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
@@ -211,12 +217,14 @@ fun MoviePosterCard(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -365,14 +373,16 @@ fun ChipLabel(
     selected: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(50),
         color = if (selected) Primary else SurfaceElevated,
-        contentColor = if (selected) Color.White else TextSecondary,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else TextSecondary,
         border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, Outline),
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 48.dp),
     ) {
         Text(
             text = text,

@@ -36,6 +36,7 @@ data class VideoQuality(val label: String, val height: Int)
 data class SubtitleOption(val id: String, val label: String)
 
 data class PlayerUiState(
+    val started: Boolean = false,
     val loadingDetail: Boolean = true,
     val detail: MovieDetail? = null,
     val sourceIndex: Int = 0,
@@ -91,6 +92,7 @@ class PlayerViewModel(
     private var progressJob: Job? = null
     private var resumePositionMs: Long = 0L
     private var resumeApplied = false
+    private var playAfterPrepare = true
     private var textGroups: List<Tracks.Group> = emptyList()
     private var lastSaveAt = 0L
 
@@ -150,7 +152,13 @@ class PlayerViewModel(
         })
 
         startPositionTicker()
-        load(initialSourceIndex)
+        if (autoPlay) start()
+    }
+
+    fun start() {
+        if (_state.value.started) return
+        _state.value = _state.value.copy(started = true)
+        load(_state.value.sourceIndex)
     }
 
     private fun load(index: Int) {
@@ -294,7 +302,7 @@ class PlayerViewModel(
         val mediaSource = if (audio.isEmpty()) primary else androidx.media3.exoplayer.source.MergingMediaSource(primary, *audio.toTypedArray())
         player.setMediaSource(mediaSource)
         player.prepare()
-        player.playWhenReady = autoPlay
+        player.playWhenReady = playAfterPrepare
         _state.value = _state.value.copy(
             buffering = true,
             positionMs = resumePositionMs,
@@ -375,7 +383,7 @@ class PlayerViewModel(
         if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0)
             player.play()
-        } else if (player.isPlaying) {
+        } else if (player.playWhenReady) {
             player.pause()
         } else {
             player.play()
@@ -397,13 +405,23 @@ class PlayerViewModel(
     }
 
     fun selectSource(index: Int) {
+        if (!_state.value.started) {
+            _state.value = _state.value.copy(sourceIndex = index)
+            start()
+            return
+        }
         if (index == _state.value.sourceIndex && _state.value.resolved != null) return
+        resumePositionMs = player.currentPosition.coerceAtLeast(0)
+        playAfterPrepare = player.playWhenReady
         resolveAndPlay(index)
     }
 
     fun retry() {
         if (_state.value.detail == null) load(_state.value.sourceIndex)
-        else resolveAndPlay(_state.value.sourceIndex)
+        else {
+            resumePositionMs = player.currentPosition.coerceAtLeast(0)
+            resolveAndPlay(_state.value.sourceIndex)
+        }
     }
 
     fun selectQuality(height: Int?) {

@@ -195,7 +195,7 @@ private fun ProgressList(
                                 .fillMaxWidth()
                                 .height(4.dp),
                             color = Primary,
-                            trackColor = Color(0xFF2C2C3A),
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         )
                     }
                 }

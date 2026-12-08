@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -45,7 +46,6 @@ import rofil.movie.app.ui.screens.SearchScreen
 import rofil.movie.app.ui.screens.RemoteSourceOption
 import rofil.movie.app.ui.screens.SettingsScreen
 import rofil.movie.app.data.PlaybackPreferences
-import rofil.movie.app.data.SourceSelection
 import rofil.movie.app.ui.theme.Background
 import rofil.movie.app.ui.theme.Primary
 import rofil.movie.app.ui.theme.TextSecondary
@@ -58,9 +58,9 @@ import rofil.movie.app.ui.viewmodel.SearchViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
-private object Routes {
+internal object Routes {
+    const val DOWNLOADS = "downloads"
     const val HOME = "home"
     const val SEARCH = "search"
     const val FAVORITE = "favorite"
@@ -82,7 +82,7 @@ fun AppRoot() {
     var manifestStatus by remember { mutableStateOf("Manifest not synced in this session") }
     var syncingManifest by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val offlineDownloads by container.downloads.downloads.collectAsStateWithLifecycleCompat()
+    val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val pluginStatuses by container.pluginRuntime.statuses.collectAsStateWithLifecycleCompat()
     fun syncManifest(force: Boolean = true) {
         if (syncingManifest) return
@@ -110,8 +110,13 @@ fun AppRoot() {
     LaunchedEffect(container) { syncManifest(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.FAVORITE, Routes.SETTINGS)
-    val isPlayer = currentRoute == Routes.PLAYER
+    val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS)
+    var fullscreenSlug by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val detailFullscreen = currentRoute == Routes.DETAIL && fullscreenSlug == backStackEntry?.arguments?.getString("slug")
+    val isPlayer = currentRoute == Routes.PLAYER || detailFullscreen
+    LaunchedEffect(backStackEntry) {
+        if (currentRoute != Routes.DETAIL) fullscreenSlug = null
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -120,29 +125,7 @@ fun AppRoot() {
         else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(containerColor = Color(0xFF111118), tonalElevation = 8.dp) {
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.HOME,
-                        onClick = { navigateTab(navController, Routes.HOME) },
-                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                        label = { Text("Home") },
-                        colors = navItemColors(),
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.FAVORITE,
-                        onClick = { navigateTab(navController, Routes.FAVORITE) },
-                        icon = { Icon(Icons.Filled.Favorite, contentDescription = "Favorite") },
-                        label = { Text("Favorite") },
-                        colors = navItemColors(),
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.SETTINGS,
-                        onClick = { navigateTab(navController, Routes.SETTINGS) },
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
-                        label = { Text("Setting") },
-                        colors = navItemColors(),
-                    )
-                }
+                MainNavigation(currentRoute) { navigateTab(navController, it) }
             }
         },
     ) { innerPadding ->
@@ -159,7 +142,7 @@ fun AppRoot() {
                 )
                 val state by vm.state.collectAsStateWithLifecycleCompat()
                 val continueWatching by vm.continueWatching.collectAsStateWithLifecycleCompat()
-                LaunchedEffect(selectedSource) { vm.refresh() }
+                LaunchedEffect(selectedSource) { vm.sourceChanged() }
                 HomeScreen(
                     state = state,
                     continueWatching = continueWatching,
@@ -174,7 +157,6 @@ fun AppRoot() {
                         if (sourceId != selectedSource) {
                             container.repository.selectSource(sourceId)
                             selectedSource = sourceId
-                            vm.refresh()
                         }
                     },
                 )
@@ -185,8 +167,18 @@ fun AppRoot() {
                     factory = viewModelFactory { SearchViewModel(container.repository) }
                 )
                 val state by vm.state.collectAsStateWithLifecycleCompat()
+                LaunchedEffect(selectedSource) { vm.sourceChanged() }
                 SearchScreen(
                     state = state,
+                    sourceId = selectedSource,
+                    sourceOptions = remoteSources.filter { it.enabled }.map { it.id to it.name },
+                    onSourceSelect = { id ->
+                        if (id != selectedSource) {
+                            container.repository.selectSource(id)
+                            selectedSource = id
+                        }
+                    },
+                    onBack = { navController.popBackStack() },
                     onQueryChange = vm::onQueryChange,
                     onSubmit = vm::submit,
                     onMovieClick = { navController.navigateDetail(it.slug) },
@@ -208,6 +200,11 @@ fun AppRoot() {
                 )
             }
 
+            composable(Routes.DOWNLOADS) {
+                rofil.movie.app.ui.screens.DownloadsScreen(container.downloads) {
+                    navController.navigate("offline/${Uri.encode(it)}")
+                }
+            }
             composable("offline/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                 rofil.movie.app.ui.screens.OfflineScreen(container.downloads, entry.arguments?.getString("id").orEmpty(), container.repository, container.appScope) { navController.popBackStack() }
             }
@@ -229,17 +226,8 @@ fun AppRoot() {
                         container.repository.clearCaches()
                         remoteSources = remoteSources.map { if (it.id == id) it.copy(enabled = enabled, status = container.pluginRuntime.status(id)) else it }
                     } },
-                    downloadRows = offlineDownloads.map { download -> download.request.id to
-                        (JSONObject(String(download.request.data)).optString("title") + " · " + when(download.state) {
-                            androidx.media3.exoplayer.offline.Download.STATE_COMPLETED -> "Complete"
-                            androidx.media3.exoplayer.offline.Download.STATE_FAILED -> "Failed; resolve again if URL expired"
-                            androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING -> "Downloading"
-                            else -> "Queued / paused"
-                        }) },
-                    onOfflinePlay = { navController.navigate("offline/${Uri.encode(it)}") },
-                    onDownloadRemove = container.downloads::remove,
-                    onDownloadsPause = container.downloads::pause,
-                    onDownloadsResume = container.downloads::resume,
+                    themeMode = themeMode,
+                    onThemeChange = container.appearance::setTheme,
                     onSync = { syncManifest(true) },
                     onClearCache = {
                         container.repository.clearCaches()
@@ -283,12 +271,17 @@ fun AppRoot() {
                         )
                     },
                 )
+                var preparingDownload by remember(slug) { mutableStateOf(false) }
                 DetailScreen(
                     state = state,
                     isFavorite = favorite,
                     onBack = { navController.popBackStack() },
-                    onPlay = { detail, index ->
-                        navController.navigate("player/${Uri.encode(detail.slug)}?source=$index")
+                    downloading = preparingDownload,
+                    fullscreen = detailFullscreen,
+                    onExitFullscreen = { fullscreenSlug = null },
+                    onPlay = { _, _ ->
+                        inlinePlayer.start()
+                        fullscreenSlug = slug
                     },
                     onMovieClick = { navController.navigateDetail(it.slug) },
                     onOpenEpisode = { slug -> navController.navigate("detail/${Uri.encode(slug)}") },
@@ -297,12 +290,18 @@ fun AppRoot() {
                     onRemoveHistory = vm::removeFromHistory,
                     inlinePlayer = inlinePlayer,
                     onDownload = { detail, index -> scope.launch {
+                        if (preparingDownload) return@launch
+                        preparingDownload = true
                         try {
-                            val stream = container.repository.resolve(detail, detail.sources[index])
+                            val source = detail.sources.getOrNull(index) ?: error("Choose a playback server first")
+                            val current = inlinePlayer.state.value
+                            val stream = current.resolved?.takeIf { current.detail?.slug == detail.slug && current.sourceIndex == index }
+                                ?: container.repository.resolve(detail, source)
                             container.downloads.enqueue(detail, stream)
                             android.widget.Toast.makeText(context, "Download queued", android.widget.Toast.LENGTH_SHORT).show()
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { android.widget.Toast.makeText(context, e.message ?: "Download unavailable", android.widget.Toast.LENGTH_LONG).show() }
+                        finally { preparingDownload = false }
                     } },
                 )
             }
@@ -367,6 +366,40 @@ fun AppRoot() {
 }
 
 @Composable
+internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
+    NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
+        NavigationBarItem(
+            selected = currentRoute == Routes.HOME,
+            onClick = { onSelect(Routes.HOME) },
+            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+            label = { Text("Home") },
+            colors = navItemColors(),
+        )
+        NavigationBarItem(
+            selected = currentRoute == Routes.FAVORITE,
+            onClick = { onSelect(Routes.FAVORITE) },
+            icon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
+            label = { Text("Favorite") },
+            colors = navItemColors(),
+        )
+        NavigationBarItem(
+            selected = currentRoute == Routes.DOWNLOADS,
+            onClick = { onSelect(Routes.DOWNLOADS) },
+            icon = { Icon(Icons.Filled.Download, contentDescription = null) },
+            label = { Text("Download") },
+            colors = navItemColors(),
+        )
+        NavigationBarItem(
+            selected = currentRoute == Routes.SETTINGS,
+            onClick = { onSelect(Routes.SETTINGS) },
+            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+            label = { Text("Setting") },
+            colors = navItemColors(),
+        )
+    }
+}
+
+@Composable
 private fun navItemColors() = NavigationBarItemDefaults.colors(
     selectedIconColor = Primary,
     selectedTextColor = Primary,
@@ -375,7 +408,7 @@ private fun navItemColors() = NavigationBarItemDefaults.colors(
     unselectedTextColor = TextSecondary,
 )
 
-private fun navigateTab(navController: NavHostController, route: String) {
+internal fun navigateTab(navController: NavHostController, route: String) {
     navController.navigate(route) {
         popUpTo(navController.graph.startDestinationId) { saveState = true }
         launchSingleTop = true

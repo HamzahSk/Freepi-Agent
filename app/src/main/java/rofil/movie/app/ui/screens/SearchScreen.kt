@@ -50,9 +50,14 @@ fun SearchScreen(
     onSubmit: () -> Unit,
     onMovieClick: (MovieCard) -> Unit,
     onLoadMore: () -> Unit,
+    sourceId: String = "",
+    sourceOptions: List<Pair<String, String>> = emptyList(),
+    onSourceSelect: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.padding(top = 8.dp)) {
+        if (onBack != null) androidx.compose.material3.TextButton(onClick = onBack) { Text("Back") }
         Text(
             "Search",
             style = MaterialTheme.typography.displaySmall,
@@ -65,6 +70,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
+            label = { Text("Search catalog") },
             placeholder = { Text("Movies, series, artists, IMDb…", color = TextSecondary) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
@@ -89,7 +95,8 @@ fun SearchScreen(
                 cursorColor = Primary,
             ),
         )
-        Spacer(Modifier.height(12.dp))
+        rofil.movie.app.ui.components.SourceSelector(sourceId, sourceOptions, onSourceSelect)
+        Spacer(Modifier.height(8.dp))
 
         when {
             state.loading -> MovieGridSkeleton("Searching catalog")

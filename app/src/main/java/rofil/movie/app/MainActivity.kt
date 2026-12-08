@@ -1,6 +1,8 @@
 package rofil.movie.app
 
 import android.os.Bundle
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,7 +22,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            FreepiTheme {
+            val appearance = (application as MovieApp).container.appearance
+            val theme by appearance.theme.collectAsStateWithLifecycle()
+            FreepiTheme(theme) {
                 AppRoot()
             }
         }
