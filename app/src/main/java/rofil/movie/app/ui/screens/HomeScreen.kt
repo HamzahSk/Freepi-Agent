@@ -1,11 +1,11 @@
 package rofil.movie.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,46 +13,50 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.LocalPlay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import androidx.compose.ui.platform.LocalContext
+import rofil.movie.app.R
+import rofil.movie.app.data.cloudstream.CsIdentity
 import rofil.movie.app.data.local.WatchProgressEntity
 import rofil.movie.app.data.model.HomeData
 import rofil.movie.app.data.model.MovieCard
@@ -60,12 +64,18 @@ import rofil.movie.app.ui.components.ChipLabel
 import rofil.movie.app.ui.components.EmptyState
 import rofil.movie.app.ui.components.ErrorState
 import rofil.movie.app.ui.components.HomeSkeleton
-import rofil.movie.app.ui.components.MoviePosterCard
+import rofil.movie.app.ui.components.IconWell
 import rofil.movie.app.ui.components.MovieRowSection
+import rofil.movie.app.ui.components.PosterImage
+import rofil.movie.app.ui.components.QualityBadge
+import rofil.movie.app.ui.components.RatingBadge
 import rofil.movie.app.ui.components.SectionHeader
-import rofil.movie.app.ui.theme.Accent
+import rofil.movie.app.ui.theme.CinemaControl
+import rofil.movie.app.ui.theme.CinemaInk
+import rofil.movie.app.ui.theme.CinemaMuted
+import rofil.movie.app.ui.theme.CinemaText
 import rofil.movie.app.ui.theme.Primary
-import rofil.movie.app.ui.theme.SurfaceGlass
+import rofil.movie.app.ui.theme.Space
 import rofil.movie.app.ui.theme.TextSecondary
 import rofil.movie.app.ui.viewmodel.HomeUiState
 
@@ -85,16 +95,7 @@ fun HomeScreen(
     when {
         state.loading -> HomeSkeleton(
             header = { BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions) },
-            continueWatching = {
-                if (continueWatching.isNotEmpty()) {
-                    SectionHeader("Continue watching")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(continueWatching, key = { it.slug }) { entry ->
-                            MoviePosterCard(entry.toCard(), { onResume(entry) }, Modifier.width(124.dp))
-                        }
-                    }
-                }
-            },
+            continueWatching = { ContinueShelf(continueWatching, onResume) },
         )
         state.error != null && state.data == null -> Column {
             BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
@@ -102,7 +103,7 @@ fun HomeScreen(
         }
         state.data == null -> Column {
             BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
-            EmptyState("No movies available right now. Try another extension.")
+            EmptyState(stringResource(R.string.home_empty_body), title = stringResource(R.string.home_empty_title))
         }
         else -> HomeContent(
             data = state.data,
@@ -134,9 +135,13 @@ private fun HomeContent(
     onSourceSelect: (String) -> Unit,
     sourceOptions: List<Pair<String, String>>,
 ) {
+    val shelves = remember(data.shelves) { data.shelves.filter { it.movies.isNotEmpty() } }
+    val hasCatalogTitles = data.featured.isNotEmpty() || shelves.isNotEmpty() ||
+        listOf(data.popular, data.latest, data.recommended, data.series).any { it.isNotEmpty() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         item {
             BrandBar(
@@ -149,46 +154,36 @@ private fun HomeContent(
             )
         }
         if (data.featured.isNotEmpty()) item {
-            val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.take(5).size }
+            val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.size.coerceAtMost(5) }
             val pagerScope = rememberCoroutineScope()
             Column {
                 androidx.compose.foundation.pager.HorizontalPager(state = pager, key = { data.featured[it].slug }) { index ->
                     val featured = data.featured[index]
                     HeroBanner(featured) { onMovieClick(featured) }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                if (pager.pageCount > 1) Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.Center) {
                     repeat(pager.pageCount) { index ->
-                        IconButton(onClick = { pagerScope.launch { pager.animateScrollToPage(index) } },
-                            modifier = Modifier.semantics { contentDescription = "Pilihan ${index + 1} dari ${pager.pageCount}" }) {
-                            Box(Modifier.size(if (index == pager.currentPage) 8.dp else 6.dp)
-                                .background(if (index == pager.currentPage) Primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)))
+                        val active = index == pager.currentPage
+                        val description = stringResource(R.string.hero_position, index + 1, pager.pageCount)
+                        Box(
+                            Modifier.size(width = Space.target, height = Space.target).clip(CircleShape)
+                                .selectable(active, role = Role.Tab, onClick = { pagerScope.launch { pager.animateScrollToPage(index) } })
+                                .semantics { contentDescription = description }, contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(width = if (active) 20.dp else 6.dp, height = 6.dp)
+                                .background(if (active) Primary else MaterialTheme.colorScheme.outline, CircleShape))
                         }
                     }
                 }
             }
         }
-        if (continueWatching.isNotEmpty()) {
-            item {
-                SectionHeader("Continue watching")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(continueWatching, key = { it.slug }) { entry ->
-                        MoviePosterCard(
-                            movie = entry.toCard(),
-                            onClick = { onResume(entry) },
-                            modifier = Modifier.width(124.dp),
-                            progress = if (entry.durationMs > 0)
-                                entry.positionMs.toFloat() / entry.durationMs else null,
-                            subtitle = "${progressPercent(entry)} watched",
-                        )
-                    }
-                }
-            }
+        if (continueWatching.isNotEmpty()) item { ContinueShelf(continueWatching, onResume) }
+        if (!hasCatalogTitles) item {
+            EmptyState(stringResource(R.string.home_empty_body), modifier = Modifier.heightIn(min = 214.dp),
+                title = stringResource(R.string.home_empty_title))
         }
-        if (data.shelves.isNotEmpty()) {
-            items(data.shelves) { shelf ->
+        if (shelves.isNotEmpty()) {
+            items(shelves) { shelf ->
                 MovieRowSection(
                     title = shelf.title,
                     movies = shelf.movies,
@@ -199,28 +194,28 @@ private fun HomeContent(
         } else {
             item {
                 MovieRowSection(
-                    title = "Popular now",
+                    title = stringResource(R.string.popular),
                     movies = data.popular,
                     onMovieClick = onMovieClick,
                 )
             }
             item {
                 MovieRowSection(
-                    title = "New releases",
+                    title = stringResource(R.string.new_releases),
                     movies = data.latest,
                     onMovieClick = onMovieClick,
                 )
             }
             item {
                 MovieRowSection(
-                    title = "Recommended for you",
+                    title = stringResource(R.string.recommended),
                     movies = data.recommended,
                     onMovieClick = onMovieClick,
                 )
             }
             item {
                 MovieRowSection(
-                    title = "Series & drama",
+                    title = stringResource(R.string.series_drama),
                     movies = data.series,
                     onMovieClick = onMovieClick,
                 )
@@ -228,7 +223,7 @@ private fun HomeContent(
         }
         if (data.filters.genres.isNotEmpty()) {
             item {
-                SectionHeader("Browse by category")
+                SectionHeader(stringResource(R.string.browse_categories))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -244,10 +239,10 @@ private fun HomeContent(
         }
         item {
             Text(
-                text = "Catalog and playback data are provided by the active remote source. Freepi is an independent client.",
+                text = stringResource(R.string.catalog_disclaimer),
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.md),
             )
         }
     }
@@ -264,16 +259,25 @@ private fun BrandBar(
 ) {
     Column {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.md, top = Space.sm, bottom = Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("FREEPI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                Text("Your next great watch", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            IconWell(Icons.Filled.LocalPlay)
+            Column(Modifier.weight(1f).padding(start = Space.sm)) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+                Text(stringResource(R.string.hero_tagline), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
-            if (refreshing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = TextSecondary) }
-            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = Primary) }
+            IconButton(onClick = onRefresh, enabled = !refreshing) {
+                if (refreshing) CircularProgressIndicator(Modifier.size(Space.gutter), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Refresh, stringResource(R.string.refresh), tint = TextSecondary)
+            }
+            FilledTonalIconButton(onClick = onSearch, colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )) {
+                Icon(Icons.Filled.Search, stringResource(R.string.search), modifier = Modifier.size(Space.icon))
+            }
         }
         rofil.movie.app.ui.components.SourceSelector(sourceId, sourceOptions, onSourceSelect)
     }
@@ -281,114 +285,66 @@ private fun BrandBar(
 
 @Composable
 private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height((416 + (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1).coerceAtLeast(0f) * 160).dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .shadow(2.dp, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-    ) {
-        rofil.movie.app.ui.components.PosterImage(movie.poster, Modifier.fillMaxSize(), movie.title, movie.posterHeaders)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x11000000),
-                            Color(0x22000000),
-                            Color(0xB3000000),
-                            Color(0xFA080D16),
-                        )
-                    )
-                )
-        )
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(20.dp)
+    val shape = MaterialTheme.shapes.large
+    Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(shape)
+                .background(CinemaInk).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
         ) {
-            Text("PILIHAN UNTUKMU", style = MaterialTheme.typography.labelMedium, color = Color(0xFFE3EAF5), letterSpacing = 2.sp)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!movie.year.isNullOrBlank()) {
-                    Text(
-                        movie.year,
-                        color = Color(0xFFD7E2EE),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (!movie.rating.isNullOrBlank()) {
-                    Icon(Icons.Filled.Star, null, tint = Color(0xFFFFD582), modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        movie.rating,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (!movie.quality.isNullOrBlank()) {
-                    Text(
-                        movie.quality.uppercase(),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Primary, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                movie.title,
-                style = MaterialTheme.typography.displaySmall,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (movie.genres.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    movie.genres.take(3).joinToString(" • "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFD7E2EE),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier
-                    .background(Primary, RoundedCornerShape(50))
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            PosterImage(movie.poster, Modifier.matchParentSize(), headers = movie.posterHeaders, shape = shape, cropAlignment = Alignment.TopCenter)
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = (maxWidth * 0.96f).coerceIn(260.dp, 436.dp)),
+                verticalArrangement = Arrangement.Bottom,
             ) {
-                Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Explore title", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent,
+                    0.12f to CinemaInk.copy(alpha = 0.82f), 0.56f to CinemaInk.copy(alpha = 0.94f), 1f to CinemaInk))
+                    .padding(start = Space.gutter, end = Space.gutter, bottom = Space.gutter, top = 44.dp)) {
+                    Text(stringResource(R.string.hero_pick), color = CinemaMuted, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.3.sp)
+                    Spacer(Modifier.height(Space.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        movie.year?.takeIf(String::isNotBlank)?.let { Text(it, color = CinemaMuted, style = MaterialTheme.typography.labelLarge) }
+                        RatingBadge(movie.rating)
+                        QualityBadge(movie.quality)
+                    }
+                    Spacer(Modifier.height(Space.xs))
+                    Text(movie.title, style = MaterialTheme.typography.displaySmall, color = CinemaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (movie.genres.isNotEmpty()) Text(movie.genres.take(3).joinToString(" · "), color = CinemaMuted,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(Space.md))
+                    Button(onClick = onClick, modifier = Modifier.heightIn(min = Space.target)) {
+                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
+                        Spacer(Modifier.width(Space.xs))
+                        Text(stringResource(R.string.hero_open))
+                    }
+                }
             }
         }
     }
 }
 
-private fun WatchProgressEntity.toCard(): MovieCard = MovieCard(
-    slug = slug,
-    title = title,
-    url = "/$slug/",
-    poster = poster,
-    rating = null,
-    quality = null,
-    duration = null,
-    genres = emptyList(),
-    year = null,
-)
-
-private fun progressPercent(entry: WatchProgressEntity): String {
-    if (entry.durationMs <= 0) return "0%"
-    return "${(entry.positionMs * 100 / entry.durationMs).coerceIn(0, 100)}%"
+@Composable
+private fun ContinueShelf(entries: List<WatchProgressEntity>, onResume: (WatchProgressEntity) -> Unit) {
+    if (entries.isEmpty()) return
+    Column {
+        SectionHeader(stringResource(R.string.continue_watching))
+        LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            items(entries, key = { it.slug }) { entry ->
+                val episode = remember(entry.slug) { CsIdentity.parseSafe(entry.slug)?.takeIf { it.isEpisode } }
+                val progress = if (entry.durationMs > 0) (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f) else null
+                val shape = MaterialTheme.shapes.medium
+                Box(Modifier.width(212.dp).clip(shape).background(CinemaInk).clickable(role = Role.Button) { onResume(entry) }) {
+                    PosterImage(entry.poster, Modifier.matchParentSize(), shape = shape, cropAlignment = Alignment.Center)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to CinemaInk.copy(alpha = 0.3f), 0.48f to CinemaInk.copy(alpha = 0.82f), 1f to CinemaInk)))
+                    Column(Modifier.fillMaxWidth().heightIn(min = 128.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.Bottom)) {
+                        Text(entry.title, style = MaterialTheme.typography.titleMedium, color = CinemaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        episode?.let { Text(stringResource(R.string.season_episode, it.season, it.episode), color = CinemaMuted, style = MaterialTheme.typography.labelSmall) }
+                        if (progress != null) {
+                            Text(stringResource(R.string.continue_percent, (progress * 100).toInt()), color = CinemaMuted, style = MaterialTheme.typography.labelSmall)
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(4.dp), color = CinemaText, trackColor = CinemaControl)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

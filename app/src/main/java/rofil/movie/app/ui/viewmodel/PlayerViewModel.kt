@@ -17,6 +17,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import rofil.movie.app.R
 import rofil.movie.app.core.userMessage
 import rofil.movie.app.data.MovieRepository
 import rofil.movie.app.data.model.MovieDetail
@@ -33,7 +34,7 @@ import okhttp3.OkHttpClient
 
 data class VideoQuality(val label: String, val height: Int)
 
-data class SubtitleOption(val id: String, val label: String)
+data class SubtitleOption(val id: String, val label: String?, val trackNumber: Int = 1)
 
 data class PlayerUiState(
     val title: String = "",
@@ -44,7 +45,7 @@ data class PlayerUiState(
     val sourceIndex: Int = 0,
     val resolving: Boolean = false,
     val resolved: ResolvedStream? = null,
-    val error: String? = null,
+    @field:androidx.annotation.StringRes val error: Int? = null,
     val buffering: Boolean = true,
     val isPlaying: Boolean = false,
     val ended: Boolean = false,
@@ -56,10 +57,11 @@ data class PlayerUiState(
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
     val selectedSubtitleId: String? = null,
-    val audioWarning: String? = null,
+    @field:androidx.annotation.StringRes val audioWarning: Int? = null,
     val audioOptions: List<SubtitleOption> = emptyList(),
     val selectedAudioId: String? = null,
     val controlsVisible: Boolean = true,
+    val offline: Boolean = false,
 )
 
 class PlayerViewModel(
@@ -92,7 +94,7 @@ class PlayerViewModel(
         .setSeekForwardIncrementMs(15_000)
         .build()
 
-    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex))
+    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offlineDownloads != null))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var currentSlug = slug
@@ -156,7 +158,7 @@ class PlayerViewModel(
                 }
                 _state.value = _state.value.copy(
                     buffering = false,
-                    error = "Playback failed: ${error.errorCodeName}. Try another source.",
+                    error = R.string.player_error,
                 )
             }
 
@@ -181,9 +183,9 @@ class PlayerViewModel(
         loadJob = viewModelScope.launch {
             try {
                 val download = downloads.snapshot().firstOrNull { it.request.id == slug && downloads.canPlay(it) }
-                    ?: error("Unduhan belum tersedia. Tunggu data video tersimpan.")
+                    ?: error("Cached video data is not available")
                 val metadata = org.json.JSONObject(String(download.request.data))
-                offlineTitle = metadata.optString("title", "Unduhan")
+                offlineTitle = metadata.optString("title")
                 offlinePoster = metadata.optString("poster").takeIf { it.isNotBlank() }
                 val resume = repository.getProgress(slug)?.takeUnless { it.completed }?.positionMs ?: 0L
                 val factory = DefaultMediaSourceFactory(downloads.offlineSourceFactory(slug))
@@ -196,7 +198,7 @@ class PlayerViewModel(
                     })
                 val item = download.request.toMediaItem()
                 _state.value = _state.value.copy(title = offlineTitle, loadingDetail = false, error = null,
-                    resolved = ResolvedStream("Unduhan", item.localConfiguration?.uri.toString(),
+                    resolved = ResolvedStream("Offline", item.localConfiguration?.uri.toString(),
                         item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
                 resetSourceTracks()
                 resumeApplied = true
@@ -205,7 +207,7 @@ class PlayerViewModel(
                 player.playWhenReady = playAfterPrepare
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(loadingDetail = false, buffering = false, error = t.userMessage())
+                _state.value = _state.value.copy(loadingDetail = false, buffering = false, error = R.string.download_missing)
             }
         }
     }
@@ -260,7 +262,7 @@ class PlayerViewModel(
                 }
                 if (detail.sources.isEmpty()) {
                     _state.value = _state.value.copy(
-                        error = "No streaming providers were listed for this title.",
+                        error = R.string.no_stream_providers,
                         buffering = false,
                     )
                 } else {
@@ -397,7 +399,7 @@ class PlayerViewModel(
             if (group.type == C.TRACK_TYPE_TEXT || group.type == C.TRACK_TYPE_AUDIO) {
                 for (i in 0 until group.length) if (group.isTrackSupported(i)) {
                     val format = group.getTrackFormat(i)
-                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language ?: "Track ${i + 1}")
+                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language, i + 1)
                     if (group.type == C.TRACK_TYPE_TEXT) {
                         texts.add(option)
                         if (group.isTrackSelected(i)) selectedText = option.id
@@ -412,7 +414,7 @@ class PlayerViewModel(
             qualities = qualities.values.sortedByDescending { it.height },
             subtitleOptions = texts,
             audioWarning = if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO } && audio.isEmpty())
-                "Format audio tidak didukung perangkat ini. Coba server atau kualitas lain." else null,
+                R.string.player_audio_warning else null,
             audioOptions = audio,
             selectedSubtitleId = selectedText,
             selectedAudioId = selectedAudio,

@@ -1,19 +1,18 @@
 Codex recovery result: success
-Attempts used: 1/5
-Resume turns: 0
-Session ID: 01a25610-2df5-7882-b411-5c5a89adabc1
+Attempts used: 3/5
+Resume turns: 2
+Prompt hash: 5aedc71e4c02db76749911ce261838adcfb6a50077c0b5941486993732968c86
+Session ID: 01a25793-fca9-7542-903f-065ab2620c92
+Resume tag: <codex: 01a25793-fca9-7542-903f-065ab2620c92>
 Last status: completed
 
 Final Codex response:
-Perubahan sudah diterapkan:
+Redesign FREEPI selesai dengan `mobile-android-design` sebagai satu-satunya panduan desain. `ui-ux-pro-max` tidak dipakai dan salinannya dihapus dari repo. `prompt.md` beserta penanda CI tetap utuh.
 
-- UI mengikuti `ui-ux-pro-max`: navigasi lebih ramping, hero bergeser manual, Settings terkelompok, serta hierarki aksi dan metadata Detail lebih rapi.
-- Player online/offline memakai komponen dan sesi yang sama, dengan Fit/Fill/Zoom, indikator mode, dan speed **1.15x**.
-- Fullscreen diperbaiki pada inset layar, fokus window, rotasi, serta dialog kontrol.
-- Audio menggunakan focus management dan atribut media/movie; override track lama dibersihkan saat berganti sumber.
-
-Verifikasi: **99/99 test terfokus lulus**, npm lulus, APK debug dan instrumentation berhasil dibangun. Suite penuh: **146/152 lulus**; enam kegagalan berasal dari capture LK21 yang tidak tersedia.
-
-Suara aktual, kompatibilitas codec, dan fullscreen pada perangkat masih perlu verifikasi karena tidak ada perangkat terhubung.
-
-[Laporan lengkap dan daftar file berubah](/home/runner/work/Freepi-Agent/Freepi-Agent/docs/UI_PLAYER_UPGRADE_2026-12-08.md) · [APK debug](/home/runner/work/Freepi-Agent/Freepi-Agent/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk)
+- **Desain:** Material 3 dengan navy bertingkat, aksen biru lembut, scrim pada artwork, serta tipografi, jarak, radius, dan komponen yang konsisten.
+- **Layar:** Beranda mendapat hero dan rak Lanjut Menonton; Pencarian dan Favorit memakai grid adaptif; Detail film/serial merapikan aksi dan pemilihan episode; Player tidak lagi bertabrakan dengan bilah sistem; Unduhan memperjelas status dan progres; Pengaturan dikelompokkan dan navigasi bawah diringkas.
+- **Bahasa:** Bahasa Indonesia dan English langsung berlaku tanpa mereset tab atau sesi Player. Pilihan disimpan di `appearance` dan terbukti bertahan setelah aplikasi dihentikan paksa dan dibuka ulang.
+- **Build dan tes:** APK debug ARM64, universal, dan instrumentasi berhasil dibangun. Regresi JVM **11/11** dan npm lulus. Suite unit lengkap **147/153**; enam tes lama gagal karena fixture LK21 tidak tersedia.
+- **Emulator API 35:** Screenshot kedua bahasa ditinjau untuk Beranda, Pencarian, Detail film/serial, Player, Favorit, Unduhan, dan Pengaturan pada 320×640 dan 412×860 dp. Build final lulus **17/17** tes di layar kecil dan **2/2** tes Player dan bahasa di layar besar dengan font 1,3×.
+- **Batas:** Lint masih melaporkan masalah opt-in Media3. Pengujian memakai fixture lokal; stream provider live dan codec di HP fisik belum diverifikasi.
+- **Hasil:** APK `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`; inventaris lengkap file di `docs/UI_UX_AUDIT_2026-12-08.md:91`.

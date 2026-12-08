@@ -18,7 +18,7 @@ data class HomeUiState(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val data: HomeData? = null,
-    val error: String? = null,
+    @field:androidx.annotation.StringRes val error: Int? = null,
 )
 
 class HomeViewModel(private val repository: MovieRepository) : ViewModel() {

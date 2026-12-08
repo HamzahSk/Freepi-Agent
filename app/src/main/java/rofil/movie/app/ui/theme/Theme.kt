@@ -7,11 +7,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import rofil.movie.app.data.ThemeMode
+import rofil.movie.app.ui.util.findActivity
 
 // Semantic aliases keep all existing screens, skeletons and library rows theme-aware.
 val Background: Color @Composable get() = MaterialTheme.colorScheme.background
 val Surface: Color @Composable get() = MaterialTheme.colorScheme.surface
-val SurfaceElevated: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+val SurfaceElevated: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val SurfaceGlass: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 val Primary: Color @Composable get() = MaterialTheme.colorScheme.primary
 val PrimarySoft: Color @Composable get() = MaterialTheme.colorScheme.primaryContainer
@@ -22,40 +23,42 @@ val Outline: Color @Composable get() = MaterialTheme.colorScheme.outline
 val Success: Color @Composable get() = MaterialTheme.colorScheme.secondary
 
 internal val DarkScheme = darkColorScheme(
-    primary = Color(0xFFA5C9FF), onPrimary = Color(0xFF00315F),
-    primaryContainer = Color(0xFF164672), onPrimaryContainer = Color(0xFFD6E7FF),
-    secondary = Color(0xFF8DD8CF), onSecondary = Color(0xFF003731),
-    secondaryContainer = Color(0xFF244C60), onSecondaryContainer = Color(0xFFD6E7FF),
-    tertiary = Color(0xFFFFD582),
-    background = Color(0xFF090F1B), onBackground = Color(0xFFE5EDF9),
-    surface = Color(0xFF111B2B), onSurface = Color(0xFFE5EDF9),
-    surfaceContainer = Color(0xFF162235), surfaceVariant = Color(0xFF202F44),
-    onSurfaceVariant = Color(0xFFBDCBDF), outline = Color(0xFF78889F),
-    error = Color(0xFFFFB4AB),
+    primary = CinemaAccent, onPrimary = Color(0xFF112E4B),
+    primaryContainer = Color(0xFF233F5D), onPrimaryContainer = Color(0xFFD6E9FF),
+    secondary = Color(0xFFA5DBCE), onSecondary = Color(0xFF12372F),
+    secondaryContainer = Color(0xFF24453F), onSecondaryContainer = Color(0xFFBFEDE0),
+    tertiary = CinemaGold, onTertiary = Color(0xFF462A00),
+    tertiaryContainer = Color(0xFF493926), onTertiaryContainer = Color(0xFFFFDEAA),
+    background = Color(0xFF101620), onBackground = Color(0xFFE8EFF8),
+    surface = Color(0xFF151D29), onSurface = Color(0xFFE8EFF8),
+    surfaceContainerLowest = Color(0xFF0D131C), surfaceContainerLow = Color(0xFF181F2C),
+    surfaceContainer = Color(0xFF1B2533), surfaceContainerHigh = Color(0xFF243143), surfaceContainerHighest = Color(0xFF2E3C4E),
+    surfaceVariant = Color(0xFF243143), onSurfaceVariant = Color(0xFFBCCBDB),
+    outline = Color(0xFF8595AA), outlineVariant = Color(0xFF36465B),
+    error = Color(0xFFFFB4AB), errorContainer = Color(0xFF5E272A), onErrorContainer = Color(0xFFFFDAD6),
 )
 internal val LightScheme = lightColorScheme(
     primary = Color(0xFF25634C), onPrimary = Color.White,
     primaryContainer = Color(0xFFC3ECD7), onPrimaryContainer = Color(0xFF073C2A),
     secondary = Color(0xFF36665A), onSecondary = Color.White,
     secondaryContainer = Color(0xFFC3ECD7), onSecondaryContainer = Color(0xFF073C2A),
-    tertiary = Color(0xFF795900),
+    tertiary = Color(0xFF795900), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFE7BB), onTertiaryContainer = Color(0xFF442B00),
     background = Color(0xFFF3F8F3), onBackground = Color(0xFF18231D),
     surface = Color(0xFFFCFEFA), onSurface = Color(0xFF18231D),
-    surfaceContainer = Color(0xFFE7F0E8), surfaceVariant = Color(0xFFDDEADF),
-    onSurfaceVariant = Color(0xFF45584B), outline = Color(0xFF6F8174),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFEDF5EF),
+    surfaceContainer = Color(0xFFE7F0E8), surfaceContainerHigh = Color(0xFFDFEAE1), surfaceContainerHighest = Color(0xFFD5E3D9),
+    surfaceVariant = Color(0xFFDDEADF), onSurfaceVariant = Color(0xFF45584B),
+    outline = Color(0xFF6F8174), outlineVariant = Color(0xFFBCCDC2),
     error = Color(0xFFBA1A1A),
 )
 
 @Composable
-fun FreepiTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+fun FreepiTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
     val dark = mode.isDark(isSystemInDarkTheme())
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {
-        val activity = view.context.let { context ->
-            var current = context
-            while (current is android.content.ContextWrapper && current !is android.app.Activity) current = current.baseContext
-            current as? android.app.Activity
-        }
+        val activity = view.context.findActivity()
         activity?.window?.let { window ->
             androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !dark
@@ -66,6 +69,7 @@ fun FreepiTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> U
     MaterialTheme(
         colorScheme = if (dark) DarkScheme else LightScheme,
         typography = AppTypography,
+        shapes = AppShapes,
         content = content,
     )
 }

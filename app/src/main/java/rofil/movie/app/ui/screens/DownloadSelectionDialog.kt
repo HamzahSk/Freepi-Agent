@@ -12,14 +12,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import rofil.movie.app.R
 import rofil.movie.app.data.MovieRepository
 import rofil.movie.app.data.download.*
 import rofil.movie.app.data.model.*
+import rofil.movie.app.ui.theme.Space
 
 @Composable
 fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, http: OkHttpClient, downloads: OfflineDownloads, onDismiss: () -> Unit) {
@@ -33,9 +38,9 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     var choice by remember(detail.slug) { mutableStateOf<DownloadChoice?>(null) }
     var loading by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     fun storageGranted() = ContextCompat.checkSelfPermission(context, DownloadPermissions.STORAGE) == PackageManager.PERMISSION_GRANTED
-    var permissionMessage by remember { mutableStateOf<String?>(null) }
+    var permissionMessage by remember { mutableStateOf<Int?>(null) }
     var notificationsAsked by remember { mutableStateOf(false) }
     var pendingSubmit by remember { mutableStateOf(false) }
     val submit: () -> Unit = {
@@ -45,8 +50,8 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             scope.launch {
                 try { downloads.enqueue(detail, stream); onDismiss() }
                 catch (e: CancellationException) { throw e }
-                catch (_: SecurityException) { error = "Akses penyimpanan ditolak. Izinkan akses di pengaturan aplikasi, lalu coba lagi." }
-                catch (_: Exception) { error = "Download gagal dimasukkan ke antrean. Coba lagi." }
+                catch (_: SecurityException) { error = R.string.download_storage_error }
+                catch (_: Exception) { error = R.string.download_enqueue_error }
                 finally { submitting = false }
             }
         }
@@ -54,10 +59,10 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         notificationsAsked = true
         if (!DownloadPermissions.canExport(Build.VERSION.SDK_INT, storageGranted())) {
-            permissionMessage = "Izin penyimpanan diperlukan untuk menyimpan ke Download/moviro. Coba lagi atau buka pengaturan aplikasi."
+            permissionMessage = R.string.download_storage_permission
             pendingSubmit = false
         } else if (result[DownloadPermissions.NOTIFICATIONS] == false) {
-            permissionMessage = "Notifikasi ditolak. Unduhan tetap dapat berjalan; progres tersedia di tab Download. Anda dapat mengaktifkan notifikasi di pengaturan."
+            permissionMessage = R.string.download_notification_permission
         } else if (pendingSubmit) { pendingSubmit = false; submit() }
     }
     fun requestDownload() {
@@ -81,7 +86,7 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
                 catch (_: Exception) { /* Other provider payloads may still resolve. */ }
             }
             candidates = result.distinct()
-            if (candidates.isEmpty()) error = "No downloadable server was returned by the extension."
+            if (candidates.isEmpty()) error = R.string.download_no_server
         } finally { loading = false }
     }
     LaunchedEffect(selected) {
@@ -92,41 +97,46 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             val resolved = repository.resolve(detail, source.copy(candidate = candidate))
             choices = downloadChoices(http, resolved)
             choice = choices.firstOrNull()
+            if (choice == null) error = R.string.download_bad_server
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = "This server cannot be downloaded. Try another server (finite MP4 or HLS VOD required)." }
+        catch (_: Exception) { error = R.string.download_bad_server }
         finally { loading = false }
     }
-    AlertDialog(onDismissRequest = { if (!submitting) onDismiss() }, title = { Text("Download · ${detail.title}") }, text = {
-        Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Server Stream", style = MaterialTheme.typography.titleSmall)
+    AlertDialog(onDismissRequest = { if (!submitting) onDismiss() }, title = { Text(stringResource(R.string.download_choose_title, detail.title), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, text = {
+        Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Text(stringResource(R.string.stream_server), style = MaterialTheme.typography.titleMedium)
             StreamOptions.servers(candidates).forEach { name ->
                 FilterChip(selected = server == name, onClick = {
                     if (!submitting) { server = name; selected = null; choices = emptyList(); choice = null; error = null }
-                }, label = { Text(name) })
+                }, label = { Text(name) }, modifier = Modifier.heightIn(min = Space.target))
             }
-            if (server != null) Text("Kualitas / varian ekstensi", style = MaterialTheme.typography.titleSmall)
+            if (server != null) Text(stringResource(R.string.download_variants), style = MaterialTheme.typography.titleMedium)
             StreamOptions.forServer(candidates, server).forEach { candidate ->
-                FilterChip(selected = selected == candidate, onClick = { if (!submitting) selected = candidate }, label = { Text("${candidate.name} · ${candidate.qualityLabel}") })
+                val quality = if (candidate.quality > 0) candidate.qualityLabel else stringResource(R.string.automatic)
+                FilterChip(selected = selected == candidate, onClick = { if (!submitting) selected = candidate }, label = { Text("${candidate.name} · $quality") }, modifier = Modifier.heightIn(min = Space.target))
             }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (choices.isNotEmpty()) Text("Kualitas Video", style = MaterialTheme.typography.titleSmall)
+            if (loading) {
+                val message = stringResource(R.string.download_validation)
+                LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = message })
+            }
+            if (choices.isNotEmpty()) Text(stringResource(R.string.video_quality), style = MaterialTheme.typography.titleMedium)
             choices.forEach { option ->
-                FilterChip(selected = choice == option, onClick = { if (!submitting) choice = option }, label = {
+                FilterChip(selected = choice == option, onClick = { if (!submitting) choice = option }, modifier = Modifier.heightIn(min = Space.target), label = {
                     Text(option.label + (option.bitrate?.let { " · ${it / 1000} kbps" } ?: ""))
                 })
             }
-            Text("Download/moviro · Tonton dari tab Download setelah buffer awal tersedia.", style = MaterialTheme.typography.bodySmall)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Text(stringResource(R.string.download_destination), style = MaterialTheme.typography.bodySmall)
+            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             permissionMessage?.let { message ->
-                Text(message, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { requestDownload() }) { Text("Coba lagi / Lanjutkan") }
+                Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { requestDownload() }) { Text(stringResource(if (message == R.string.download_notification_permission) R.string.resume else R.string.retry)) }
                 TextButton(onClick = {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         android.net.Uri.parse("package:${context.packageName}")))
-                }) { Text("Buka pengaturan aplikasi") }
+                }) { Text(stringResource(R.string.open_app_settings)) }
             }
         }
     }, confirmButton = {
-        TextButton(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(if (submitting) "Menyiapkan…" else "Download") }
-    }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text("Batal") } })
+        Button(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(stringResource(if (submitting) R.string.download_prepare else R.string.download)) }
+    }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }

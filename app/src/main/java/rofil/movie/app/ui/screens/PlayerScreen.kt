@@ -3,6 +3,7 @@
 package rofil.movie.app.ui.screens
 
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
@@ -11,14 +12,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,14 +36,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Pause
@@ -45,7 +57,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,37 +76,63 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
+import rofil.movie.app.R
+import rofil.movie.app.ui.components.OptionRow
 import rofil.movie.app.ui.components.PlayerLoading
+import rofil.movie.app.ui.player.PlayerRotation
+import rofil.movie.app.ui.player.VideoResizeMode
+import rofil.movie.app.ui.theme.CinemaControl
+import rofil.movie.app.ui.theme.CinemaAccent
+import rofil.movie.app.ui.theme.CinemaInk
+import rofil.movie.app.ui.theme.CinemaMuted
+import rofil.movie.app.ui.theme.CinemaText
 import rofil.movie.app.ui.theme.Primary
-import rofil.movie.app.ui.theme.TextSecondary
+import rofil.movie.app.ui.theme.Space
 import rofil.movie.app.ui.util.findActivity
-import rofil.movie.app.ui.viewmodel.PlayerUiState
+import rofil.movie.app.ui.util.formatMediaTime
 import rofil.movie.app.ui.viewmodel.PlayerViewModel
 import kotlinx.coroutines.delay
+import java.text.NumberFormat
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle: Boolean = true) {
     if (manageLifecycle) rofil.movie.app.ui.components.PlaybackLifecycle(viewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val configuration = LocalConfiguration.current
+    val entryStatusBarHeight = remember(activity) {
+        activity?.window?.decorView?.let(ViewCompat::getRootWindowInsets)
+            ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+    }
+    val stableControlInsets = remember(activity, configuration) {
+        val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity?.windowManager?.currentWindowMetrics?.windowInsets
+                ?.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars())
+        } else null
+        WindowInsets(bars?.left ?: 0, maxOf(entryStatusBarHeight, bars?.top ?: 0), bars?.right ?: 0, bars?.bottom ?: 0)
+    }
+    val controlInsets = WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility).union(stableControlInsets)
     var controls by remember { mutableStateOf(rofil.movie.app.ui.player.FullscreenControls()) }
     var scrubbing by remember { mutableStateOf(false) }
     var showEpisodes by remember { mutableStateOf(false) }
-    val landscape = controls.rotation == rofil.movie.app.ui.player.PlayerRotation.Landscape
     var showSpeed by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showSubtitles by remember { mutableStateOf(false) }
@@ -133,7 +171,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
         }
     }
 
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     LaunchedEffect(activity, configuration.orientation, controls.visible) {
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
@@ -161,7 +198,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             .background(Color.Black)
     ) {
         rofil.movie.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
-        if (resizeNotice) Text(state.resizeMode.label, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(Color(0xDD000000), RoundedCornerShape(12.dp)).padding(12.dp))
+        if (resizeNotice) Text(resizeLabel(state.resizeMode), color = CinemaText,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(CinemaControl, MaterialTheme.shapes.small).padding(Space.md))
 
         // Transparent tap layer so controls toggle reliably over the surface.
         Box(
@@ -170,6 +208,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
+                    onClickLabel = stringResource(if (controls.visible && !controls.locked) R.string.player_hide_controls else R.string.player_show_controls),
                 ) { controls = controls.touch() }
         )
 
@@ -182,42 +221,44 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             ) {
                 PlayerLoading(
                     when {
-                        state.loadingDetail -> "Loading title and providers…"
-                        state.resolving -> "Initializing ${state.detail?.sources?.getOrNull(state.sourceIndex)?.provider ?: "source"} and validating media…"
-                        else -> "Buffering…"
-                    }
+                        state.loadingDetail && !state.offline -> stringResource(R.string.player_loading)
+                        state.resolving && !state.offline -> stringResource(R.string.player_start_source)
+                        else -> stringResource(R.string.player_buffering)
+                    },
+                    validating = !state.offline && (state.loadingDetail || state.resolving),
                 )
             }
         }
 
-        if (!controls.locked && state.error != null && !state.resolving) {
+        val playbackError = state.error
+        if (!controls.locked && playbackError != null && !state.resolving) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(Color(0xCC000000))
-                    .padding(24.dp),
+                    .padding(Space.lg),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "Can't play this source",
+                        stringResource(R.string.player_unavailable),
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        state.error.orEmpty(),
-                        color = Color(0xFFCBD5E1),
+                        stringResource(playbackError),
+                        color = CinemaMuted,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionPill(text = "Retry", icon = Icons.Filled.Refresh) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        ActionPill(text = stringResource(R.string.retry), icon = Icons.Filled.Refresh) {
                             viewModel.retry()
                         }
                         if ((state.detail?.sources?.size ?: 0) > 1) {
-                            ActionPill(text = "Sources", icon = Icons.Filled.SwapHoriz) {
+                            ActionPill(text = stringResource(R.string.stream_server), icon = Icons.Filled.SwapHoriz) {
                                 showSources = true
                             }
                         }
@@ -238,11 +279,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xDD000000), Color.Transparent)
+                                listOf(CinemaInk.copy(alpha = 0.94f), Color.Transparent)
                             )
                         )
-                        .padding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues())
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = Space.sm, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = {
@@ -251,54 +292,62 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White,
+                            contentDescription = stringResource(R.string.back),
+                            tint = CinemaText,
                         )
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            state.title,
-                            color = Color.White,
+                            state.title.ifBlank { stringResource(if (state.offline) R.string.downloaded_title else R.string.player_native) },
+                            color = CinemaText,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            state.resolved?.provider
+                            if (state.offline) stringResource(R.string.nav_downloads) else state.resolved?.provider
                                 ?.ifBlank { state.detail?.sources?.getOrNull(state.sourceIndex)?.provider }
-                                ?: "Native player",
-                            color = Color(0xFFCBD5E1),
+                                ?: state.detail?.sources?.getOrNull(state.sourceIndex)?.provider.orEmpty(),
+                            color = CinemaMuted,
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     state.audioWarning?.let { warning ->
-                        Text(warning, color = Color.White, style = MaterialTheme.typography.bodySmall,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                        Text(stringResource(warning), color = CinemaText, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = Space.sm))
                     }
                     IconButton(onClick = { controls = controls.rotate() }) {
-                        Icon(Icons.Filled.ScreenRotation, "Rotate: ${controls.rotation}", tint = Color.White)
+                        val mode = when (controls.rotation) {
+                            PlayerRotation.Landscape -> R.string.rotation_landscape
+                            PlayerRotation.Portrait -> R.string.rotation_portrait
+                            PlayerRotation.Auto -> R.string.automatic
+                        }
+                        Icon(Icons.Filled.ScreenRotation, stringResource(R.string.player_rotation, stringResource(mode)), tint = CinemaText)
                     }
                 }
-                IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp).background(Color(0x99000000), RoundedCornerShape(50))) {
-                    Icon(Icons.Filled.Lock, "Lock screen", tint = Color.White)
+                if (state.error == null) IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart)
+                    .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm).background(CinemaControl, CircleShape)) {
+                    Icon(Icons.Filled.Lock, stringResource(R.string.player_lock), tint = CinemaText)
                 }
 
                 // Transport controls appear only once playback is ready for interaction.
                 if (state.resolved != null && !state.resolving && !state.buffering && state.error == null) Row(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SeekRoundButton("−15s") {
+                    SeekRoundButton(backward = true) {
                         controls = controls.interact(); viewModel.seekBy(-15_000)
                     }
                     LargeRoundButton(
                         if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        if (state.isPlaying) "Pause" else "Play",
-                        size = 68.dp,
+                        stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                        size = 60.dp,
                         background = Primary,
                     ) { controls = controls.interact(); viewModel.togglePlay() }
-                    SeekRoundButton("+15s") {
+                    SeekRoundButton(backward = false) {
                         controls = controls.interact(); viewModel.seekBy(15_000)
                     }
                 }
@@ -310,15 +359,16 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0xE6000000))
+                                listOf(Color.Transparent, CinemaInk.copy(alpha = 0.96f))
                             )
                         )
-                        .padding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues())
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = Space.md, vertical = Space.sm),
                 ) {
                     var scrubPosition by remember { mutableLongStateOf(0L) }
                     val duration = state.durationMs.coerceAtLeast(1L)
                     val sliderValue = if (scrubbing) scrubPosition else state.positionMs
+                    val seekLabel = stringResource(R.string.player_seek)
                     Slider(
                         value = sliderValue.coerceIn(0, duration).toFloat(),
                         onValueChange = {
@@ -337,171 +387,139 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             activeTrackColor = Primary,
                             inactiveTrackColor = Color(0x55FFFFFF),
                         ),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
                     )
                     Text(
-                        "${formatPlayerTime(sliderValue)} / ${formatPlayerTime(state.durationMs)}",
-                        color = Color.White,
+                        stringResource(R.string.watch_progress, formatMediaTime(sliderValue), formatMediaTime(state.durationMs)),
+                        color = CinemaMuted,
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { showEpisodes = true }, enabled = !state.detail?.series?.seasons.isNullOrEmpty()) {
-                            Icon(Icons.Filled.PlaylistPlay, "Episodes", tint = if (!state.detail?.series?.seasons.isNullOrEmpty()) Color.White else Color.Gray)
-                        }
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            ControlIcon(icon = Icons.Filled.Fullscreen, label = state.resizeMode.label, enabled = state.resolved != null) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                            if (!state.detail?.series?.seasons.isNullOrEmpty()) ControlIcon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes)) { showEpisodes = true }
+                            val resize = resizeLabel(state.resizeMode)
+                            ControlIcon(icon = Icons.Filled.AspectRatio, label = stringResource(R.string.player_resize, resize), value = resize, enabled = state.resolved != null) {
                                 viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
                             }
                             ControlIcon(
                                 icon = Icons.Filled.Speed,
-                                label = "${state.speed}x",
+                                label = stringResource(R.string.player_speed),
+                                value = speedLabel(state.speed),
                                 enabled = state.resolved != null && !state.resolving,
                             ) { showSpeed = true }
                             ControlIcon(
                                 icon = Icons.Filled.Subtitles,
-                                label = if (state.resolving || state.loadingDetail) "Subtitles…" else if (state.selectedSubtitleId == null) "CC" else "CC on",
+                                label = stringResource(R.string.subtitle_audio),
+                                active = state.selectedSubtitleId != null,
                                 enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1) && !state.resolving,
                             ) { showSubtitles = true }
-                            ControlIcon(
+                            if (!state.offline || state.qualities.isNotEmpty()) ControlIcon(
                                 icon = Icons.Filled.HighQuality,
-                                label = if (state.resolving || state.loadingDetail) "Quality…" else state.selectedQualityHeight?.let { "${it}p" } ?: "Auto",
+                                label = stringResource(R.string.video_quality),
+                                value = state.selectedQualityHeight?.let { "${it}p" } ?: stringResource(R.string.automatic),
                                 enabled = (state.qualities.isNotEmpty() || state.candidates.isNotEmpty()) && !state.resolving,
                             ) { showQuality = true }
-                            ControlIcon(
+                            if (!state.offline) ControlIcon(
                                 icon = Icons.Filled.SwapHoriz,
-                                label = "Server",
+                                label = stringResource(R.string.stream_server),
                                 enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
                             ) { showSources = true }
                         }
                         IconButton(onClick = { viewModel.saveProgress(force = true); onBack() }) {
                             Icon(
-                                if (landscape) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                                contentDescription = "Exit fullscreen",
-                                tint = Color.White,
+                                Icons.Filled.FullscreenExit,
+                                contentDescription = stringResource(R.string.player_exit_fullscreen),
+                                tint = CinemaText,
                             )
                         }
                     }
                 }
             }
         }
-        AnimatedVisibility(visible = controls.locked && controls.visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart).padding(12.dp)) {
-            IconButton(onClick = { controls = controls.unlock() }, modifier = Modifier.background(Color(0xCC000000), RoundedCornerShape(50))) {
-                Icon(Icons.Filled.LockOpen, "Unlock screen", tint = Color.White)
+        AnimatedVisibility(visible = controls.locked && controls.visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart)
+            .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm)) {
+            IconButton(onClick = { controls = controls.unlock() }, modifier = Modifier.background(CinemaControl, CircleShape)) {
+                Icon(Icons.Filled.LockOpen, stringResource(R.string.player_unlock), tint = CinemaText)
             }
         }
     }
 
     if (showEpisodes) {
         val detail = state.detail
-        OptionDialog(title = "Episodes", options = detail?.series?.seasons.orEmpty().flatMap { season ->
-            season.episodes.map { it.slug to "S${season.number} · Episode ${it.number} · ${it.title}" }
-        }, selected = detail?.slug.orEmpty(), onSelect = { viewModel.openEpisode(it); showEpisodes = false; controls = controls.interact() }, onDismiss = { showEpisodes = false })
+        val options = detail?.series?.seasons.orEmpty().flatMap { season ->
+            season.episodes.map { episode -> Triple(episode.slug, season.number, episode) }
+        }.map { (slug, season, episode) ->
+            val position = stringResource(R.string.season_episode, season, episode.number)
+            slug to listOf(position, episode.title).filter(String::isNotBlank).joinToString(" · ")
+        }
+        OptionDialog(stringResource(R.string.episodes), options, detail?.slug.orEmpty(), onSelect = {
+            viewModel.openEpisode(it); showEpisodes = false; controls = controls.interact()
+        }, onDismiss = { showEpisodes = false })
     }
 
-    if (showSpeed) {
-        OptionDialog(
-            title = "Playback speed",
-            options = rofil.movie.app.ui.player.playbackSpeeds.map { it to "${it}x" },
-            selected = state.speed,
-            onSelect = {
-                viewModel.setSpeed(it)
-                showSpeed = false
-            },
-            onDismiss = { showSpeed = false },
-        )
-    }
+    if (showSpeed) OptionDialog(
+        stringResource(R.string.player_speed),
+        rofil.movie.app.ui.player.playbackSpeeds.map { it to speedLabel(it) }, state.speed,
+        onSelect = { viewModel.setSpeed(it); showSpeed = false }, onDismiss = { showSpeed = false },
+    )
 
     if (showQuality) {
         val activeServer = state.candidates.firstOrNull { it.url == state.resolved?.candidateUrl || it.url == state.resolved?.url }?.server
         val variants = state.candidates.filter { it.server == activeServer }
-        AlertDialog(onDismissRequest = { showQuality = false }, title = { Text("Video quality") }, text = {
-            KeepPlayerDialogImmersive()
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { viewModel.selectQuality(null); showQuality = false }) { Text("Auto") }
-                state.qualities.forEach { quality ->
-                    TextButton(onClick = { viewModel.selectQuality(quality.height); showQuality = false }) { Text(quality.label) }
-                }
-                variants.forEach { variant ->
-                    TextButton(onClick = { viewModel.selectCandidate(variant); showQuality = false }) { Text(variant.name + " · " + variant.qualityLabel) }
-                }
+        PlaybackDialog(stringResource(R.string.video_quality), onDismiss = { showQuality = false }) {
+            OptionRow(stringResource(R.string.automatic), state.selectedQualityHeight == null && variants.isEmpty(), { viewModel.selectQuality(null); showQuality = false })
+            state.qualities.forEach { quality ->
+                OptionRow(quality.label, quality.height == state.selectedQualityHeight, { viewModel.selectQuality(quality.height); showQuality = false })
             }
-        }, confirmButton = { TextButton(onClick = { showQuality = false }) { Text("Close") } })
+            variants.forEach { variant ->
+                OptionRow(variant.name, variant.url == state.resolved?.candidateUrl || variant.url == state.resolved?.url,
+                    { viewModel.selectCandidate(variant); showQuality = false }, if (variant.quality > 0) variant.qualityLabel else stringResource(R.string.automatic))
+            }
+        }
     }
 
-    if (showSubtitles) {
-        AlertDialog(onDismissRequest = { showSubtitles = false }, title = { Text("Subtitle & Audio") }, text = {
-            KeepPlayerDialogImmersive()
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Subtitle", style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { viewModel.selectSubtitle(null) }) { Text("Off") }
-                state.subtitleOptions.forEach { option ->
-                    TextButton(onClick = { viewModel.selectSubtitle(option.id) }) { Text(option.label + if (option.id == state.selectedSubtitleId) " ✓" else "") }
-                }
-                if (state.audioOptions.size > 1) {
-                    Text("Audio", style = MaterialTheme.typography.titleSmall)
-                    state.audioOptions.forEach { option ->
-                        TextButton(onClick = { viewModel.selectAudio(option.id) }) { Text(option.label + if (option.id == state.selectedAudioId) " ✓" else "") }
-                    }
+    if (showSubtitles) PlaybackDialog(stringResource(R.string.subtitle_audio), onDismiss = { showSubtitles = false }) {
+        Text(stringResource(R.string.subtitles), style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.selectableGroup()) {
+            OptionRow(stringResource(R.string.off), state.selectedSubtitleId == null, { viewModel.selectSubtitle(null) })
+            state.subtitleOptions.forEach { option ->
+                OptionRow(option.label ?: stringResource(R.string.track_number, option.trackNumber), option.id == state.selectedSubtitleId, { viewModel.selectSubtitle(option.id) })
+            }
+        }
+        if (state.audioOptions.size > 1) {
+            Text(stringResource(R.string.audio), style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.selectableGroup()) {
+                state.audioOptions.forEach { option ->
+                    OptionRow(option.label ?: stringResource(R.string.track_number, option.trackNumber), option.id == state.selectedAudioId, { viewModel.selectAudio(option.id) })
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showSubtitles = false }) { Text("Done") } })
+        }
     }
 
-    if (showSources) {
-        val sources = state.detail?.sources.orEmpty()
-        AlertDialog(
-            onDismissRequest = { showSources = false },
-            title = { Text("Server Stream") },
-            text = {
-                KeepPlayerDialogImmersive()
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    state.candidates.forEach { candidate ->
-                        TextButton(onClick = { viewModel.selectCandidate(candidate); showSources = false }, modifier = Modifier.fillMaxWidth()) {
-                            Text(candidate.displayLabel)
-                        }
-                    }
-                    sources.forEachIndexed { index, source ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.selectSource(index)
-                                    showSources = false
-                                }
-                                .heightIn(min = 48.dp)
-                            .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                source.provider,
-                                modifier = Modifier.weight(1f),
-                                fontWeight = if (index == state.sourceIndex) FontWeight.Bold else FontWeight.Normal,
-                                color = if (index == state.sourceIndex) Primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                            val qualities = source.qualities.ifEmpty { listOfNotNull(source.maxQuality) }
-                            Text(
-                                qualities.joinToString(" · ") { "${it}p" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFCBD5E1),
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSources = false }) { Text("Close") }
-            },
-        )
+    if (showSources) PlaybackDialog(stringResource(R.string.stream_server), onDismiss = { showSources = false }) {
+        state.candidates.forEach { candidate ->
+            val metadata = if (candidate.quality > 0) candidate.qualityLabel else stringResource(R.string.automatic)
+            OptionRow("${candidate.server} · ${candidate.name}", candidate.url == state.resolved?.candidateUrl || candidate.url == state.resolved?.url,
+                { viewModel.selectCandidate(candidate); showSources = false }, metadata)
+        }
+        state.detail?.sources.orEmpty().forEachIndexed { index, source ->
+            val qualities = source.qualities.ifEmpty { listOfNotNull(source.maxQuality) }
+            OptionRow(source.provider, index == state.sourceIndex && state.candidates.isEmpty(),
+                { viewModel.selectSource(index); showSources = false }, qualities.takeIf { it.isNotEmpty() }?.joinToString(" · "))
+        }
     }
 }
 
 @Composable
-private fun SeekRoundButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.size(56.dp).background(Color(0x99000000), RoundedCornerShape(50))) {
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold)
+internal fun SeekRoundButton(backward: Boolean, onClick: () -> Unit) {
+    val description = stringResource(if (backward) R.string.player_back_seconds else R.string.player_forward_seconds)
+    IconButton(onClick = onClick, modifier = Modifier.size(Space.target).semantics { contentDescription = description }) {
+        Box(Modifier.size(40.dp).background(CinemaControl, CircleShape), contentAlignment = Alignment.Center) {
+            Text(if (backward) "−15" else "+15", color = CinemaText, style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
@@ -509,17 +527,12 @@ private fun SeekRoundButton(label: String, onClick: () -> Unit) {
 private fun LargeRoundButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
-    size: androidx.compose.ui.unit.Dp = 52.dp,
-    background: Color = Color(0x99000000),
+    size: androidx.compose.ui.unit.Dp,
+    background: Color,
     onClick: () -> Unit,
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(size)
-            .background(background, RoundedCornerShape(50))
-    ) {
-        Icon(icon, contentDescription = description, tint = if (background == Primary) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(size * 0.5f))
+    IconButton(onClick = onClick, modifier = Modifier.size(size).background(background, CircleShape)) {
+        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.5f))
     }
 }
 
@@ -527,79 +540,62 @@ private fun LargeRoundButton(
 private fun ControlIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    value: String? = null,
+    active: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-        Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(3.dp))
-        Text(label, color = if (enabled) Color.White else Color(0xFF94A3B8), fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun ActionPill(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .background(Primary, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val tint = if (active) CinemaAccent else CinemaText.copy(alpha = if (enabled) 1f else 0.46f)
+    Column(
+        Modifier.widthIn(min = Space.target).heightIn(min = Space.target).clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.xs, vertical = Space.xs),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(Space.icon))
+        if (value != null) Text(value, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
 @Composable
-private fun <T> OptionDialog(
-    title: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            KeepPlayerDialogImmersive()
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { (value, label) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(value) }
-                            .heightIn(min = 48.dp)
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            label,
-                            color = if (value == selected) Primary else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (value == selected) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+private fun ActionPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.heightIn(min = Space.target)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(Space.icon))
+        Spacer(Modifier.width(Space.xs))
+        Text(text)
+    }
 }
 
-private fun formatPlayerTime(ms: Long): String {
-    val total = (ms / 1000).coerceAtLeast(0)
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+@Composable
+private fun <T> OptionDialog(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        KeepPlayerDialogImmersive()
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(), state = list) {
+            items(options) { (value, label) -> OptionRow(label, value == selected, { onSelect(value) }) }
+        }
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun PlaybackDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        KeepPlayerDialogImmersive()
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.xs)) { content() }
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun resizeLabel(mode: VideoResizeMode): String = stringResource(when (mode) {
+    VideoResizeMode.Fit -> R.string.resize_fit
+    VideoResizeMode.Fill -> R.string.resize_fill
+    VideoResizeMode.Zoom -> R.string.resize_zoom
+})
+
+@Composable
+private fun speedLabel(speed: Float): String {
+    val locale = LocalResources.current.configuration.locales[0]
+    val formatter = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
+    return "${formatter.format(speed.toDouble())}×"
 }
 
 /** Dialogs own a separate Window; activity flags alone do not cover track/speed sheets. */

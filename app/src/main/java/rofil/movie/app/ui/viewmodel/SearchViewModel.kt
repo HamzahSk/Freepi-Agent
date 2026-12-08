@@ -20,7 +20,7 @@ data class SearchUiState(
     val loadingMore: Boolean = false,
     val searched: Boolean = false,
     val hasMore: Boolean = false,
-    val error: String? = null,
+    @field:androidx.annotation.StringRes val error: Int? = null,
 )
 
 class SearchViewModel internal constructor(
@@ -114,7 +114,7 @@ class SearchViewModel internal constructor(
                     hasMore = page.hasMore,
                 )
             } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(
                     loadingMore = false,
                     error = t.userMessage(),

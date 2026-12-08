@@ -1,5 +1,8 @@
 package rofil.movie.app.data.download
 
+import rofil.movie.app.R
+import rofil.movie.app.data.localizedContext
+
 import android.app.Notification
 import android.content.Context
 import android.content.ContextWrapper
@@ -138,7 +141,11 @@ class OfflineDownloadService : DownloadService(3101, DEFAULT_FOREGROUND_NOTIFICA
     private val downloads get() = (application as MovieApp).container.downloads
     override fun getDownloadManager() = downloads.manager
     override fun getScheduler(): androidx.media3.exoplayer.scheduler.Scheduler? = null
-    override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification =
-        DownloadNotificationHelper(this, "offline").buildProgressNotification(this, android.R.drawable.stat_sys_download,
-            null, "Downloading VOD", downloads, notMetRequirements)
+    override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
+        val appearance = (application as MovieApp).container.appearance
+        val locale = appearance.selectedLanguage(resources.configuration)
+        val context = localizedContext(locale)
+        return DownloadNotificationHelper(context, "offline").buildProgressNotification(context, android.R.drawable.stat_sys_download,
+            null, context.getString(R.string.download_notification), downloads, notMetRequirements)
+    }
 }

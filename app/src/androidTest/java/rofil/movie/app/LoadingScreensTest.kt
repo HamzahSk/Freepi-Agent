@@ -50,8 +50,8 @@ class LoadingScreensTest {
         compose.onNodeWithText("Movie").assertIsDisplayed()
         compose.runOnIdle { state = state.copy(loading = false, searched = true) }
         compose.onNodeWithText("No results for “Movie”. Try a different keyword.").assertIsDisplayed()
-        compose.runOnIdle { state = state.copy(error = "Offline") }
-        compose.onNodeWithText("Offline").assertIsDisplayed()
+        compose.runOnIdle { state = state.copy(error = R.string.error_network) }
+        compose.onNodeWithText("Check your internet connection and try again.").assertIsDisplayed()
     }
 
     @Test fun browseShowsFiltersAndSearchAboveGridSkeleton() {
@@ -94,7 +94,8 @@ class LoadingScreensTest {
         compose.runOnIdle { state = DetailUiState(loading = false, detail = detail, loadingProgress = true) }
         compose.onNodeWithText("Fixture title").assertIsDisplayed()
         compose.onNodeWithContentDescription("Loading title details").assertDoesNotExist()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Provider Two"))
+        compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))
+            .performScrollToNode(hasText("Provider Two"))
         compose.onNodeWithText("Provider Two").performClick()
         org.junit.Assert.assertEquals(1, selected)
     }

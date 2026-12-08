@@ -1,36 +1,56 @@
 package rofil.movie.app.ui
 
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.asPaddingValues
-
 import android.net.Uri
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,6 +61,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import rofil.movie.app.R
 import rofil.movie.app.ui.screens.BrowseScreen
 import rofil.movie.app.ui.screens.DetailScreen
 import rofil.movie.app.ui.screens.HomeScreen
@@ -51,7 +72,7 @@ import rofil.movie.app.ui.screens.RemoteSourceOption
 import rofil.movie.app.ui.screens.SettingsScreen
 import rofil.movie.app.data.PlaybackPreferences
 import rofil.movie.app.ui.theme.Background
-import rofil.movie.app.ui.theme.Primary
+import rofil.movie.app.ui.theme.Space
 import rofil.movie.app.ui.theme.TextSecondary
 import rofil.movie.app.ui.viewmodel.BrowseViewModel
 import rofil.movie.app.ui.viewmodel.DetailViewModel
@@ -83,10 +104,11 @@ fun AppRoot() {
     val playbackPreferences = remember(context) { PlaybackPreferences(context) }
     var autoPlayInline by remember(context) { mutableStateOf(playbackPreferences.autoPlayInline) }
     var remoteSources by remember { mutableStateOf(emptyList<RemoteSourceOption>()) }
-    var manifestStatus by remember { mutableStateOf("Manifest not synced in this session") }
+    var manifestStatus by remember { mutableIntStateOf(R.string.registry_unsynced) }
     var syncingManifest by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
+    val language by container.appearance.language.collectAsStateWithLifecycleCompat()
     val pluginStatuses by container.pluginRuntime.statuses.collectAsStateWithLifecycleCompat()
     fun syncManifest(force: Boolean = true) {
         if (syncingManifest) return
@@ -102,11 +124,10 @@ fun AppRoot() {
                     selectedSource = enabled.first().id
                 }
                 container.repository.clearCaches()
-                manifestStatus = if (container.pluginStore.lastRefreshError != null) "Using last verified registry · update failed"
-                    else "nonton-indo · ${remoteSources.size} plugins · select a plugin to load"
+                manifestStatus = if (container.pluginStore.lastRefreshError != null) R.string.registry_cached else R.string.registry_current
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                manifestStatus = "nonton-indo registry unavailable (${error.javaClass.simpleName})"
+                manifestStatus = R.string.registry_failed
             }
             syncingManifest = false
         }
@@ -138,7 +159,7 @@ fun AppRoot() {
             startDestination = Routes.HOME,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (isPlayer) androidx.compose.foundation.layout.PaddingValues(0.dp) else innerPadding),
+                .then(if (isPlayer) Modifier else Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)),
         ) {
             composable(Routes.HOME) {
                 val vm: HomeViewModel = viewModel(
@@ -205,7 +226,7 @@ fun AppRoot() {
             }
 
             composable(Routes.DOWNLOADS) {
-                rofil.movie.app.ui.screens.DownloadsScreen(container.downloads) {
+                rofil.movie.app.ui.screens.DownloadsScreen(container.downloads, onRetry = { navController.navigateDetail(it) }) {
                     navController.navigate("offline/${Uri.encode(it)}")
                 }
             }
@@ -216,7 +237,11 @@ fun AppRoot() {
                 SettingsScreen(
                     selectedSource = selectedSource,
                     sources = remoteSources.map { it.copy(status = pluginStatuses[it.id] ?: container.pluginRuntime.status(it.id)) },
-                    manifestStatus = manifestStatus,
+                    manifestStatus = when {
+                        syncingManifest -> stringResource(R.string.registry_syncing)
+                        manifestStatus == R.string.registry_current -> stringResource(manifestStatus, remoteSources.size)
+                        else -> stringResource(manifestStatus)
+                    },
                     syncing = syncingManifest,
                     autoPlayInline = autoPlayInline,
                     onSourceSelect = { sourceId ->
@@ -232,6 +257,8 @@ fun AppRoot() {
                     } },
                     themeMode = themeMode,
                     onThemeChange = container.appearance::setTheme,
+                    language = language,
+                    onLanguageChange = container.appearance::setLanguage,
                     onSync = { syncManifest(true) },
                     onClearCache = {
                         container.repository.clearCaches()
@@ -239,7 +266,7 @@ fun AppRoot() {
                         scope.launch {
                             container.pluginRuntime.reset()
                             container.pluginStore.clear()
-                            manifestStatus = "Cache cleared · syncing nonton-indo registry"
+                            manifestStatus = R.string.registry_syncing
                             syncManifest(true)
                         }
                     },
@@ -318,7 +345,7 @@ fun AppRoot() {
                 ),
             ) { entry ->
                 val path = entry.arguments?.getString("path").orEmpty()
-                val title = entry.arguments?.getString("title") ?: "Browse"
+                val title = entry.arguments?.getString("title").orEmpty()
                 val vm: BrowseViewModel = viewModel(
                     key = "browse:$path",
                     factory = viewModelFactory { BrowseViewModel(container.repository, path, title) },
@@ -371,45 +398,48 @@ fun AppRoot() {
 
 @Composable
 internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
-    NavigationBar(modifier = Modifier.height(72.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-        NavigationBarItem(
-            selected = currentRoute == Routes.HOME,
-            onClick = { onSelect(Routes.HOME) },
-            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-            label = { Text("Home") },
-            colors = navItemColors(),
-        )
-        NavigationBarItem(
-            selected = currentRoute == Routes.FAVORITE,
-            onClick = { onSelect(Routes.FAVORITE) },
-            icon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
-            label = { Text("Favorite") },
-            colors = navItemColors(),
-        )
-        NavigationBarItem(
-            selected = currentRoute == Routes.DOWNLOADS,
-            onClick = { onSelect(Routes.DOWNLOADS) },
-            icon = { Icon(Icons.Filled.Download, contentDescription = null) },
-            label = { Text("Download") },
-            colors = navItemColors(),
-        )
-        NavigationBarItem(
-            selected = currentRoute == Routes.SETTINGS,
-            onClick = { onSelect(Routes.SETTINGS) },
-            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-            label = { Text("Setting") },
-            colors = navItemColors(),
-        )
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                    .padding(horizontal = Space.xs, vertical = Space.xs).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                navigationItems.forEach { item ->
+                    val selected = currentRoute == item.route
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 60.dp).clip(MaterialTheme.shapes.medium)
+                            .selectable(selected, role = Role.Tab, onClick = { onSelect(item.route) })
+                            .padding(vertical = Space.xs),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+                    ) {
+                        Box(
+                            Modifier.size(width = 42.dp, height = 26.dp).then(
+                                if (selected) Modifier.background(colors.primaryContainer, CircleShape) else Modifier
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(if (selected) item.active else item.icon, null, Modifier.size(Space.icon), tint = if (selected) colors.onPrimaryContainer else TextSecondary)
+                        }
+                        Text(stringResource(item.label), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) colors.primary else TextSecondary)
+                    }
+                }
+            }
+        }
     }
 }
 
-@Composable
-private fun navItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Primary,
-    selectedTextColor = Primary,
-    indicatorColor = Primary.copy(alpha = 0.16f),
-    unselectedIconColor = TextSecondary,
-    unselectedTextColor = TextSecondary,
+private data class NavigationItem(val route: String, @field:StringRes val label: Int, val icon: ImageVector, val active: ImageVector)
+
+private val navigationItems = listOf(
+    NavigationItem(Routes.HOME, R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+    NavigationItem(Routes.FAVORITE, R.string.nav_favorite, Icons.Outlined.FavoriteBorder, Icons.Filled.Favorite),
+    NavigationItem(Routes.DOWNLOADS, R.string.nav_downloads, Icons.Outlined.Download, Icons.Filled.Download),
+    NavigationItem(Routes.SETTINGS, R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
 internal fun navigateTab(navController: NavHostController, route: String) {

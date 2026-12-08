@@ -22,8 +22,9 @@ dependency notice](docs/THIRD_PARTY_CLOUDSTREAM.md) for upstream source and lice
 
 ## Features and boundaries
 
-- Appearance follows the system by default, with persistent calm green light and
-  blue dark overrides in Settings. Home and Search share scrollable source controls.
+- FREEPI uses a midnight-blue theme by default. Settings preserves explicit light,
+  dark, or system theme choices and lets users switch between Bahasa Indonesia and
+  English immediately. Home and Search share scrollable source controls.
 - Inline and fullscreen playback share the detail-owned player session, including
   position, pause state, stream and subtitle tracks across orientation changes.
 - Home shelves preserve provider category titles/order; Browse retains native
@@ -67,18 +68,17 @@ app/src/main/java/rofil/movie/app/
   data/model/                  source-neutral Compose/playback models
   data/local/                  existing Room entities/DAOs (schema unchanged)
   data/MovieRepository.kt       source-bound cache, catalog/player/library facade
-  data/scrape/, data/remote/    catalog/stream contracts, error types, stream-response validation
+  data/scrape/, data/remote/    shared validation and archived JS/scraper infrastructure
   ui/                          Compose screens/navigation/viewmodels
 app/src/main/java/com/lagradost/cloudstream3/
                                small Android host ABI for the upstream library
 ```
 
-The old SourceModuleStore, RemoteSourceRuntime and the LK21/MovieBox/JS scraper
-pipeline (WebView engine, JS extractors, hydrax/p2p extractors, their fixtures and
-tests) have been removed. Only [StreamResponseValidator], [PlayerMetadata], the error
-types and the catalog/stream contracts survive, because the player and repository
-still use them. [The previous scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) is
-historical evidence.
+The old SourceModuleStore, RemoteSourceRuntime, JS compatibility asset and
+provider-specific fallback adapters remain archived for existing regression and
+instrumentation tests. They are disconnected from AppContainer and have no
+production source path. Test snapshots never act as production modules. The
+[previous scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) is historical evidence.
 
 ## Build and verification
 
@@ -88,7 +88,7 @@ aligned at 5.3.2. The Gradle wrapper is executable. The namespace/application ID
 remains `rofil.movie.app`.
 
 ```sh
-./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*'
+./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*' --tests '*HydraxHandshakeTest'
 ./gradlew testDebugUnitTest
 ./gradlew assembleDebug assembleDebugAndroidTest
 npm ci --prefix tools/extension-integration
@@ -96,14 +96,14 @@ npm test --prefix tools/extension-integration
 npm run audit:cloudstream --prefix tools/extension-integration
 ```
 
-The `npm run audit:cloudstream` audit uses Chromium Network CDP for live public
+The npm test command covers archived JS snapshots/adapters/observer. The
+`npm run audit:cloudstream` audit uses Chromium Network CDP for live public
 repository/bundle inspection of `ExtremeBoyGG/nonton-indo`; it does not
-execute DEX. Note: `tools/extension-integration` still targets the deleted
-LK21/MovieBox fixtures under `app/src/test/resources/`, so its npm scripts fail
-until that harness is removed or repointed.
+execute DEX. Existing full-suite LK21 extraction tests need captures
+not present in this checkout; focused and full outcomes are documented separately.
 An instrumentation APK build is not a device-test run.
 
 The default debug split targets arm64-v8a; pass `-Pabis=universal` for all ABIs.
 See `app/build/outputs/apk/debug/output-metadata.json` for the produced APK name.
 
-See [the UI/UX audit and verification](docs/UI_UX_AUDIT_2026-12-08.md) for design decisions, screenshots and device-test limits.
+See [the UI/UX audit and verification](docs/UI_UX_AUDIT_2026-12-08.md) for design decisions, screenshot instructions and device-test limits.

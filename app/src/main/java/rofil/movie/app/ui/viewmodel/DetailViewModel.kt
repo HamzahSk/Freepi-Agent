@@ -2,6 +2,7 @@ package rofil.movie.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import rofil.movie.app.R
 import rofil.movie.app.core.userMessage
 import rofil.movie.app.data.MovieRepository
 import rofil.movie.app.data.local.WatchProgressEntity
@@ -16,10 +17,10 @@ import kotlinx.coroutines.launch
 data class DetailUiState(
     val loading: Boolean = true,
     val detail: MovieDetail? = null,
-    val error: String? = null,
+    @field:androidx.annotation.StringRes val error: Int? = null,
     val progress: WatchProgressEntity? = null,
     val loadingProgress: Boolean = false,
-    val progressError: String? = null,
+    @field:androidx.annotation.StringRes val progressError: Int? = null,
 )
 
 class DetailViewModel(
@@ -49,7 +50,7 @@ class DetailViewModel(
                     _state.value = _state.value.copy(progress = progress, loadingProgress = false)
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) throw t
-                    _state.value = _state.value.copy(loadingProgress = false, progressError = "Watch progress is unavailable.")
+                    _state.value = _state.value.copy(loadingProgress = false, progressError = R.string.progress_unavailable)
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t

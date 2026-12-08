@@ -8,9 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
-import androidx.media3.common.Player
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -22,12 +23,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import rofil.movie.app.data.MovieRepository
+import rofil.movie.app.data.AppLanguage
 import rofil.movie.app.data.local.AppDatabase
 import rofil.movie.app.data.model.*
 import rofil.movie.app.data.scrape.CatalogDataSource
 import rofil.movie.app.data.scrape.StreamProvider
 import rofil.movie.app.ui.screens.DetailScreen
 import rofil.movie.app.ui.theme.FreepiTheme
+import rofil.movie.app.ui.theme.AppLocale
 import rofil.movie.app.ui.viewModelFactory
 import rofil.movie.app.ui.viewmodel.DetailUiState
 import rofil.movie.app.ui.viewmodel.PlayerViewModel
@@ -77,21 +80,22 @@ class PlayerContinuityTest {
         val store = ViewModelStore()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         lateinit var vm: PlayerViewModel
+        var language by mutableStateOf(AppLanguage.ENGLISH)
         try {
             compose.runOnUiThread {
                 vm = ViewModelProvider(store, viewModelFactory {
                     PlayerViewModel(context, repository, okhttp3.OkHttpClient(), scope, detail.slug, 0, autoPlay = false)
                 })[PlayerViewModel::class.java]
                 compose.activity.setContent {
-                    FreepiTheme {
+                    AppLocale(language) { FreepiTheme {
                         var fullscreen by rememberSaveable { mutableStateOf(false) }
                         DetailScreen(DetailUiState(loading = false, detail = detail), false, {},
                             { _, _ -> fullscreen = true }, {}, {}, {}, {}, {}, inlinePlayer = vm,
                             fullscreen = fullscreen, onExitFullscreen = { fullscreen = false })
-                    }
+                    } }
                 }
             }
-            compose.onNodeWithContentDescription("Play / Pause").performClick()
+            compose.onNodeWithContentDescription("Play").performClick()
             compose.waitUntil(15_000) { vm.state.value.durationMs > 0 && !vm.state.value.buffering && vm.state.value.resolved != null }
             compose.runOnUiThread { vm.player.pause(); vm.seekTo(7_000); vm.setSpeed(1.15f); vm.cycleResizeMode() }
             compose.waitUntil(5_000) { vm.state.value.positionMs >= 7_000 && !vm.state.value.buffering }
@@ -99,8 +103,14 @@ class PlayerContinuityTest {
             var originalMedia: androidx.media3.common.MediaItem? = null
             var originalResolved: ResolvedStream? = null
             compose.runOnUiThread { originalMedia = vm.player.currentMediaItem; originalResolved = vm.state.value.resolved }
+            val statusBarHeight = compose.runOnIdle {
+                checkNotNull(ViewCompat.getRootWindowInsets(compose.activity.window.decorView))
+                    .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top
+            }
             compose.onNodeWithContentDescription("Open fullscreen player").performClick()
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+            val titleTop = compose.onNodeWithText(detail.title).fetchSemanticsNode().boundsInWindow.top
+            assertTrue("Fullscreen title overlaps the status bar", titleTop >= statusBarHeight)
             fun assertContinuity() = compose.runOnUiThread {
                 assertSame(originalPlayer, vm.player)
                 assertSame(originalMedia, vm.player.currentMediaItem)
@@ -117,6 +127,16 @@ class PlayerContinuityTest {
                 assertEquals(1, vm.player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.size)
             }
             assertContinuity()
+            saveDeviceScreenshot("en-dark-player")
+            compose.runOnIdle { language = AppLanguage.INDONESIAN }
+            compose.onNodeWithContentDescription("Kecepatan pemutaran").performClick()
+            compose.onNode(hasText("1,15×") and isSelectable()).assertIsSelected()
+            saveDeviceScreenshot("id-dark-player-speed")
+            compose.onNodeWithText("Tutup").performClick()
+            compose.onNodeWithContentDescription("Kembali").assertIsDisplayed()
+            saveDeviceScreenshot("id-dark-player")
+            assertContinuity()
+            compose.runOnIdle { language = AppLanguage.ENGLISH }
             compose.onNodeWithContentDescription("Lock screen").performClick()
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Back").assertDoesNotExist()

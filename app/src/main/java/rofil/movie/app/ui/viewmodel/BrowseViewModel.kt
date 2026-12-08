@@ -2,6 +2,7 @@ package rofil.movie.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import rofil.movie.app.R
 import rofil.movie.app.core.userMessage
 import rofil.movie.app.data.MovieRepository
 import rofil.movie.app.data.model.FilterCatalog
@@ -16,13 +17,13 @@ data class BrowseUiState(
     val path: String = "",
     val filters: FilterCatalog? = null,
     val filtersLoading: Boolean = true,
-    val filtersError: String? = null,
+    @field:androidx.annotation.StringRes val filtersError: Int? = null,
     val items: List<MovieCard> = emptyList(),
     val page: Int = 1,
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
     val hasMore: Boolean = false,
-    val error: String? = null,
+    @field:androidx.annotation.StringRes val error: Int? = null,
     val empty: Boolean = false,
 )
 
@@ -53,7 +54,7 @@ class BrowseViewModel(
                 _state.value = _state.value.copy(filters = filters, filtersLoading = false, filtersError = null)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(filtersLoading = false, filtersError = "Filter options are unavailable. You can still browse titles.")
+                _state.value = _state.value.copy(filtersLoading = false, filtersError = R.string.filter_unavailable)
             }
         }
     }
@@ -71,7 +72,7 @@ class BrowseViewModel(
                 items = emptyList(),
                 hasMore = false,
                 empty = true,
-                error = "Choose a category from Home to browse this extension.",
+                error = R.string.filter_no_path,
             )
             return
         }

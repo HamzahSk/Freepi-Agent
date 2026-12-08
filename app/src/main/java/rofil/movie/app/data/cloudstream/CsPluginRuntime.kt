@@ -22,19 +22,20 @@ interface CsProviderRegistry { suspend fun providers(id: String): List<MainAPI> 
 
 /** One process-wide API registry. DEX is trusted native code, not a JS/WebView sandbox. */
 class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : CsProviderRegistry {
+    enum class Status { NOT_LOADED, DISABLED, VERIFYING, LOADING, LOADED, CANCELLED, FAILED, UNLOAD_FAILED }
     private val preferences = context.getSharedPreferences("cs_plugins", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private data class Loaded(val hash: String, val plugin: Plugin, val providers: List<MainAPI>)
     private val loaded = ConcurrentHashMap<String, Loaded>()
-    private val _statuses = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _statuses = MutableStateFlow<Map<String, Status>>(emptyMap())
     val statuses = _statuses.asStateFlow()
-    private fun publish(id: String, status: String) { _statuses.update { it + (id to status) } }
+    private fun publish(id: String, status: Status) { _statuses.update { it + (id to status) } }
     fun enabled(id: String) = preferences.getBoolean(id, true)
-    fun status(id: String): String = if (!enabled(id)) "Disabled" else _statuses.value[id] ?: "Not loaded"
+    fun status(id: String): Status = if (!enabled(id)) Status.DISABLED else _statuses.value[id] ?: Status.NOT_LOADED
     suspend fun setEnabled(id: String, enabled: Boolean) = lock.withLock {
         preferences.edit().putBoolean(id, enabled).apply()
         unload(id)
-        publish(id, if (enabled) "Not loaded" else "Disabled")
+        publish(id, if (enabled) Status.NOT_LOADED else Status.DISABLED)
     }
     suspend fun reset() = lock.withLock {
         loaded.keys.toList().forEach(::unload)
@@ -43,8 +44,8 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
     private fun unload(id: String) {
         val previous = loaded.remove(id) ?: return
         try { previous.plugin.beforeUnload() }
-        catch (e: Exception) { publish(id, "Unload callback failed (${e.javaClass.simpleName})") }
-        catch (e: LinkageError) { publish(id, "Unload ABI unavailable") }
+        catch (_: Exception) { publish(id, Status.UNLOAD_FAILED) }
+        catch (_: LinkageError) { publish(id, Status.UNLOAD_FAILED) }
         finally {
             previous.providers.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
             com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == previous.plugin.filename }
@@ -58,7 +59,7 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
                 require(metadata.status != 0) { "Plugin reported offline by repository" }
                 require(metadata.apiVersion == 1) { "Unsupported CloudStream API version" }
                 loaded[id]?.takeIf { it.hash == metadata.fileHash }?.let { return@withLock it.providers }
-                publish(id, "Downloading / verifying")
+                publish(id, Status.VERIFYING)
                 val file = store.bundle(metadata)
                 val manifest = store.inspect(file, metadata)
                 unload(id)
@@ -74,13 +75,13 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
                         @Suppress("DEPRECATION")
                         instance.resources = Resources(assets, context.resources.displayMetrics, context.resources.configuration)
                     }
-                    publish(id, "Loading")
+                    publish(id, Status.LOADING)
                     withContext(Dispatchers.Main) { withTimeout(30_000) { instance.load(context) } }
                     val providers = APIHolder.allProviders.toList().filterNot { it in before }
                     require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
                     require(providers.map { it.name }.distinct().size == providers.size) { "Plugin provider names must be unique" }
                     loaded[id] = Loaded(metadata.fileHash, instance, providers)
-                    publish(id, "Loaded · ${providers.size} provider(s)")
+                    publish(id, Status.LOADED)
                     providers
                 } catch (e: Throwable) {
                     APIHolder.allProviders.toList().filterNot { it in before }.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
@@ -89,12 +90,12 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
                 }
             } }
         } catch (e: CancellationException) {
-            publish(id, "Load cancelled")
+            publish(id, Status.CANCELLED)
             throw e
         } catch (e: Throwable) {
             if (e is VirtualMachineError || e is ThreadDeath) throw e
             // Plugin exceptions may contain credentials/URLs. Expose only their class.
-            publish(id, "Unavailable / incompatible (${e.javaClass.simpleName})")
+            publish(id, Status.FAILED)
             throw IllegalStateException("extension plugin unavailable or incompatible (${e.javaClass.simpleName}); check enable state and sync registry")
         }
     }

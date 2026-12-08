@@ -1,7 +1,6 @@
 package rofil.movie.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,13 +25,19 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,11 +48,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,12 +63,20 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import rofil.movie.app.data.model.MovieCard
+import rofil.movie.app.R
 import rofil.movie.app.data.model.SubtitleTrack
-import rofil.movie.app.ui.theme.Accent
-import rofil.movie.app.ui.theme.Outline
+import rofil.movie.app.ui.theme.CinemaControl
+import rofil.movie.app.ui.theme.CinemaGold
+import rofil.movie.app.ui.theme.CinemaText
 import rofil.movie.app.ui.theme.Primary
 import rofil.movie.app.ui.theme.SurfaceElevated
 import rofil.movie.app.ui.theme.TextSecondary
+import rofil.movie.app.ui.theme.PosterRatio
+import rofil.movie.app.ui.theme.Space
+import androidx.compose.ui.text.style.TextAlign
+
+internal val PosterMinWidth = 104.dp
+internal val ShelfPosterWidth = 128.dp
 
 @Composable
 fun PosterImage(
@@ -67,23 +84,28 @@ fun PosterImage(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     headers: Map<String, String> = emptyMap(),
+    shape: Shape = MaterialTheme.shapes.small,
+    cropAlignment: Alignment = Alignment.Center,
 ) {
     var loading by remember(url, headers) { mutableStateOf(!url.isNullOrBlank()) }
     var failed by remember(url, headers) { mutableStateOf(url.isNullOrBlank()) }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(SurfaceElevated)
     ) {
         if (!url.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(url)
+            val context = LocalContext.current
+            val request = remember(context, url, headers) {
+                ImageRequest.Builder(context).data(url)
                     .apply { headers.forEach { (key, value) -> addHeader(key, value) } }
-                    .crossfade(250)
-                    .build(),
+                    .crossfade(250).build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                alignment = cropAlignment,
                 modifier = Modifier.fillMaxSize(),
                 onLoading = { loading = true },
                 onSuccess = { loading = false; failed = false },
@@ -92,10 +114,11 @@ fun PosterImage(
             if (loading) SkeletonBlock(Modifier.fillMaxSize())
         }
         if (failed) {
-            Column(Modifier.align(Alignment.Center).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Star, null, tint = TextSecondary, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.height(8.dp))
-                Text(contentDescription ?: "Poster unavailable", color = TextSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Box(
+                Modifier.fillMaxSize().background(Brush.linearGradient(listOf(SurfaceElevated, MaterialTheme.colorScheme.surfaceContainerLow))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Movie, contentDescription, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(26.dp))
             }
         }
     }
@@ -106,19 +129,18 @@ fun RatingBadge(rating: String?, modifier: Modifier = Modifier) {
     if (rating.isNullOrBlank()) return
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xCC000000))
+            .background(CinemaControl, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Filled.Star,
             contentDescription = null,
-            tint = Accent,
+            tint = CinemaGold,
             modifier = Modifier.size(11.dp),
         )
         Spacer(Modifier.width(2.dp))
-        Text(rating, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(rating, color = CinemaText, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -126,13 +148,11 @@ fun RatingBadge(rating: String?, modifier: Modifier = Modifier) {
 fun QualityBadge(quality: String?, modifier: Modifier = Modifier) {
     if (quality.isNullOrBlank()) return
     Text(
-        text = quality.uppercase(),
-        color = MaterialTheme.colorScheme.onPrimary,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
+        text = quality,
+        color = CinemaText,
+        style = MaterialTheme.typography.labelMedium,
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(Primary)
+            .background(CinemaControl, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 5.dp, vertical = 2.dp),
     )
 }
@@ -145,35 +165,25 @@ fun MoviePosterCard(
     showTitle: Boolean = true,
     progress: Float? = null,
     subtitle: String? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
+    val shape = MaterialTheme.shapes.medium
     Column(
         modifier = modifier
-            .shadow(5.dp, RoundedCornerShape(16.dp), clip = false)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(BorderStroke(1.dp, Outline.copy(alpha = 0.25f)), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
+                .aspectRatio(PosterRatio)
+                .clip(shape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
         ) {
             PosterImage(
                 url = movie.poster,
-                contentDescription = movie.title,
                 modifier = Modifier.fillMaxSize(),
                 headers = movie.posterHeaders,
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0x66000000)),
-                            startY = 220f,
-                        )
-                    )
             )
             RatingBadge(
                 rating = movie.rating,
@@ -187,44 +197,38 @@ fun MoviePosterCard(
                     .align(Alignment.BottomStart)
                     .padding(6.dp),
             )
-            if (progress != null && progress > 0f) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(Color(0x55000000))
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(3.dp)
-                            .background(Primary)
-                    )
+            if (progress != null) {
+                LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Space.sm).height(4.dp),
+                    color = CinemaText, trackColor = CinemaControl)
+            }
+            if (onRemove != null) {
+                FilledTonalIconButton(onClick = onRemove, modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs)) {
+                    Icon(Icons.Filled.Favorite, stringResource(R.string.favorite_remove), modifier = Modifier.size(Space.icon))
                 }
             }
         }
         if (showTitle) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.sm))
             Text(
                 text = movie.title,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = Space.xs),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!subtitle.isNullOrBlank()) {
+            val metadata = subtitle ?: listOfNotNull(movie.year, movie.genres.firstOrNull()).joinToString(" · ")
+            if (metadata.isNotBlank()) {
                 Text(
-                    text = subtitle,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    text = metadata,
+                    modifier = Modifier.padding(horizontal = Space.xs, vertical = Space.xs),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -237,20 +241,20 @@ fun SectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = Space.gutter, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onClickSeeAll != null) {
             TextButton(onClick = onClickSeeAll) {
-                Text("See all", color = TextSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.see_all))
                 Icon(
-                    Icons.Filled.ArrowForward,
+                    Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = TextSecondary,
                     modifier = Modifier.size(14.dp),
@@ -268,17 +272,17 @@ fun MovieRowSection(
     onSeeAll: (() -> Unit)? = null,
 ) {
     if (movies.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         SectionHeader(title, onSeeAll)
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = Space.gutter),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {
             items(movies, key = { it.slug }) { movie ->
                 MoviePosterCard(
                     movie = movie,
                     onClick = { onMovieClick(movie) },
-                    modifier = Modifier.width(124.dp),
+                    modifier = Modifier.width(ShelfPosterWidth),
                 )
             }
         }
@@ -293,13 +297,14 @@ fun MovieGrid(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    onRemove: ((MovieCard) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 108.dp),
+        columns = GridCells.Adaptive(minSize = PosterMinWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.gutter),
     ) {
         if (header != null) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -307,7 +312,7 @@ fun MovieGrid(
             }
         }
         items(movies, key = { it.slug }) { movie ->
-            MoviePosterCard(movie = movie, onClick = { onMovieClick(movie) })
+            MoviePosterCard(movie = movie, onClick = { onMovieClick(movie) }, onRemove = onRemove?.let { callback -> { callback(movie) } })
         }
         if (footer != null) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -318,7 +323,7 @@ fun MovieGrid(
 }
 
 @Composable
-fun LoadingState(message: String = "Loading…", modifier: Modifier = Modifier) {
+fun LoadingState(message: String = stringResource(R.string.loading), modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Primary, strokeWidth = 3.dp)
@@ -330,40 +335,36 @@ fun LoadingState(message: String = "Loading…", modifier: Modifier = Modifier) 
 
 @Composable
 fun ErrorState(
-    message: String,
+    @androidx.annotation.StringRes message: Int,
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "Something went wrong",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            if (onRetry != null) {
-                Spacer(Modifier.height(14.dp))
-                TextButton(onClick = onRetry) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = Primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Retry", color = Primary)
-                }
+    EmptyState(stringResource(message), modifier, title = stringResource(R.string.something_wrong), icon = Icons.Filled.CloudOff) {
+        if (onRetry != null) {
+            androidx.compose.material3.FilledTonalButton(onClick = onRetry) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(Space.icon))
+                Spacer(Modifier.width(Space.sm))
+                Text(stringResource(R.string.retry))
             }
         }
     }
 }
 
 @Composable
-fun EmptyState(message: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyLarge)
+fun EmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    icon: ImageVector = Icons.Filled.Movie,
+    action: @Composable () -> Unit = {},
+) {
+    Box(modifier.fillMaxSize().padding(Space.lg), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconWell(icon)
+            if (title != null) Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            action()
+        }
     }
 }
 
@@ -375,22 +376,12 @@ fun ChipLabel(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(50),
-        color = if (selected) Primary else SurfaceElevated,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else TextSecondary,
-        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, Outline),
-        modifier = modifier.heightIn(min = 48.dp),
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-        )
-    }
+    val colors = MaterialTheme.colorScheme
+    FilterChip(selected = selected, onClick = onClick, enabled = enabled,
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer),
+        border = FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = colors.outlineVariant),
+        modifier = modifier.heightIn(min = Space.target),
+        label = { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = Space.xs)) })
 }
 
 @Composable

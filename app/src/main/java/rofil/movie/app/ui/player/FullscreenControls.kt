@@ -25,8 +25,8 @@ fun playbackSwitchPosition(positionMs: Long, sameEpisode: Boolean): Long =
     if (sameEpisode) positionMs.coerceAtLeast(0) else 0L
 
 /** Values match Media3 AspectRatioFrameLayout; UI changes never rebuild the player. */
-enum class VideoResizeMode(val label: String, val value: Int) {
-    Fit("Sesuaikan", 0), Fill("Isi layar", 3), Zoom("Perbesar", 4);
+enum class VideoResizeMode(val value: Int) {
+    Fit(0), Fill(3), Zoom(4);
     fun next() = entries[(ordinal + 1) % entries.size]
 }
 

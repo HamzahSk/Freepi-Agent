@@ -6,15 +6,26 @@ import kotlin.math.min
 import kotlin.math.pow
 import org.junit.Assert.*
 import org.junit.Test
+import rofil.movie.app.data.AppLanguage
 import rofil.movie.app.data.ThemeMode
+import java.util.Locale
 import rofil.movie.app.ui.theme.DarkScheme
 import rofil.movie.app.ui.theme.LightScheme
 
 class AppearanceTest {
-    @Test fun systemIsTheDefaultIncludingUnknownStoredValues() {
-        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStored(null))
-        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStored("unsupported"))
+    @Test fun darkIsTheDefaultAndExistingOverridesSurvive() {
+        assertEquals(ThemeMode.DARK, ThemeMode.fromStored(null))
+        assertEquals(ThemeMode.DARK, ThemeMode.fromStored("unsupported"))
         ThemeMode.entries.forEach { assertEquals(it, ThemeMode.fromStored(it.name)) }
+    }
+
+    @Test fun languageSupportsIndonesianSystemLocaleEnglishFallbackAndPersistedOverride() {
+        val indonesia = Locale.forLanguageTag("id-ID")
+        assertEquals(AppLanguage.INDONESIAN, AppLanguage.fromStored(null, indonesia))
+        assertEquals(AppLanguage.INDONESIAN, AppLanguage.fromStored(null, Locale("in", "ID")))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromStored("unsupported", Locale.JAPAN))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromStored("en", indonesia))
+        assertEquals(AppLanguage.INDONESIAN, AppLanguage.fromStored("id", Locale.US))
     }
 
     @Test fun explicitThemeOverridesSystemAndSystemFollowsBothModes() {
@@ -33,7 +44,12 @@ class AppearanceTest {
                 scheme.onSurface to scheme.surface,
                 scheme.onSurfaceVariant to scheme.surfaceVariant,
                 scheme.onSurfaceVariant to scheme.surfaceContainer,
+                scheme.onSurfaceVariant to scheme.surfaceContainerHigh,
                 scheme.onPrimary to scheme.primary,
+                scheme.onPrimaryContainer to scheme.primaryContainer,
+                scheme.onSecondaryContainer to scheme.secondaryContainer,
+                scheme.onTertiaryContainer to scheme.tertiaryContainer,
+                scheme.onErrorContainer to scheme.errorContainer,
                 scheme.primary to scheme.background,
             ).forEach { (text, surface) -> assertTrue("Contrast $text / $surface", contrast(text, surface) >= 4.5) }
         }

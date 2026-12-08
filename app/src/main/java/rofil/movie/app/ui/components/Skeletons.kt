@@ -3,13 +3,11 @@ package rofil.movie.app.ui.components
 import android.animation.ValueAnimator
 import android.os.Build
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -21,8 +19,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import rofil.movie.app.R
+import rofil.movie.app.ui.theme.CinemaMuted
+import rofil.movie.app.ui.theme.PosterRatio
+import rofil.movie.app.ui.theme.Space
 import rofil.movie.app.ui.theme.SurfaceElevated
-import rofil.movie.app.ui.theme.TextSecondary
 
 private val LocalPulse = staticCompositionLocalOf<State<Float>> { mutableStateOf(0.65f) }
 
@@ -52,7 +54,7 @@ fun SkeletonBlock(modifier: Modifier = Modifier) {
 @Composable
 fun PosterSkeleton(modifier: Modifier = Modifier) {
     Column(modifier) {
-        SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+        SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(PosterRatio))
         Spacer(Modifier.height(6.dp))
         SkeletonBlock(Modifier.fillMaxWidth(0.9f).height(14.dp))
         Spacer(Modifier.height(5.dp))
@@ -61,28 +63,28 @@ fun PosterSkeleton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SkeletonPosterRow(label: String = "Loading more titles") {
+fun SkeletonPosterRow(label: String = stringResource(R.string.loading_more)) {
     SkeletonLoading(label) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(5) { PosterSkeleton(Modifier.width(124.dp)) }
+        LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            items(5) { PosterSkeleton(Modifier.width(ShelfPosterWidth)) }
         }
     }
 }
 
 @Composable
-fun MovieGridSkeleton(label: String = "Loading titles") {
+fun MovieGridSkeleton(label: String = stringResource(R.string.loading_titles)) {
     SkeletonLoading(label) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(108.dp), modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            columns = GridCells.Adaptive(PosterMinWidth), modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(Space.gutter),
+            horizontalArrangement = Arrangement.spacedBy(Space.md), verticalArrangement = Arrangement.spacedBy(Space.gutter),
         ) { items(12) { PosterSkeleton() } }
     }
 }
 
 @Composable
 fun FilterSkeleton() {
-    SkeletonLoading("Loading filter options") {
+    SkeletonLoading(stringResource(R.string.filter_loading)) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(3) { SkeletonBlock(Modifier.weight(1f).height(32.dp)) }
         }
@@ -94,8 +96,8 @@ fun HomeSkeleton(header: @Composable () -> Unit, continueWatching: @Composable (
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
         item { header() }
         item {
-            SkeletonLoading("Loading featured title") {
-                Box(Modifier.fillMaxWidth().height(420.dp).padding(horizontal = 12.dp)) {
+            SkeletonLoading(stringResource(R.string.loading_featured)) {
+                Box(Modifier.fillMaxWidth().height(340.dp).padding(horizontal = Space.gutter)) {
                     SkeletonBlock(Modifier.fillMaxSize())
                     Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
                         SkeletonBlock(Modifier.width(130.dp).height(14.dp))
@@ -110,8 +112,8 @@ fun HomeSkeleton(header: @Composable () -> Unit, continueWatching: @Composable (
         item { continueWatching() }
         items(3) { index ->
             Column {
-                SectionHeader(listOf("Popular now", "New releases", "Recommended for you")[index])
-                SkeletonPosterRow("Loading movie section")
+                SectionHeader(stringResource(listOf(R.string.popular, R.string.new_releases, R.string.recommended)[index]))
+                SkeletonPosterRow(stringResource(R.string.loading_shelf))
             }
         }
     }
@@ -121,8 +123,8 @@ fun HomeSkeleton(header: @Composable () -> Unit, continueWatching: @Composable (
 fun DetailSkeleton(backButton: @Composable () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(470.dp)) {
-                SkeletonLoading("Loading title details") {
+            Box(Modifier.fillMaxWidth().height(260.dp)) {
+                SkeletonLoading(stringResource(R.string.loading_details)) {
                     Box(Modifier.fillMaxSize()) {
                         SkeletonBlock(Modifier.fillMaxSize())
                         Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.Bottom) {
@@ -140,29 +142,30 @@ fun DetailSkeleton(backButton: @Composable () -> Unit) {
             }
         }
         item {
-            SkeletonLoading("Loading synopsis") {
+            SkeletonLoading(stringResource(R.string.loading_synopsis)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkeletonBlock(Modifier.fillMaxWidth().height(48.dp))
                     repeat(4) { SkeletonBlock(Modifier.fillMaxWidth(if (it == 3) 0.65f else 1f).height(14.dp)) }
                 }
             }
         }
-        item { SectionHeader("Cast"); FilterSkeleton() }
-        item { SectionHeader("Stream providers"); FilterSkeleton() }
-        item { SectionHeader("You may also like"); SkeletonPosterRow() }
+        item { SectionHeader(stringResource(R.string.cast)); FilterSkeleton() }
+        item { SectionHeader(stringResource(R.string.stream_providers)); FilterSkeleton() }
+        item { SectionHeader(stringResource(R.string.more_like_this)); SkeletonPosterRow() }
     }
 }
 
 @Composable
-fun PlayerLoading(message: String, modifier: Modifier = Modifier) {
+fun PlayerLoading(message: String, modifier: Modifier = Modifier, validating: Boolean = true) {
     Column(modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        SkeletonLoading("Initializing player") {
+        SkeletonLoading(stringResource(R.string.player_initializing)) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(5) { index -> SkeletonBlock(Modifier.width(5.dp).height((16 + (2 - kotlin.math.abs(2 - index)) * 10).dp)) }
             }
         }
         Spacer(Modifier.height(14.dp))
         Text(message, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-        Text("Playback starts after a source is validated", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+        if (validating) Text(stringResource(R.string.player_validation), color = CinemaMuted, style = MaterialTheme.typography.labelSmall,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

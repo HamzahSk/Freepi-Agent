@@ -1,0 +1,33 @@
+package rofil.movie.app.ui.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+object Space {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val gutter = 16.dp
+    val lg = 24.dp
+    val xl = 32.dp
+    val target = 48.dp
+    val icon = 20.dp
+}
+
+internal val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
+
+internal val CinemaInk = Color(0xFF101824)
+internal val CinemaText = Color(0xFFF1F5FA)
+internal val CinemaMuted = Color(0xFFC6D3E2)
+internal val CinemaGold = Color(0xFFFFD588)
+internal val CinemaControl = Color(0xD6243042)
+internal val CinemaAccent = Color(0xFFA6CEF8)
+internal const val PosterRatio = 2f / 3f
