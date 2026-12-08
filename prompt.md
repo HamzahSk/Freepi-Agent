@@ -215,4 +215,5 @@ Berikan laporan ringkas tetapi spesifik:
 
 **Prioritas utama:** hasil akhir harus terasa seperti aplikasi streaming modern yang dirancang dengan sengaja — visualnya punya depth, nyaman, chill, rapi, konsisten, dan tidak flat. Jangan hanya mengganti warna, radius, atau ukuran tombol. Lakukan redesign berdasarkan audit seluruh aplikasi dan validasi hasilnya secara visual.
 
+
  <codex>

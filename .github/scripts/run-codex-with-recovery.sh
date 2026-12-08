@@ -13,7 +13,7 @@ run_label="${GITHUB_RUN_ATTEMPT:-local}"
 execution_log="$state_dir/execution-$run_label.log"
 
 # Codex is told to read prompt.md itself instead of receiving its contents.
-base_prompt="${CODEX_BASE_PROMPT:-Baca file prompt.md di root repository ini, lalu lakukan task-nya (read prompt.md and do the task it describes). Ikuti seluruh instruksi di dalam file tersebut. Tag kontrol seperti <codex>, <codex: session_id>, <freepi>, atau <freepi: session_id> adalah penanda CI — abaikan dan jangan diubah.}"
+base_prompt="${CODEX_BASE_PROMPT:-read prompt.md and do the task it describes.}"
 explicit_session_id="${CODEX_RESUME_SESSION_ID:-}"
 
 : "${CODEX_HOME:?CODEX_HOME must point to a persistent directory for session recovery}"
