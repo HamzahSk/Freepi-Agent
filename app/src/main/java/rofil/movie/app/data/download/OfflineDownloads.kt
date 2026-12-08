@@ -41,12 +41,12 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         val metadata = JSONObject(String(request.data))
         val headers = metadata.getJSONObject("headers").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
         val public = mirror(request)
-        public.root(request.uri.toString(), request.mimeType)
         val upstream = androidx.media3.datasource.DataSource.Factory {
             val delegate = OkHttpDataSource.Factory(http).setDefaultRequestProperties(headers).createDataSource()
             object : androidx.media3.datasource.DataSource by delegate {
                 override fun open(spec: androidx.media3.datasource.DataSpec): Long {
-                    public.register(spec.key ?: spec.uri.toString())
+                    try { public.register(spec.key ?: spec.uri.toString()) }
+                    catch (e: SecurityException) { throw java.io.IOException("Public download storage permission was revoked", e) }
                     return delegate.open(spec)
                 }
             }
@@ -56,13 +56,18 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         val delegate = DefaultDownloaderFactory(factory, java.util.concurrent.Executor { it.run() }).createDownloader(request)
         object : Downloader {
             override fun download(listener: Downloader.ProgressListener?) {
-                var lastSync = 0L
-                delegate.download { total, bytes, percent ->
-                    listener?.onProgress(total, bytes, percent)
-                    val now = System.currentTimeMillis()
-                    if (now - lastSync > 1000) { public.sync(); lastSync = now }
+                try {
+                    public.root(request.uri.toString(), request.mimeType)
+                    var lastSync = 0L
+                    delegate.download { total, bytes, percent ->
+                        listener?.onProgress(total, bytes, percent)
+                        val now = System.currentTimeMillis()
+                        if (now - lastSync > 1000) { public.sync(); lastSync = now }
+                    }
+                    public.sync(complete = true)
+                } catch (e: SecurityException) {
+                    throw java.io.IOException("Public download storage permission was revoked", e)
                 }
-                public.sync(complete = true)
             }
             override fun cancel() = delegate.cancel()
             override fun remove() { public.remove(); delegate.remove(); mirrors.remove(request.id) }
@@ -93,6 +98,10 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         }
     }
     suspend fun enqueue(detail: MovieDetail, stream: ResolvedStream) {
+        if (!DownloadPermissions.canExport(android.os.Build.VERSION.SDK_INT,
+                androidx.core.content.ContextCompat.checkSelfPermission(context, DownloadPermissions.STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            throw SecurityException("Storage permission is required for Download/moviro")
+        }
         require(detail.downloadSupported && detail.contentType != "Live" && !stream.isLive) { "Download is available only for supported VOD" }
         require(stream.mimeType in setOf("video/mp4", "application/x-mpegURL", "application/vnd.apple.mpegurl")) { "DASH/DRM offline is unavailable" }
         require(stream.audioTracks.isEmpty()) { "Offline download of separate audio tracks is unavailable" }

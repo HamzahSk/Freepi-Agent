@@ -1,24 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Session ID: 01a25576-0d10-7782-b1cb-dbd55a7a25f5
+Session ID: 01a255c0-13d1-71a0-8b48-d2312e93c7c2
 Last status: completed
 
 Final Codex response:
-Perubahan diterapkan:
+Perubahan sudah diterapkan:
 
-- Seluruh kandidat server ekstensi dipertahankan beserta kualitas, tipe stream, Referer/header, subtitle, dan audio. `Qualities.Unknown=400` tidak lagi ditampilkan sebagai `400p`.
-- Player memperbarui pilihan kualitas sesuai track server aktif.
-- Dialog download menyediakan pilihan server dan kualitas asli ekstensi/manifest.
-- MP4 dan HLS VOD clear/AES-128 mendukung unduhan bertahap, pause/resume/delete, ekspor ke `Download/moviro`, serta tonton selama unduhan melalui cache Media3.
+- **Detail:** mengikuti referensi, kontrol inline satu baris dengan ±15 detik dan timer tunggal, tiga tombol aksi, episode aktif, serta cerita expandable. Tombol Play besar dan daftar server dihapus.
+- **Fullscreen:** immersive system bars, auto-hide 3,5 detik, lock/unlock, rotasi Landscape/Portrait/Auto, serta menu episode, speed, subtitle/audio, kualitas, dan server. Posisi dan pause dipertahankan saat berganti server.
+- **Download:** izin storage API ≤28, MediaStore API ≥29, notifikasi API ≥33, serta penjelasan penolakan dan akses ke pengaturan.
 
-Verifikasi:
+Verifikasi: **77 test terfokus lulus**, build debug dan instrumentation berhasil, serta npm test lulus. Suite penuh: **146/152 lulus**; enam kegagalan lama terkait capture LK21 yang hilang. Pengujian perangkat belum dijalankan.
 
-- **70 test terfokus lulus.**
-- Suite penuh: **139/145 lulus**; enam kegagalan historis akibat capture LK21 yang tidak tersedia.
-- `assembleDebug` dan `assembleDebugAndroidTest` berhasil.
-- Regresi npm dan audit integritas **26 bundel CS3** berhasil.
+[Unduh APK debug](/home/runner/work/Freepi-Agent/Freepi-Agent/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk)
 
-Batas penting: playback menggunakan cache privat yang disalin bertahap ke folder publik, sehingga membutuhkan ruang tambahan. MP4 dengan `moov` di akhir dapat menunggu unduhan selesai. Playback perangkat, MediaStore, dan portabilitas HLS publik belum diverifikasi; DASH/DRM offline serta audio terpisah belum didukung.
-
-[Laporan audit dan daftar file perubahan](/home/runner/work/Freepi-Agent/Freepi-Agent/docs/STREAM_DOWNLOAD_AUDIT_2026-12-08.md) · [APK debug arm64](/home/runner/work/Freepi-Agent/Freepi-Agent/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk)
+[Laporan lengkap dan daftar 14 file yang diubah](/home/runner/work/Freepi-Agent/Freepi-Agent/docs/DETAIL_PLAYER_DOWNLOAD_2026-12-08.md)

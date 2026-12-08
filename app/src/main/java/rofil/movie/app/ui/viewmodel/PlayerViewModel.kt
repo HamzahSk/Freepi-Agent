@@ -54,6 +54,8 @@ data class PlayerUiState(
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
     val selectedSubtitleId: String? = null,
+    val audioOptions: List<SubtitleOption> = emptyList(),
+    val selectedAudioId: String? = null,
     val controlsVisible: Boolean = true,
 )
 
@@ -79,13 +81,14 @@ class PlayerViewModel(
     val player: ExoPlayer = ExoPlayer.Builder(appContext)
         .setMediaSourceFactory(mediaSourceFactory)
         .setHandleAudioBecomingNoisy(true)
-        .setSeekBackIncrementMs(10_000)
-        .setSeekForwardIncrementMs(10_000)
+        .setSeekBackIncrementMs(15_000)
+        .setSeekForwardIncrementMs(15_000)
         .build()
 
     private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    private var currentSlug = slug
     private val rejectedUrls = mutableSetOf<String>()
     private var fallbackCount = 0
     private var resolveJob: Job? = null
@@ -109,8 +112,8 @@ class PlayerViewModel(
                     val duration = player.duration.takeIf { it > 0 } ?: _state.value.durationMs
                     if (!resumeApplied) {
                         resumeApplied = true
-                        if (resumePositionMs > 10_000 && duration > 0 &&
-                            resumePositionMs < duration - 10_000
+                        if (resumePositionMs > 0 && duration > 0 &&
+                            resumePositionMs < duration
                         ) {
                             player.seekTo(resumePositionMs)
                         }
@@ -137,7 +140,7 @@ class PlayerViewModel(
                     rejectedUrls += failed.url
                     failed.candidateUrl?.let { rejectedUrls += it }
                     fallbackCount++
-                    resumePositionMs = player.currentPosition.coerceAtLeast(0)
+                    resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
                     resolveAndPlay(_state.value.sourceIndex, preserveFallback = true)
                     return
                 }
@@ -162,13 +165,13 @@ class PlayerViewModel(
         load(_state.value.sourceIndex)
     }
 
-    private fun load(index: Int) {
+    private fun load(index: Int, episodeSlug: String = currentSlug) {
         loadJob?.cancel()
         progressJob?.cancel()
         _state.value = _state.value.copy(loadingDetail = true, error = null)
         loadJob = viewModelScope.launch {
             try {
-                var detail = repository.detail(slug)
+                var detail = repository.detail(episodeSlug)
                 // A series hub (TVSeries) page lists no direct player sources;
                 // the playable content lives on the first episode page.
                 if (detail.sources.isEmpty()) {
@@ -237,6 +240,7 @@ class PlayerViewModel(
             qualities = emptyList(),
             subtitleOptions = emptyList(),
             selectedSubtitleId = null,
+            audioOptions = emptyList(), selectedAudioId = null,
         )
         resolveJob = viewModelScope.launch {
             try {
@@ -305,7 +309,7 @@ class PlayerViewModel(
                 .createMediaSource(MediaItem.fromUri(track.url))
         }
         val mediaSource = if (audio.isEmpty()) primary else androidx.media3.exoplayer.source.MergingMediaSource(primary, *audio.toTypedArray())
-        player.setMediaSource(mediaSource)
+        player.setMediaSource(mediaSource, resumePositionMs.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady = playAfterPrepare
         _state.value = _state.value.copy(
@@ -329,18 +333,30 @@ class PlayerViewModel(
             }
         }
         textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-        textGroups.forEachIndexed { index, group ->
-            for (i in 0 until group.length) {
-                val format = group.getTrackFormat(i)
-                val label = format.label
-                    ?: format.language
-                    ?: "Subtitle ${index + 1}"
-                texts.add(SubtitleOption("text-$index", label))
+        val audio = ArrayList<SubtitleOption>()
+        var selectedText: String? = null
+        var selectedAudio: String? = null
+        tracks.groups.forEachIndexed { groupIndex, group ->
+            if (group.type == C.TRACK_TYPE_TEXT || group.type == C.TRACK_TYPE_AUDIO) {
+                for (i in 0 until group.length) if (group.isTrackSupported(i)) {
+                    val format = group.getTrackFormat(i)
+                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language ?: "Track ${i + 1}")
+                    if (group.type == C.TRACK_TYPE_TEXT) {
+                        texts.add(option)
+                        if (group.isTrackSelected(i)) selectedText = option.id
+                    } else {
+                        audio.add(option)
+                        if (group.isTrackSelected(i)) selectedAudio = option.id
+                    }
+                }
             }
         }
         _state.value = _state.value.copy(
             qualities = qualities.values.sortedByDescending { it.height },
-            subtitleOptions = texts.distinctBy { it.id },
+            subtitleOptions = texts,
+            audioOptions = audio,
+            selectedSubtitleId = selectedText,
+            selectedAudioId = selectedAudio,
         )
     }
 
@@ -416,13 +432,13 @@ class PlayerViewModel(
             return
         }
         if (index == _state.value.sourceIndex && _state.value.resolved != null) return
-        resumePositionMs = player.currentPosition.coerceAtLeast(0)
+        resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
         playAfterPrepare = player.playWhenReady
         resolveAndPlay(index)
     }
 
     fun selectCandidate(candidate: rofil.movie.app.data.model.StreamCandidate) {
-        resumePositionMs = player.currentPosition.coerceAtLeast(0)
+        resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
         playAfterPrepare = player.playWhenReady
         resolveAndPlay(_state.value.sourceIndex, candidate = candidate)
     }
@@ -430,7 +446,7 @@ class PlayerViewModel(
     fun retry() {
         if (_state.value.detail == null) load(_state.value.sourceIndex)
         else {
-            resumePositionMs = player.currentPosition.coerceAtLeast(0)
+            resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
             resolveAndPlay(_state.value.sourceIndex)
         }
     }
@@ -459,15 +475,38 @@ class PlayerViewModel(
             builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
         } else {
-            val index = id.removePrefix("text-").toIntOrNull()
-            val group = index?.let { textGroups.getOrNull(it) }
-            if (group != null) {
+            val parts = id.split(":").mapNotNull { it.toIntOrNull() }
+            val group = parts.firstOrNull()?.let { player.currentTracks.groups.getOrNull(it) }
+            if (group != null && parts.size == 2 && group.type == C.TRACK_TYPE_TEXT) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1]))
             }
         }
         player.trackSelectionParameters = builder.build()
         _state.value = _state.value.copy(selectedSubtitleId = id)
+    }
+
+    fun selectAudio(id: String) {
+        val parts = id.split(":").mapNotNull { it.toIntOrNull() }
+        val group = parts.firstOrNull()?.let { player.currentTracks.groups.getOrNull(it) } ?: return
+        if (parts.size != 2 || group.type != C.TRACK_TYPE_AUDIO) return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1])).build()
+        _state.value = _state.value.copy(selectedAudioId = id)
+    }
+
+    fun openEpisode(episodeSlug: String) {
+        if (episodeSlug == _state.value.detail?.slug) return
+        saveProgress(force = true)
+        currentSlug = episodeSlug
+        resolveJob?.cancel()
+        player.stop()
+        player.clearMediaItems()
+        resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, false)
+        resumeApplied = false
+        playAfterPrepare = true
+        _state.value = PlayerUiState(started = true)
+        load(0, episodeSlug)
     }
 
     fun setControlsVisible(visible: Boolean) {

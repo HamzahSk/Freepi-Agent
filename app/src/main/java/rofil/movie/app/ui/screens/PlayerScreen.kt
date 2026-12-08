@@ -6,7 +6,6 @@ import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,14 +30,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -89,45 +90,51 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val landscape = true
+    var controls by remember { mutableStateOf(rofil.movie.app.ui.player.FullscreenControls()) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var showEpisodes by remember { mutableStateOf(false) }
+    val landscape = controls.rotation == rofil.movie.app.ui.player.PlayerRotation.Landscape
     var showSpeed by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showSubtitles by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
 
     BackHandler {
-        viewModel.saveProgress(force = true)
-        onBack()
+        if (!controls.locked) { viewModel.saveProgress(force = true); onBack() }
     }
 
     DisposableEffect(Unit) {
         val previousOrientation = activity?.requestedOrientation
         val window = activity?.window
+        val previousCutout = if (android.os.Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
+        if (android.os.Build.VERSION.SDK_INT >= 28) window?.attributes = window?.attributes?.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         controller?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
+            if (android.os.Build.VERSION.SDK_INT >= 28 && previousCutout != null) window?.attributes = window?.attributes?.apply { layoutInDisplayCutoutMode = previousCutout }
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
-    LaunchedEffect(landscape) {
-        activity?.requestedOrientation = if (landscape) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    LaunchedEffect(controls.rotation) {
+        activity?.requestedOrientation = when (controls.rotation) {
+            rofil.movie.app.ui.player.PlayerRotation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            rofil.movie.app.ui.player.PlayerRotation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            rofil.movie.app.ui.player.PlayerRotation.Auto -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }
-
-    // Auto-hide the controls during playback.
-    LaunchedEffect(state.controlsVisible, state.isPlaying) {
-        if (state.controlsVisible && state.isPlaying) {
+    val busy = showSpeed || showQuality || showSubtitles || showSources || showEpisodes || scrubbing || state.resolving || state.buffering || state.error != null
+    LaunchedEffect(controls.visible, controls.interaction, controls.locked, state.isPlaying, busy) {
+        if (controls.visible) {
             delay(3_500)
-            viewModel.setControlsVisible(false)
+            controls = controls.timeout(state.isPlaying, busy)
         }
     }
 
@@ -135,10 +142,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { viewModel.setControlsVisible(!state.controlsVisible) }
     ) {
         rofil.movie.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize())
 
@@ -149,7 +152,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                ) { viewModel.setControlsVisible(!state.controlsVisible) }
+                ) { controls = controls.touch() }
         )
 
         if (state.error == null && (state.resolving || state.buffering || state.loadingDetail)) {
@@ -169,7 +172,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             }
         }
 
-        if (state.error != null && !state.resolving) {
+        if (!controls.locked && state.error != null && !state.resolving) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -206,7 +209,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
         }
 
         AnimatedVisibility(
-            visible = state.controlsVisible || state.loadingDetail || state.resolving || state.error != null,
+            visible = !controls.locked && (controls.visible || state.error != null),
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -250,6 +253,12 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
+                    IconButton(onClick = { controls = controls.rotate() }) {
+                        Icon(Icons.Filled.ScreenRotation, "Rotate: ${controls.rotation}", tint = Color.White)
+                    }
+                }
+                IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp).background(Color(0x99000000), RoundedCornerShape(50))) {
+                    Icon(Icons.Filled.Lock, "Lock screen", tint = Color.White)
                 }
 
                 // Transport controls appear only once playback is ready for interaction.
@@ -258,17 +267,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     horizontalArrangement = Arrangement.spacedBy(26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LargeRoundButton(Icons.Filled.Replay10, "Back 10 seconds") {
-                        viewModel.seekBy(-10_000)
+                    SeekRoundButton("−15s") {
+                        controls = controls.interact(); viewModel.seekBy(-15_000)
                     }
                     LargeRoundButton(
                         if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         if (state.isPlaying) "Pause" else "Play",
                         size = 68.dp,
                         background = Primary,
-                    ) { viewModel.togglePlay() }
-                    LargeRoundButton(Icons.Filled.Forward10, "Forward 10 seconds") {
-                        viewModel.seekBy(10_000)
+                    ) { controls = controls.interact(); viewModel.togglePlay() }
+                    SeekRoundButton("+15s") {
+                        controls = controls.interact(); viewModel.seekBy(15_000)
                     }
                 }
 
@@ -285,7 +294,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         .padding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues())
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    var scrubbing by remember { mutableStateOf(false) }
                     var scrubPosition by remember { mutableLongStateOf(0L) }
                     val duration = state.durationMs.coerceAtLeast(1L)
                     val sliderValue = if (scrubbing) scrubPosition else state.positionMs
@@ -293,6 +301,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         value = sliderValue.coerceIn(0, duration).toFloat(),
                         onValueChange = {
                             scrubbing = true
+                            controls = controls.interact()
                             scrubPosition = it.toLong()
                         },
                         onValueChangeFinished = {
@@ -314,29 +323,34 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ControlIcon(
-                            icon = Icons.Filled.Speed,
-                            label = "${state.speed}x",
-                            enabled = state.resolved != null && !state.resolving,
-                        ) { showSpeed = true }
-                        ControlIcon(
-                            icon = Icons.Filled.HighQuality,
-                            label = if (state.resolving || state.loadingDetail) "Quality…" else state.selectedQualityHeight?.let { "${it}p" } ?: "Auto",
-                            enabled = state.qualities.isNotEmpty() && !state.resolving,
-                        ) { showQuality = true }
-                        ControlIcon(
-                            icon = Icons.Filled.Subtitles,
-                            label = if (state.resolving || state.loadingDetail) "Subtitles…" else if (state.selectedSubtitleId == null) "CC" else "CC on",
-                            enabled = state.subtitleOptions.isNotEmpty() && !state.resolving,
-                        ) { showSubtitles = true }
-                        ControlIcon(
-                            icon = Icons.Filled.SwapHoriz,
-                            label = "Source",
-                            enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
-                        ) { showSources = true }
+                        IconButton(onClick = { showEpisodes = true }, enabled = !state.detail?.series?.seasons.isNullOrEmpty()) {
+                            Icon(Icons.Filled.PlaylistPlay, "Episodes", tint = if (!state.detail?.series?.seasons.isNullOrEmpty()) Color.White else Color.Gray)
+                        }
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            ControlIcon(
+                                icon = Icons.Filled.Speed,
+                                label = "${state.speed}x",
+                                enabled = state.resolved != null && !state.resolving,
+                            ) { showSpeed = true }
+                            ControlIcon(
+                                icon = Icons.Filled.Subtitles,
+                                label = if (state.resolving || state.loadingDetail) "Subtitles…" else if (state.selectedSubtitleId == null) "CC" else "CC on",
+                                enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1) && !state.resolving,
+                            ) { showSubtitles = true }
+                            ControlIcon(
+                                icon = Icons.Filled.HighQuality,
+                                label = if (state.resolving || state.loadingDetail) "Quality…" else state.selectedQualityHeight?.let { "${it}p" } ?: "Auto",
+                                enabled = (state.qualities.isNotEmpty() || state.candidates.isNotEmpty()) && !state.resolving,
+                            ) { showQuality = true }
+                            ControlIcon(
+                                icon = Icons.Filled.SwapHoriz,
+                                label = "Server",
+                                enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
+                            ) { showSources = true }
+                        }
                         IconButton(onClick = { viewModel.saveProgress(force = true); onBack() }) {
                             Icon(
                                 if (landscape) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
@@ -348,6 +362,18 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                 }
             }
         }
+        AnimatedVisibility(visible = controls.locked && controls.visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart).padding(12.dp)) {
+            IconButton(onClick = { controls = controls.unlock() }, modifier = Modifier.background(Color(0xCC000000), RoundedCornerShape(50))) {
+                Icon(Icons.Filled.LockOpen, "Unlock screen", tint = Color.White)
+            }
+        }
+    }
+
+    if (showEpisodes) {
+        val detail = state.detail
+        OptionDialog(title = "Episodes", options = detail?.series?.seasons.orEmpty().flatMap { season ->
+            season.episodes.map { it.slug to "S${season.number} · Episode ${it.number} · ${it.title}" }
+        }, selected = detail?.slug.orEmpty(), onSelect = { viewModel.openEpisode(it); showEpisodes = false; controls = controls.interact() }, onDismiss = { showEpisodes = false })
     }
 
     if (showSpeed) {
@@ -364,33 +390,37 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     }
 
     if (showQuality) {
-        val options = listOf<Pair<Int?, String>>(null to "Auto") +
-            state.qualities.map { it.height to it.label }
-        OptionDialog(
-            title = "Video quality",
-            options = options,
-            selected = state.selectedQualityHeight,
-            onSelect = {
-                viewModel.selectQuality(it)
-                showQuality = false
-            },
-            onDismiss = { showQuality = false },
-        )
+        val activeServer = state.candidates.firstOrNull { it.url == state.resolved?.candidateUrl || it.url == state.resolved?.url }?.server
+        val variants = state.candidates.filter { it.server == activeServer }
+        AlertDialog(onDismissRequest = { showQuality = false }, title = { Text("Video quality") }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                TextButton(onClick = { viewModel.selectQuality(null); showQuality = false }) { Text("Auto") }
+                state.qualities.forEach { quality ->
+                    TextButton(onClick = { viewModel.selectQuality(quality.height); showQuality = false }) { Text(quality.label) }
+                }
+                variants.forEach { variant ->
+                    TextButton(onClick = { viewModel.selectCandidate(variant); showQuality = false }) { Text(variant.name + " · " + variant.qualityLabel) }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showQuality = false }) { Text("Close") } })
     }
 
     if (showSubtitles) {
-        val options = listOf<Pair<String?, String>>(null to "Off") +
-            state.subtitleOptions.map { it.id to it.label }
-        OptionDialog(
-            title = "Subtitles",
-            options = options,
-            selected = state.selectedSubtitleId,
-            onSelect = {
-                viewModel.selectSubtitle(it)
-                showSubtitles = false
-            },
-            onDismiss = { showSubtitles = false },
-        )
+        AlertDialog(onDismissRequest = { showSubtitles = false }, title = { Text("Subtitle & Audio") }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Subtitle", style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { viewModel.selectSubtitle(null) }) { Text("Off") }
+                state.subtitleOptions.forEach { option ->
+                    TextButton(onClick = { viewModel.selectSubtitle(option.id) }) { Text(option.label + if (option.id == state.selectedSubtitleId) " ✓" else "") }
+                }
+                if (state.audioOptions.size > 1) {
+                    Text("Audio", style = MaterialTheme.typography.titleSmall)
+                    state.audioOptions.forEach { option ->
+                        TextButton(onClick = { viewModel.selectAudio(option.id) }) { Text(option.label + if (option.id == state.selectedAudioId) " ✓" else "") }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showSubtitles = false }) { Text("Done") } })
     }
 
     if (showSources) {
@@ -436,6 +466,13 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                 TextButton(onClick = { showSources = false }) { Text("Close") }
             },
         )
+    }
+}
+
+@Composable
+private fun SeekRoundButton(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.size(56.dp).background(Color(0x99000000), RoundedCornerShape(50))) {
+        Text(label, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -502,7 +539,7 @@ private fun <T> OptionDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { (value, label) ->
                     Row(
                         Modifier

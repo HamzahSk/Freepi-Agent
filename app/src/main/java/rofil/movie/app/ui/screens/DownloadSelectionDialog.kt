@@ -1,7 +1,6 @@
 @file:OptIn(androidx.media3.common.util.UnstableApi::class)
 package rofil.movie.app.ui.screens
 
-import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +25,7 @@ import rofil.movie.app.data.model.*
 fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, http: OkHttpClient, downloads: OfflineDownloads, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val candidateSources = remember(detail.slug) { mutableMapOf<StreamCandidate, StreamSource>() }
     var candidates by remember(detail.slug) { mutableStateOf<List<StreamCandidate>>(emptyList()) }
     var server by remember(detail.slug) { mutableStateOf<String?>(null) }
     var selected by remember(detail.slug) { mutableStateOf<StreamCandidate?>(null) }
@@ -34,13 +34,49 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     var loading by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var permitted by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 || ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitted = it }
+    fun storageGranted() = ContextCompat.checkSelfPermission(context, DownloadPermissions.STORAGE) == PackageManager.PERMISSION_GRANTED
+    var permissionMessage by remember { mutableStateOf<String?>(null) }
+    var notificationsAsked by remember { mutableStateOf(false) }
+    var pendingSubmit by remember { mutableStateOf(false) }
+    val submit: () -> Unit = {
+        val stream = choice?.stream
+        if (stream != null && !submitting) {
+            submitting = true
+            scope.launch {
+                try { downloads.enqueue(detail, stream); onDismiss() }
+                catch (e: CancellationException) { throw e }
+                catch (_: SecurityException) { error = "Akses penyimpanan ditolak. Izinkan akses di pengaturan aplikasi, lalu coba lagi." }
+                catch (_: Exception) { error = "Download gagal dimasukkan ke antrean. Coba lagi." }
+                finally { submitting = false }
+            }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        notificationsAsked = true
+        if (!DownloadPermissions.canExport(Build.VERSION.SDK_INT, storageGranted())) {
+            permissionMessage = "Izin penyimpanan diperlukan untuk menyimpan ke Download/moviro. Coba lagi atau buka pengaturan aplikasi."
+            pendingSubmit = false
+        } else if (result[DownloadPermissions.NOTIFICATIONS] == false) {
+            permissionMessage = "Notifikasi ditolak. Unduhan tetap dapat berjalan; progres tersedia di tab Download. Anda dapat mengaktifkan notifikasi di pengaturan."
+        } else if (pendingSubmit) { pendingSubmit = false; submit() }
+    }
+    fun requestDownload() {
+        val missing = DownloadPermissions.requests(Build.VERSION.SDK_INT).filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED &&
+                (it != DownloadPermissions.NOTIFICATIONS || !notificationsAsked)
+        }
+        if (missing.isEmpty()) submit()
+        else { pendingSubmit = true; permission.launch(missing.toTypedArray()) }
+    }
     LaunchedEffect(detail.slug) {
         try {
             val result = mutableListOf<StreamCandidate>()
             detail.sources.forEach { source ->
-                try { result += repository.streamCandidates(detail, source) }
+                try {
+                    val found = repository.streamCandidates(detail, source)
+                    found.forEach { candidateSources[it] = source }
+                    result += found
+                }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { /* Other provider payloads may still resolve. */ }
             }
@@ -52,7 +88,7 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
         val candidate = selected ?: return@LaunchedEffect
         choices = emptyList(); choice = null; loading = true; error = null
         try {
-            val source = detail.sources.firstOrNull() ?: error("No stream source")
+            val source = candidateSources[candidate] ?: error("No stream source")
             val resolved = repository.resolve(detail, source.copy(candidate = candidate))
             choices = downloadChoices(http, resolved)
             choice = choices.firstOrNull()
@@ -81,18 +117,16 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             }
             Text("Download/moviro · Tonton dari tab Download setelah buffer awal tersedia.", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (!permitted) TextButton(onClick = { permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }) { Text("Izinkan penyimpanan") }
+            permissionMessage?.let { message ->
+                Text(message, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { requestDownload() }) { Text("Coba lagi / Lanjutkan") }
+                TextButton(onClick = {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:${context.packageName}")))
+                }) { Text("Buka pengaturan aplikasi") }
+            }
         }
     }, confirmButton = {
-        TextButton(enabled = choice != null && !loading && !submitting && permitted, onClick = {
-            val stream = choice?.stream ?: return@TextButton
-            submitting = true
-            scope.launch {
-                try { downloads.enqueue(detail, stream); onDismiss() }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { error = "Download gagal dimasukkan ke antrean. Coba lagi." }
-                finally { submitting = false }
-            }
-        }) { Text(if (submitting) "Menyiapkan…" else "Download") }
+        TextButton(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(if (submitting) "Menyiapkan…" else "Download") }
     }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text("Batal") } })
 }

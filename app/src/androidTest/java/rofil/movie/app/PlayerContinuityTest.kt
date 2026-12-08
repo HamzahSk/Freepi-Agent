@@ -88,7 +88,7 @@ class PlayerContinuityTest {
                     }
                 }
             }
-            compose.onNodeWithText("Play").performClick()
+            compose.onNodeWithContentDescription("Play / Pause").performClick()
             compose.waitUntil(15_000) { vm.state.value.durationMs > 0 && !vm.state.value.buffering && vm.state.value.resolved != null }
             compose.runOnUiThread { vm.player.pause(); vm.seekTo(7_000); vm.setSpeed(1.25f) }
             compose.waitUntil(5_000) { vm.state.value.positionMs >= 7_000 && !vm.state.value.buffering }
@@ -108,6 +108,17 @@ class PlayerContinuityTest {
                 assertEquals(1.25f, vm.player.playbackParameters.speed)
                 assertEquals(1, vm.player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.size)
             }
+            assertContinuity()
+            compose.onNodeWithContentDescription("Lock screen").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Unlock screen").performClick()
+            compose.onNodeWithContentDescription("Rotate: Landscape").performClick()
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT }
+            compose.onNodeWithContentDescription("Rotate: Portrait").performClick()
+            compose.waitUntil(5_000) { compose.activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR }
+            compose.onNodeWithContentDescription("Rotate: Auto").performClick()
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
             assertContinuity()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }

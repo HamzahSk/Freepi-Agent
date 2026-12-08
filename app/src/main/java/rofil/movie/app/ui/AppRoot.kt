@@ -272,6 +272,8 @@ fun AppRoot() {
                     },
                 )
                 val preparingDownload = false
+                val detailDownloads by container.downloads.downloads.collectAsStateWithLifecycleCompat()
+                val activePlayback by inlinePlayer.state.collectAsStateWithLifecycleCompat()
                 var downloadDetail by remember(slug) { mutableStateOf<rofil.movie.app.data.model.MovieDetail?>(null) }
                 downloadDetail?.let { detail ->
                     rofil.movie.app.ui.screens.DownloadSelectionDialog(detail, container.repository, container.playerHttpClient, container.downloads) { downloadDetail = null }
@@ -281,6 +283,8 @@ fun AppRoot() {
                     isFavorite = favorite,
                     onBack = { navController.popBackStack() },
                     downloading = preparingDownload,
+                    downloadAvailable = detailDownloads.any { it.request.id == (activePlayback.detail?.slug ?: slug) &&
+                        it.state in setOf(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, androidx.media3.exoplayer.offline.Download.STATE_QUEUED, androidx.media3.exoplayer.offline.Download.STATE_STOPPED) },
                     onWatchDownload = { detail ->
                         val download = container.downloads.snapshot().firstOrNull { it.request.id == detail.slug }
                         if (download != null && container.downloads.canPlay(download)) navController.navigate("offline/${Uri.encode(detail.slug)}")

@@ -1,68 +1,59 @@
-# Penyempurnaan UI Detail (`reference_detail_page.jpg`), Fullscreen Player Pro, & Izin Storage Download (`rofil.movie.app`)
+# Upgrade UI/UX Besar-Besaran (`ui-ux-pro-max`), Penyamaan Player Online & Offline, & Perbaikan Bug Audio Hilang (`rofil.movie.app`)
 
-Lakukan peningkatan antarmuka dan fungsionalitas pada layar **Detail**, **Inline & Fullscreen Video Player**, serta **izin penyimpanan (Storage Permission)** untuk fitur Download di `rofil.movie.app`.
+Lakukan perombakan dan peningkatan UI/UX secara menyeluruh pada aplikasi `rofil.movie.app` dengan **memanfaatkan skill `ui-ux-pro-max`** serta skill pendukung lain yang tersedia di lingkunganmu, sekaligus memperbaiki bug kritis **suara/audio menghilang**, **panel notifikasi yang belum hilang total saat fullscreen**, **tombol resize/aspect mode pada player**, **kecepatan `1.15x`**, dan **penyatuan player stream online & offline (download)**.
 
-**Panduan Kerja & Referensi:**
-- Baca `AGENTS.md` dan `README_3.md` (atau `README.md`) untuk memahami struktur kode saat ini (`ui/screens/`, `ui/components/`, `ui/viewmodel/`, `data/download/`, dan `MovieApp.kt`).
-- Lihat gambar referensi desain **`reference_detail_page.jpg`** di root repositori sebagai acuan langsung tata letak, hierarki visual, dan kebersihan layar Detail & Inline Player.
-- Manfaatkan skill yang tersedia di lingkunganmu untuk memastikan kualitas UI Compose, kontrol immersive system bars, serta pengujian/build Gradle yang bersih.
+Baca `AGENTS.md` dan `README_3.md` (atau `README.md`) terlebih dahulu agar seluruh perubahan selaras dengan arsitektur aplikasi (`ui/AppRoot.kt`, `ui/screens/`, `ui/components/`, `ui/viewmodel/`, `data/MovieRepository.kt`, `data/download/`, dan `data/cloudstream/`).
 
 ---
 
-## 1. Perombakan Layar Detail & Inline Player Mengacu pada `reference_detail_page.jpg`
-Sesuaikan tata letak layar Detail agar sebersih dan serapi desain pada **`reference_detail_page.jpg`**:
-
-1. **Inline Player & Control Bar Satu Baris yang Rapi**:
-   - Header atas menampilkan tombol kembali (`←`), judul utama (mis. `"Now Playing"` / judul tayangan), dan sub-info provider/server aktif (mis. `"Anichin • Dailymotion"`).
-   - Area video 16:9 di bawah header diikuti oleh **control bar terpadu dalam satu baris yang rapi** berisi:
-     - Tombol **Play / Pause**
-     - Tombol **Rewind 15 detik (`-15s`)** dan **Forward 15 detik (`+15s`)**
-     - **Seekbar / Progress Slider** dengan indikator posisi yang jelas
-     - **Timer tunggal** (`0:00 / 27:38`) dalam satu frame tanpa teks waktu ganda
-     - Tombol **Fullscreen** dan ikon pengaturan cepat bila diperlukan
-2. **Hapus Tombol Play Besar & Daftar Server Mentah di Layar Detail**:
-   - **Hapus tombol besar `"Play"` / `"Play Episode ..."`** yang memakan tempat di bawah deretan genre chip (episode aktif sudah otomatis diputar di inline player atau dipilih langsung melalui kartu episode).
-   - **Hapus bagian `"Playback options / Server Stream"`** yang berupa daftar teks panjang di bagian bawah halaman Detail (pemilihan server dan kualitas dipindahkan ke kontrol di dalam Fullscreen Player agar layar Detail tetap bersih dan fokus).
-3. **Tata Letak Konten Detail**:
-   - **Judul & Metadata**: Judul besar yang tegas, sub-judul season, baris info ringkas (tahun, rating bintang, durasi per episode), dan deretan **Genre Chips** yang rapi.
-   - **Baris Tombol Aksi**: Tiga tombol pill/outlined sejajar dengan proporsi seimbang: **Saved / Favorite**, **Tonton Unduhan** (aktif jika unduhan tersedia/sedang berjalan), dan **Download** (membuka pop-up pilih server & kualitas).
-   - **Episodes & The Story**: Pemilih season (dropdown/chip) diikuti kartu episode horizontal (*Episode Current* dengan sorotan aktif dan status *Playing*), serta bagian **The Story** dengan tombol *Read more / Show less*.
+## 1. Wajib Pakai Skill `ui-ux-pro-max` untuk Upgrade UI/UX
+Gunakan **`ui-ux-pro-max`** sebagai panduan utama perancangan visual, hirarki tipografi, proporsi komponen, kontras, dan konsistensi sistem desain di seluruh aplikasi:
+- **Proporsi Navigasi & Tombol**:
+  - Rampingkan bottom navigation bar dan tombol-tombol aksi agar ukurannya proporsional, tidak kebesaran atau terasa berat/kaku di layar ponsel, dengan jarak dan *touch target* yang nyaman serta bersih.
+- **Hero Banner Lebih Menarik**:
+  - Upgrade tampilan banner utama di halaman Home agar lebih hidup dan menarik secara visual (gradient yang lebih halus dan dramatis, tipografi judul yang tegas, badge info/rating/kategori yang rapi, serta transisi yang mulus).
+- **Perapian Halaman Settings**:
+  - Tata ulang halaman **Settings** yang masih berantakan menjadi kelompok pengaturan yang terstruktur jelas, bersih, dan mudah dipindai (misalnya bagian Tampilan/Tema Hijau Chill & Biru Modern, Sumber/Ekstensi, dan informasi aplikasi tanpa elemen bertumpuk atau tidak sejajar).
+- **Perombakan Tampilan Detail Movie & Series**:
+  - Evaluasi dan tingkatkan ulang tata letak layar **Detail Movie & Series** agar terlihat jauh lebih rapi, modern, dan enak dipandang—baik untuk film tunggal maupun serial/anime (metadata, episode, aksi, dan informasi cerita yang terstruktur baik tanpa ruang kosong berantakan atau elemen yang menumpuk).
 
 ---
 
-## 2. Upgrade Fullscreen Player (Immersive Mode, Auto-Hide Controls, & Lengkap)
-Perbaiki dan tingkatkan tampilan serta kontrol **Fullscreen Player** agar setara pemutar video modern:
-
-1. **True Fullscreen (Immersive System Bars)**:
-   - Saat masuk mode Fullscreen, **sembunyikan total Status Bar (panel notifikasi atas) dan Navigation Bar sistem** menggunakan `WindowInsetsControllerCompat` (`WindowInsetsCompat.Type.systemBars()` dengan `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) serta dukungan display cutout (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`), sehingga layar penuh benar-benar bersih tanpa bar notifikasi yang masih terlihat.
-   - Kembalikan visibilitas system bars secara normal saat keluar dari Fullscreen.
-
-2. **Auto-Hide Controls (Sembunyi Otomatis)**:
-   - Seluruh overlay kontrol pada Fullscreen Player (header, tombol tengah, panel kiri/kanan, seekbar, dan bar bawah) harus **menghilang otomatis setelah beberapa detik tidak ada interaksi** (mis. 3–4 detik saat video sedang diputar), dan muncul kembali dengan animasi fade halus saat layar disentuh (*tap*).
-   - Saat **Screen Lock** aktif, ketukan layar hanya menampilkan tombol buka kunci (*Unlock*) sementara dan tetap mengunci seluruh kontrol lain serta gestur tidak sengaja.
-
-3. **Tata Letak Kontrol Fullscreen Sesuai Posisi**:
-   - **Tengah Layar**: Tombol besar **Rewind 15 detik (`-15s`)**, **Play / Pause**, dan **Forward 15 detik (`+15s`)** sejajar di tengah layar dengan latar semi-transparan yang nyaman dilihat.
-   - **Samping Kiri Tengah**: Tombol **Screen Lock** (mengunci sentuhan kontrol layar saat menonton).
-   - **Samping Kanan Atas**: Tombol **Rotate Layar** (memutar orientasi layar secara manual antara Landscape / Portrait / Auto-Sensor).
-   - **Samping Kiri Bawah** (di bawah/sekitar area timeline): Tombol **Pindah Episode** (Prev / Next Episode atau membuka daftar episode cepat untuk serial/anime).
-   - **Samping Kanan Bawah** (berurutan rapi):
-     1. **Speed** (pengaturan kecepatan pemutaran: `0.5x`, `0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`)
-     2. **Subtitle & Audio** (membuka pilihan **Subtitle** dari ekstensi/embedded dan **Track Audio** jika tersedia lebih dari satu track)
-     3. **Quality** (memilih resolusi kualitas video yang tersedia dari server/stream aktif)
-     4. **Server** (berpindah antar **Server Stream** yang disediakan ekstensi tanpa keluar dari Fullscreen, dengan mempertahankan posisi waktu pemutaran terakhir)
-     5. **Exit Fullscreen** (di posisi paling kanan bawah untuk keluar dari mode Fullscreen kembali ke layar Detail tanpa mengulang pemutaran dari awal).
+## 2. True Fullscreen & Tombol Resize / Aspect Mode pada Player
+- **Panel Notifikasi & Bar Sistem Benar-Benar Hilang**:
+  - Perbaiki mode fullscreen pada player agar **panel notifikasi (status bar) dan navigation bar sistem benar-benar hilang sepenuhnya** (tidak menyisakan celah/bar notifikasi di atas layar), termasuk saat transisi masuk/keluar fullscreen, rotasi layar, maupun saat overlay kontrol muncul/menghilang. Pastikan flag window/decor/insets pada `Activity` dan Compose/View fullscreen diterapkan dengan konsisten.
+- **Tombol Mode Tampilan Video (Resize / Aspect Ratio)**:
+  - Tambahkan tombol **Mode Tampilan / Aspect Ratio** pada player yang dapat ditekan berulang (*cycle* atau pilih mode) untuk mengubah cara video memenuhi frame, seperti:
+    - **Fit / Sesuaikan** (`RESIZE_MODE_FIT`)
+    - **Fill / Isi Layar** (`RESIZE_MODE_FILL`)
+    - **Zoom / Perbesar** (`RESIZE_MODE_ZOOM` / crop proporsional)
+    - *(serta opsi rasio/mode tambahan bila relevan)*
+  - Tampilkan indikator singkat nama mode saat tombol ditekan agar pengguna langsung tahu perubahan mode layarnya.
+- **Kecepatan Putar `1.15x`**:
+  - Tambahkan **`1.15x`** ke dalam daftar opsi kecepatan pemutaran (*playback speed*) pada player (misalnya `0.5x`, `0.75x`, `1.0x`, `1.15x`, `1.25x`, `1.5x`, `2.0x`).
 
 ---
 
-## 3. Permintaan Izin Storage (Storage Permission) untuk Fitur Download
-- Pastikan sebelum memulai proses unduhan ke folder publik **`/Download/moviro`**, aplikasi memeriksa dan meminta **izin penyimpanan (Storage Permission)** yang sesuai dengan versi Android perangkat:
-  - Pada Android 9 (API 28) ke bawah (`Build.VERSION.SDK_INT <= Build.VERSION_CODES.P`), minta runtime permission `Manifest.permission.WRITE_EXTERNAL_STORAGE` (dan `READ_EXTERNAL_STORAGE` bila diperlukan) melalui `ActivityResultContracts.RequestPermission` / `RequestMultiplePermissions` sebelum menulis ke direktori publik `Download/moviro`.
-  - Pada Android 10 (API 29) ke atas, manfaatkan `MediaStore.Downloads` (`RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/moviro"`) serta tetap tangani pengecekan izin baca/tulis atau notifikasi unduhan (`POST_NOTIFICATIONS` pada Android 13+ / API 33+) agar foreground service download dan ekspor file berjalan lancar tanpa `SecurityException`.
-  - Jika pengguna menolak izin, tampilkan penjelasan yang jelas dan opsi untuk membuka pengaturan aplikasi atau mencoba lagi, tanpa membuat aplikasi crash.
+## 3. Penyatuan Player Stream Online & Offline (Download) + Perbaikan Bug Suara/Audio Hilang
+- **Samakan Player Online & Offline (Download)**:
+  - Pastikan pemutaran video **stream online** maupun **video hasil download / sedang di-download (offline)** menggunakan **pengalaman & komponen player yang sama** (kontrol, fullscreen immersive, mode resize/aspect ratio, speed termasuk `1.15x`, subtitle/audio, seekbar, dan perilaku yang konsisten), bukan player terpisah dengan fitur yang timpang.
+- **Perbaikan Bug Suara / Audio Menghilang**:
+  - Selidiki dan perbaiki penyebab **suara/audio menghilang** (baik saat awal memuat stream, berpindah server/kualitas/episode, masuk/keluar fullscreen, mengubah kecepatan termasuk `1.15x`, maupun saat memutar video hasil download/stream).
+  - Periksa hal-hal berikut:
+    - `AudioAttributes` (`USAGE_MEDIA`, `CONTENT_TYPE_MOVIE`) dan `handleAudioFocus = true` pada ExoPlayer.
+    - Volume player/track audio tidak ter-mute atau kehilangan `AudioTrack` / `AudioRenderer` saat ganti `MediaItem` / ganti server / ganti speed / ganti mode resize atau transisi inline <-> fullscreen.
+    - Kompatibilitas codec audio (AAC, Opus, AC3/E-AC3/DTS bila di-wrap `DefaultRenderersFactory` dengan `EXTENSION_RENDERER_MODE_PREFER` / `ON` sesuai dependensi Media3 yang ada).
+    - Jika video hasil download/stream menggunakan HLS atau file terpotong/terenkripsi, pastikan track audio tetap terbaca dan terputar dengan suara normal.
 
 ---
 
-## 4. Verifikasi
-- Pastikan unit test (`./gradlew testDebugUnitTest`) lulus dan APK debug (`./gradlew assembleDebug`) ter-build dengan sukses, termasuk menambahkan test untuk state kontrol fullscreen (lock, auto-hide, rotasi, pergantian server/episode) dan pengecekan izin storage download.
-- Laporkan perubahan yang diterapkan pada layar Detail, Fullscreen Player, dan alur izin storage Download beserta daftar file yang dimodifikasi.
+## 4. Verifikasi & Laporan
+- Jalankan pengujian dan build:
+  - `./gradlew testDebugUnitTest`
+  - `./gradlew assembleDebug`
+  - serta test terfokus terkait player, audio/playback state, download, dan UI/viewmodel.
+- Berikan laporan yang jelas mengenai:
+  1. Penerapan `ui-ux-pro-max` dan perubahan UI pada navigasi, tombol, banner, Settings, serta layar Detail Movie & Series.
+  2. Perbaikan fullscreen sejati (panel notifikasi hilang total), tombol mode resize/aspect ratio, dan kecepatan `1.15x`.
+  3. Penyatuan player online & offline serta akar masalah & solusi bug suara/audio yang menghilang.
+  4. Daftar file yang diubah beserta hasil test dan build.
