@@ -17,11 +17,6 @@ on:
         required: false
         default: true
         type: boolean
-      movie_source_repo:
-        description: "Target repository in owner/repo format"
-        required: false
-        default: "HamzahSk/movie-source"
-        type: string
 #  push:
 #    paths:
 #      - "prompt.md"
@@ -39,7 +34,6 @@ env:
   CODEX_ATTEMPT_TIMEOUT_MINUTES: "45"
   CODEX_RETRY_BASE_SECONDS: "15"
   CODEX_RETRY_MAX_SECONDS: "120"
-  MOVIE_SOURCE_SLUG: "${{ inputs.movie_source_repo || 'HamzahSk/movie-source' }}"
 
 jobs:
   codex-run:
@@ -48,7 +42,7 @@ jobs:
 
     env:
       XINGCHIAPI_API_KEY: ${{ secrets.XINGCHIAPI_API_KEY }}
-      MOVIE_SOURCE: ${{ secrets.MOVIE_SOURCE }}
+      AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
       CODEX_BASE_SHA: ${{ github.sha }}
 
     steps:
@@ -58,39 +52,42 @@ jobs:
           set -Eeuo pipefail
           echo "CODEX_HOME=$RUNNER_TEMP/codex-home" >> "$GITHUB_ENV"
           echo "CODEX_RECOVERY_DIR=$RUNNER_TEMP/codex-recovery" >> "$GITHUB_ENV"
-          echo "MOVIE_SOURCE_DIR=$RUNNER_TEMP/movie-source" >> "$GITHUB_ENV"
 
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Checkout movie-source repository
+      - name: Compute prompt hash for fresh session per prompt
         shell: bash
         run: |
           set -Eeuo pipefail
-          if [[ -z "${MOVIE_SOURCE:-}" ]]; then
-            echo "::error::Repository secret MOVIE_SOURCE is required to access movie-source"
+          if [[ ! -f "prompt.md" ]]; then
+            echo "::error::prompt.md not found in repository root"
             exit 1
           fi
+          PROMPT_HASH="$(sha256sum prompt.md | awk '{print $1}')"
+          echo "CODEX_PROMPT_HASH=$PROMPT_HASH" >> "$GITHUB_ENV"
+          echo "CODEX_ACTIVE_SESSIONS_DIR=$RUNNER_TEMP/codex-home/sessions-by-prompt/${PROMPT_HASH}" >> "$GITHUB_ENV"
+          echo "CODEX_ACTIVE_CHECKPOINT_DIR=$RUNNER_TEMP/codex-home/recovery-checkpoint-by-prompt/${PROMPT_HASH}" >> "$GITHUB_ENV"
+          echo "Prompt hash: $PROMPT_HASH"
 
-          rm -rf "$MOVIE_SOURCE_DIR"
-          git -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$MOVIE_SOURCE" | base64 -w0)" \
-            clone "https://github.com/${MOVIE_SOURCE_SLUG}.git" "$MOVIE_SOURCE_DIR"
-
-          git -C "$MOVIE_SOURCE_DIR" config user.name "${GITHUB_ACTOR:-codex-bot}"
-          git -C "$MOVIE_SOURCE_DIR" config user.email "${GITHUB_ACTOR:-codex-bot}@users.noreply.github.com"
-
-          # Simpan URL bersih tanpa token di remote origin
-          git -C "$MOVIE_SOURCE_DIR" remote set-url origin "https://github.com/${MOVIE_SOURCE_SLUG}.git"
-
-          echo "MOVIE_SOURCE_DIR=$MOVIE_SOURCE_DIR" >> "$GITHUB_ENV"
-
-      - name: Restore Codex session cache
+      - name: Restore Codex session cache (scoped by prompt hash)
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CODEX_HOME }}
-          key: codex-session-${{ github.run_id }}-${{ github.run_attempt }}
+          key: codex-session-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CODEX_PROMPT_HASH }}
           restore-keys: |
             codex-session-${{ github.run_id }}-
+
+      - name: Isolate active session & checkpoint to current prompt
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$CODEX_ACTIVE_SESSIONS_DIR" "$CODEX_ACTIVE_CHECKPOINT_DIR"
+
+          # Hapus session & checkpoint lama agar tidak terbawa saat prompt berganti
+          rm -rf "$CODEX_HOME/sessions" "$CODEX_HOME/recovery-checkpoint"
+          ln -sfn "$CODEX_ACTIVE_SESSIONS_DIR" "$CODEX_HOME/sessions"
+          ln -sfn "$CODEX_ACTIVE_CHECKPOINT_DIR" "$CODEX_HOME/recovery-checkpoint"
 
       - name: Restore worktree checkpoint
         shell: bash
@@ -151,23 +148,23 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          if [[ -z "${XINGCHIAPI_API_KEY:-}" ]]; then
-            echo "::error::Repository secret XINGCHIAPI_API_KEY is required"
+          if [[ -z "${AGENTROUTER_API_KEY:-}" ]]; then
+            echo "::error::Repository secret AGENTROUTER_API_KEY is required"
             exit 1
           fi
 
           mkdir -p "$CODEX_HOME"
 
           cat > "$CODEX_HOME/config.toml" <<'EOF'
-          model = "gpt-6.1-sol"
+          model = "gpt-6.2-sol"
           model_reasoning_effort = "medium"
           model_provider = "agentrouter"
 
           [model_providers.agentrouter]
           name = "AgentRouter"
-          base_url = "https://api.xingchiapi.com/v1"
+          base_url = "https://rocckyai.rockyyrec.workers.dev/v1"
           wire_api = "responses"
-          env_key = "XINGCHIAPI_API_KEY"
+          env_key = "AGENTROUTER_API_KEY"
           request_max_retries = 6
           stream_max_retries = 10
           stream_idle_timeout_ms = 300000
@@ -186,8 +183,8 @@ jobs:
           set -Eeuo pipefail
           # Skills are kept in .github/skills/<name>/SKILL.md (see
           # .github/skills/README.md). Codex scans .agents/skills in the working
-          # tree; copy into CODEX_HOME (user scope) instead so the push step below
-          # never commits them.
+          # tree; copy into CODEX_HOME (user scope) instead so it never
+          # pollutes repository changes.
           if [ -d .github/skills ]; then
             mkdir -p "$CODEX_HOME/skills"
             for skill_dir in .github/skills/*/; do
@@ -202,46 +199,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          echo "Available repositories:"
-          echo "Main: $GITHUB_WORKSPACE"
-          echo "Movie Source: $MOVIE_SOURCE_DIR"
-
-          export MOVIE_SOURCE_DIR
+          echo "Workspace: $GITHUB_WORKSPACE"
+          echo "Active prompt hash: $CODEX_PROMPT_HASH"
 
           bash .github/scripts/run-codex-with-recovery.sh prompt.md
-
-      - name: Commit and push changes to movie-source
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          if [[ -z "${MOVIE_SOURCE:-}" ]]; then
-            echo "::error::MOVIE_SOURCE secret is missing"
-            exit 1
-          fi
-
-          git -C "$MOVIE_SOURCE_DIR" add -A
-          if git -C "$MOVIE_SOURCE_DIR" diff --cached --quiet; then
-            echo "No changes in movie-source to commit or push."
-            exit 0
-          fi
-
-          git -C "$MOVIE_SOURCE_DIR" commit -m "chore(codex): update movie-source (${GITHUB_SHA:0:7})"
-
-          ASKPASS_SCRIPT="$RUNNER_TEMP/git-askpass-movie-source.sh"
-          cat > "$ASKPASS_SCRIPT" <<'EOF'
-          #!/usr/bin/env bash
-          case "$1" in
-            *Username*) printf '%s\n' "x-access-token" ;;
-            *Password*) printf '%s\n' "${MOVIE_SOURCE}" ;;
-          esac
-          EOF
-          chmod 700 "$ASKPASS_SCRIPT"
-
-          GIT_ASKPASS="$ASKPASS_SCRIPT" GIT_TERMINAL_PROMPT=0 \
-            git -C "$MOVIE_SOURCE_DIR" push origin HEAD
-
-          rm -f "$ASKPASS_SCRIPT"
-          echo "Successfully pushed changes to ${MOVIE_SOURCE_SLUG}."
 
       - name: Collect changed files and recovery diagnostics
         if: always()
@@ -277,12 +238,12 @@ jobs:
             cp -a "$CODEX_HOME/recovery-checkpoint/." codex_diagnostics/recovery-checkpoint/
           fi
 
-      - name: Save Codex session cache
+      - name: Save Codex session cache (scoped by prompt hash)
         if: always()
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CODEX_HOME }}
-          key: codex-session-${{ github.run_id }}-${{ github.run_attempt }}
+          key: codex-session-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CODEX_PROMPT_HASH }}
 
       - name: Upload Codex changes
         if: always()

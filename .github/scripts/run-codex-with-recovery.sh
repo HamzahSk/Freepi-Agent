@@ -35,8 +35,23 @@ fi
 mkdir -p "$CODEX_HOME" "$state_dir" "$(dirname "$recap_file")"
 : > "$execution_log"
 
+prompt_hash="${CODEX_PROMPT_HASH:-$(sha256sum "$prompt_file" | awk '{print $1}')}"
+
 checkpoint_dir="$CODEX_HOME/recovery-checkpoint"
 mkdir -p "$checkpoint_dir"
+
+previous_prompt_hash=""
+if [[ -s "$checkpoint_dir/prompt-hash.txt" ]]; then
+  previous_prompt_hash="$(<"$checkpoint_dir/prompt-hash.txt")"
+fi
+
+if [[ -n "$previous_prompt_hash" && "$previous_prompt_hash" != "$prompt_hash" ]]; then
+  echo "Prompt changed ($previous_prompt_hash -> $prompt_hash). Resetting saved session for a fresh session."
+  rm -f "$checkpoint_dir/session-id.txt" "$checkpoint_dir/worktree.patch" "$checkpoint_dir/untracked-files.tar.gz"
+  rm -rf "$CODEX_HOME/sessions"
+  mkdir -p "$CODEX_HOME/sessions"
+fi
+printf '%s\n' "$prompt_hash" > "$checkpoint_dir/prompt-hash.txt"
 
 base_sha="${CODEX_BASE_SHA:-}"
 if [[ -z "$base_sha" && -s "$checkpoint_dir/base-sha.txt" ]]; then
@@ -92,6 +107,8 @@ checkpoint_worktree() {
     fi
   fi
 
+  printf '%s\n' "$prompt_hash" > "$checkpoint_dir/prompt-hash.txt"
+
   return "$checkpoint_status"
 }
 
@@ -106,6 +123,7 @@ write_summary() {
     echo "Codex recovery result: $result"
     echo "Attempts used: $attempts_used/$max_attempts"
     echo "Resume turns: $resumed_count"
+    echo "Prompt hash: $prompt_hash"
     if [[ -n "$session_id" ]]; then
       echo "Session ID: $session_id"
     else
