@@ -36,6 +36,8 @@ data class VideoQuality(val label: String, val height: Int)
 data class SubtitleOption(val id: String, val label: String)
 
 data class PlayerUiState(
+    val title: String = "",
+    val resizeMode: rofil.movie.app.ui.player.VideoResizeMode = rofil.movie.app.ui.player.VideoResizeMode.Fit,
     val started: Boolean = false,
     val loadingDetail: Boolean = true,
     val detail: MovieDetail? = null,
@@ -54,6 +56,7 @@ data class PlayerUiState(
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
     val selectedSubtitleId: String? = null,
+    val audioWarning: String? = null,
     val audioOptions: List<SubtitleOption> = emptyList(),
     val selectedAudioId: String? = null,
     val controlsVisible: Boolean = true,
@@ -67,6 +70,7 @@ class PlayerViewModel(
     private val slug: String,
     initialSourceIndex: Int,
     private val autoPlay: Boolean = true,
+    private val offlineDownloads: rofil.movie.app.data.download.OfflineDownloads? = null,
 ) : ViewModel() {
 
     private val appContext = context.applicationContext
@@ -78,8 +82,11 @@ class PlayerViewModel(
         DefaultDataSource.Factory(appContext, androidx.media3.datasource.ResolvingDataSource.Factory(httpFactory, ::resolveRequest))
     )
 
-    val player: ExoPlayer = ExoPlayer.Builder(appContext)
+    val player: ExoPlayer = ExoPlayer.Builder(appContext, androidx.media3.exoplayer.DefaultRenderersFactory(appContext)
+        .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
         .setMediaSourceFactory(mediaSourceFactory)
+        .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(15_000)
         .setSeekForwardIncrementMs(15_000)
@@ -99,6 +106,9 @@ class PlayerViewModel(
     private var playAfterPrepare = true
     private var textGroups: List<Tracks.Group> = emptyList()
     private var lastSaveAt = 0L
+
+    private var offlineTitle = ""
+    private var offlinePoster: String? = null
 
     init {
         player.addListener(object : Player.Listener {
@@ -162,7 +172,55 @@ class PlayerViewModel(
     fun start() {
         if (_state.value.started) return
         _state.value = _state.value.copy(started = true)
-        load(_state.value.sourceIndex)
+        if (offlineDownloads != null) loadOffline() else load(_state.value.sourceIndex)
+    }
+
+    private fun loadOffline() {
+        val downloads = offlineDownloads ?: return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            try {
+                val download = downloads.snapshot().firstOrNull { it.request.id == slug && downloads.canPlay(it) }
+                    ?: error("Unduhan belum tersedia. Tunggu data video tersimpan.")
+                val metadata = org.json.JSONObject(String(download.request.data))
+                offlineTitle = metadata.optString("title", "Unduhan")
+                offlinePoster = metadata.optString("poster").takeIf { it.isNotBlank() }
+                val resume = repository.getProgress(slug)?.takeUnless { it.completed }?.positionMs ?: 0L
+                val factory = DefaultMediaSourceFactory(downloads.offlineSourceFactory(slug))
+                    .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+                        override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                            if (downloads.snapshot().any { it.request.id == slug && it.state in setOf(
+                                androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING,
+                                androidx.media3.exoplayer.offline.Download.STATE_QUEUED) }) 1000L
+                            else super.getRetryDelayMsFor(info)
+                    })
+                val item = download.request.toMediaItem()
+                _state.value = _state.value.copy(title = offlineTitle, loadingDetail = false, error = null,
+                    resolved = ResolvedStream("Unduhan", item.localConfiguration?.uri.toString(),
+                        item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
+                resetSourceTracks()
+                resumeApplied = true
+                player.setMediaSource(factory.createMediaSource(item), resume)
+                player.prepare()
+                player.playWhenReady = playAfterPrepare
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.value = _state.value.copy(loadingDetail = false, buffering = false, error = t.userMessage())
+            }
+        }
+    }
+
+    private fun resetSourceTracks() {
+        // Overrides reference TrackGroups from the previous manifest, including external audio.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMinVideoSize(0, 0).build()
+    }
+
+    fun cycleResizeMode() {
+        _state.value = _state.value.copy(resizeMode = _state.value.resizeMode.next())
     }
 
     private fun load(index: Int, episodeSlug: String = currentSlug) {
@@ -182,7 +240,7 @@ class PlayerViewModel(
                 }
                 _state.value = _state.value.copy(
                     loadingDetail = false,
-                    detail = detail,
+                    detail = detail, title = detail.title,
                     durationMs = detail.durationMs ?: 0L,
                 )
                 // Resolve the essential source while Room independently loads optional resume metadata.
@@ -226,8 +284,7 @@ class PlayerViewModel(
         resolveJob?.cancel()
         resumeApplied = false
         player.stop()
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_VIDEO).setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMinVideoSize(0, 0).build()
+        resetSourceTracks()
         player.clearMediaItems()
         _state.value = _state.value.copy(
             sourceIndex = index,
@@ -240,7 +297,7 @@ class PlayerViewModel(
             qualities = emptyList(),
             subtitleOptions = emptyList(),
             selectedSubtitleId = null,
-            audioOptions = emptyList(), selectedAudioId = null,
+            audioWarning = null, audioOptions = emptyList(), selectedAudioId = null,
         )
         resolveJob = viewModelScope.launch {
             try {
@@ -354,6 +411,8 @@ class PlayerViewModel(
         _state.value = _state.value.copy(
             qualities = qualities.values.sortedByDescending { it.height },
             subtitleOptions = texts,
+            audioWarning = if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO } && audio.isEmpty())
+                "Format audio tidak didukung perangkat ini. Coba server atau kualitas lain." else null,
             audioOptions = audio,
             selectedSubtitleId = selectedText,
             selectedAudioId = selectedAudio,
@@ -386,7 +445,8 @@ class PlayerViewModel(
     }
 
     fun saveProgress(force: Boolean = false) {
-        val detail = _state.value.detail ?: return
+        val detail = _state.value.detail
+        if (detail == null && offlineDownloads == null) return
         val position = player.currentPosition
         val duration = if (player.duration > 0) player.duration else _state.value.durationMs
         if (duration <= 0) return
@@ -396,7 +456,8 @@ class PlayerViewModel(
         lastSaveAt = now
         val safePosition = if (player.playbackState == Player.STATE_ENDED) duration else position
         appScope.launch {
-            runCatching { repository.saveProgress(detail, safePosition, duration) }
+            runCatching { if (detail != null) repository.saveProgress(detail, safePosition, duration)
+                else repository.saveProgress(slug, offlineTitle, offlinePoster, safePosition, duration) }
         }
     }
 
@@ -444,6 +505,7 @@ class PlayerViewModel(
     }
 
     fun retry() {
+        if (offlineDownloads != null) { playAfterPrepare = player.playWhenReady; loadOffline(); return }
         if (_state.value.detail == null) load(_state.value.sourceIndex)
         else {
             resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
@@ -477,7 +539,8 @@ class PlayerViewModel(
         } else {
             val parts = id.split(":").mapNotNull { it.toIntOrNull() }
             val group = parts.firstOrNull()?.let { player.currentTracks.groups.getOrNull(it) }
-            if (group != null && parts.size == 2 && group.type == C.TRACK_TYPE_TEXT) {
+            if (group != null && parts.size == 2 && group.type == C.TRACK_TYPE_TEXT &&
+                parts[1] in 0 until group.length && group.isTrackSupported(parts[1])) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1]))
             }
@@ -489,8 +552,10 @@ class PlayerViewModel(
     fun selectAudio(id: String) {
         val parts = id.split(":").mapNotNull { it.toIntOrNull() }
         val group = parts.firstOrNull()?.let { player.currentTracks.groups.getOrNull(it) } ?: return
-        if (parts.size != 2 || group.type != C.TRACK_TYPE_AUDIO) return
+        if (parts.size != 2 || group.type != C.TRACK_TYPE_AUDIO ||
+            parts[1] !in 0 until group.length || !group.isTrackSupported(parts[1])) return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1])).build()
         _state.value = _state.value.copy(selectedAudioId = id)
     }
@@ -505,7 +570,7 @@ class PlayerViewModel(
         resumePositionMs = rofil.movie.app.ui.player.playbackSwitchPosition(player.currentPosition, false)
         resumeApplied = false
         playAfterPrepare = true
-        _state.value = PlayerUiState(started = true)
+        _state.value = PlayerUiState(started = true, speed = _state.value.speed, resizeMode = _state.value.resizeMode)
         load(0, episodeSlug)
     }
 

@@ -19,15 +19,15 @@ import rofil.movie.app.ui.viewmodel.PlayerViewModel
 
 /** Only the output surface changes; ownership and preparation stay in the ViewModel. */
 @Composable
-fun VideoSurface(player: Player, modifier: Modifier = Modifier) {
+fun VideoSurface(player: Player, modifier: Modifier = Modifier, resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT) {
     AndroidView(
         factory = { context -> PlayerView(context).apply {
             useController = false
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            this.resizeMode = resizeMode
             setKeepContentOnPlayerReset(true)
             this.player = player
         } },
-        update = { if (it.player !== player) it.player = player },
+        update = { it.resizeMode = resizeMode; if (it.player !== player) it.player = player },
         onRelease = { it.player = null },
         modifier = modifier,
     )

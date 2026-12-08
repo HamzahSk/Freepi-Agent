@@ -34,6 +34,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -144,12 +148,23 @@ private fun HomeContent(
                 sourceOptions = sourceOptions,
             )
         }
-        data.featured.firstOrNull()?.let { featured ->
-            item {
-                HeroBanner(
-                    movie = featured,
-                    onClick = { onMovieClick(featured) },
-                )
+        if (data.featured.isNotEmpty()) item {
+            val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.take(5).size }
+            val pagerScope = rememberCoroutineScope()
+            Column {
+                androidx.compose.foundation.pager.HorizontalPager(state = pager, key = { data.featured[it].slug }) { index ->
+                    val featured = data.featured[index]
+                    HeroBanner(featured) { onMovieClick(featured) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    repeat(pager.pageCount) { index ->
+                        IconButton(onClick = { pagerScope.launch { pager.animateScrollToPage(index) } },
+                            modifier = Modifier.semantics { contentDescription = "Pilihan ${index + 1} dari ${pager.pageCount}" }) {
+                            Box(Modifier.size(if (index == pager.currentPage) 8.dp else 6.dp)
+                                .background(if (index == pager.currentPage) Primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)))
+                        }
+                    }
+                }
             }
         }
         if (continueWatching.isNotEmpty()) {
@@ -269,9 +284,9 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(400.dp)
+            .height((416 + (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1).coerceAtLeast(0f) * 160).dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .shadow(8.dp, RoundedCornerShape(24.dp))
+            .shadow(2.dp, RoundedCornerShape(24.dp))
             .clip(RoundedCornerShape(24.dp))
             .background(Color.Black, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
@@ -283,9 +298,10 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Transparent,
-                            Color(0x66000000),
-                            Color(0xF20B0B0F),
+                            Color(0x11000000),
+                            Color(0x22000000),
+                            Color(0xB3000000),
+                            Color(0xFA080D16),
                         )
                     )
                 )
@@ -295,6 +311,8 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 .align(Alignment.BottomStart)
                 .padding(20.dp)
         ) {
+            Text("PILIHAN UNTUKMU", style = MaterialTheme.typography.labelMedium, color = Color(0xFFE3EAF5), letterSpacing = 2.sp)
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!movie.year.isNullOrBlank()) {
                     Text(
@@ -337,16 +355,17 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
             if (movie.genres.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    movie.genres.joinToString(" • "),
+                    movie.genres.take(3).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFD7E2EE),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
                     .background(Primary, RoundedCornerShape(50))
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))

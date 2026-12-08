@@ -1,5 +1,9 @@
 package rofil.movie.app.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+
 import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,7 +117,7 @@ fun AppRoot() {
     val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS)
     var fullscreenSlug by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val detailFullscreen = currentRoute == Routes.DETAIL && fullscreenSlug == backStackEntry?.arguments?.getString("slug")
-    val isPlayer = currentRoute == Routes.PLAYER || detailFullscreen
+    val isPlayer = currentRoute == Routes.PLAYER || currentRoute == "offline/{id}" || detailFullscreen
     LaunchedEffect(backStackEntry) {
         if (currentRoute != Routes.DETAIL) fullscreenSlug = null
     }
@@ -134,7 +138,7 @@ fun AppRoot() {
             startDestination = Routes.HOME,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(if (isPlayer) androidx.compose.foundation.layout.PaddingValues(0.dp) else innerPadding),
         ) {
             composable(Routes.HOME) {
                 val vm: HomeViewModel = viewModel(
@@ -367,7 +371,7 @@ fun AppRoot() {
 
 @Composable
 internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
-    NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
+    NavigationBar(modifier = Modifier.height(72.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
         NavigationBarItem(
             selected = currentRoute == Routes.HOME,
             onClick = { onSelect(Routes.HOME) },

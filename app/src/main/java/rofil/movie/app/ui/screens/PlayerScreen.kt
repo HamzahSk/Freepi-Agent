@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -98,12 +99,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     var showQuality by remember { mutableStateOf(false) }
     var showSubtitles by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    var resizeNotice by remember { mutableStateOf(false) }
+    LaunchedEffect(state.resizeMode, resizeNotice) { if (resizeNotice) { delay(1500); resizeNotice = false } }
 
     BackHandler {
         if (!controls.locked) { viewModel.saveProgress(force = true); onBack() }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(activity) {
         val previousOrientation = activity?.requestedOrientation
         val window = activity?.window
         val previousCutout = if (android.os.Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
@@ -111,15 +114,29 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        fun immerse() {
+            window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused -> if (focused) immerse() }
+        window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener(focusListener)
+        immerse()
         controller?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
+            window?.decorView?.viewTreeObserver?.removeOnWindowFocusChangeListener(focusListener)
             if (android.os.Build.VERSION.SDK_INT >= 28 && previousCutout != null) window?.attributes = window?.attributes?.apply { layoutInDisplayCutoutMode = previousCutout }
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    LaunchedEffect(activity, configuration.orientation, controls.visible) {
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -143,7 +160,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        rofil.movie.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize())
+        rofil.movie.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
+        if (resizeNotice) Text(state.resizeMode.label, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(Color(0xDD000000), RoundedCornerShape(12.dp)).padding(12.dp))
 
         // Transparent tap layer so controls toggle reliably over the surface.
         Box(
@@ -239,7 +257,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            state.detail?.title ?: "",
+                            state.title,
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
@@ -252,6 +270,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             color = Color(0xFFCBD5E1),
                             style = MaterialTheme.typography.labelSmall,
                         )
+                    }
+                    state.audioWarning?.let { warning ->
+                        Text(warning, color = Color.White, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                     }
                     IconButton(onClick = { controls = controls.rotate() }) {
                         Icon(Icons.Filled.ScreenRotation, "Rotate: ${controls.rotation}", tint = Color.White)
@@ -330,6 +352,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             Icon(Icons.Filled.PlaylistPlay, "Episodes", tint = if (!state.detail?.series?.seasons.isNullOrEmpty()) Color.White else Color.Gray)
                         }
                         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            ControlIcon(icon = Icons.Filled.Fullscreen, label = state.resizeMode.label, enabled = state.resolved != null) {
+                                viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
+                            }
                             ControlIcon(
                                 icon = Icons.Filled.Speed,
                                 label = "${state.speed}x",
@@ -379,7 +404,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     if (showSpeed) {
         OptionDialog(
             title = "Playback speed",
-            options = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { it to "${it}x" },
+            options = rofil.movie.app.ui.player.playbackSpeeds.map { it to "${it}x" },
             selected = state.speed,
             onSelect = {
                 viewModel.setSpeed(it)
@@ -393,6 +418,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
         val activeServer = state.candidates.firstOrNull { it.url == state.resolved?.candidateUrl || it.url == state.resolved?.url }?.server
         val variants = state.candidates.filter { it.server == activeServer }
         AlertDialog(onDismissRequest = { showQuality = false }, title = { Text("Video quality") }, text = {
+            KeepPlayerDialogImmersive()
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 TextButton(onClick = { viewModel.selectQuality(null); showQuality = false }) { Text("Auto") }
                 state.qualities.forEach { quality ->
@@ -407,6 +433,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
 
     if (showSubtitles) {
         AlertDialog(onDismissRequest = { showSubtitles = false }, title = { Text("Subtitle & Audio") }, text = {
+            KeepPlayerDialogImmersive()
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Subtitle", style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = { viewModel.selectSubtitle(null) }) { Text("Off") }
@@ -429,6 +456,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             onDismissRequest = { showSources = false },
             title = { Text("Server Stream") },
             text = {
+                KeepPlayerDialogImmersive()
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     state.candidates.forEach { candidate ->
                         TextButton(onClick = { viewModel.selectCandidate(candidate); showSources = false }, modifier = Modifier.fillMaxWidth()) {
@@ -443,7 +471,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                                     viewModel.selectSource(index)
                                     showSources = false
                                 }
-                                .padding(vertical = 10.dp),
+                                .heightIn(min = 48.dp)
+                            .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -501,7 +530,7 @@ private fun ControlIcon(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, enabled = enabled) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
         Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(3.dp))
         Text(label, color = if (enabled) Color.White else Color(0xFF94A3B8), fontSize = 12.sp)
@@ -539,12 +568,14 @@ private fun <T> OptionDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            KeepPlayerDialogImmersive()
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { (value, label) ->
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(value) }
+                            .heightIn(min = 48.dp)
                             .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -569,4 +600,22 @@ private fun formatPlayerTime(ms: Long): String {
     val m = (total % 3600) / 60
     val s = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+/** Dialogs own a separate Window; activity flags alone do not cover track/speed sheets. */
+@Composable
+private fun KeepPlayerDialogImmersive() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+    DisposableEffect(window) {
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        fun hide() {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { if (it) hide() }
+        window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener(listener)
+        hide()
+        onDispose { window?.decorView?.viewTreeObserver?.removeOnWindowFocusChangeListener(listener) }
+    }
 }

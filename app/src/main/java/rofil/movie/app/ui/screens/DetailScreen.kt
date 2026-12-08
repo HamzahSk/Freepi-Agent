@@ -108,7 +108,7 @@ fun DetailScreen(
                 }
                 item(key = "title") {
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(playbackDetail.title, style = MaterialTheme.typography.headlineLarge)
+                        Text(playbackDetail.title, style = MaterialTheme.typography.headlineMedium)
                         playbackDetail.series?.currentSeason?.let { Text("Season $it", style = MaterialTheme.typography.titleLarge, color = TextSecondary) }
                         Text(listOfNotNull(playbackDetail.year, playbackDetail.durationText, playbackDetail.rating?.let { "$it / 10" }, playbackDetail.quality)
                             .filter { it.isNotBlank() }.joinToString("  ·  "), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
@@ -123,21 +123,25 @@ fun DetailScreen(
                 }
                 item(key = "actions") {
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onPlay(playbackDetail, playback.sourceIndex) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
+                            Text(if (playback.isPlaying) "Lanjutkan menonton" else "Tonton sekarang", Modifier.padding(start = 8.dp))
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onToggleFavorite, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            OutlinedButton(onClick = onToggleFavorite, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
                                 Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, Modifier.size(18.dp))
                                 Text(if (isFavorite) "Saved" else "Favorite", Modifier.padding(start = 4.dp), maxLines = 1, style = MaterialTheme.typography.labelSmall)
                             }
-                            OutlinedButton(onClick = { onWatchDownload?.invoke(playbackDetail) }, enabled = downloadAvailable,
-                                modifier = Modifier.weight(1.35f), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text("Tonton Unduhan", maxLines = 1, style = MaterialTheme.typography.labelSmall)
-                            }
                             OutlinedButton(onClick = { onDownload?.invoke(playbackDetail, playback.sourceIndex) },
                                 enabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" && playbackDetail.sources.isNotEmpty(),
-                                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
                                 Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
                                 Text("Download", Modifier.padding(start = 4.dp), maxLines = 1, style = MaterialTheme.typography.labelSmall)
                             }
+                        }
+                        if (downloadAvailable) OutlinedButton(onClick = { onWatchDownload?.invoke(playbackDetail) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Icon(Icons.Filled.OfflinePin, null, Modifier.size(18.dp))
+                            Text("Tonton unduhan", Modifier.padding(start = 8.dp))
                         }
                         if (!detail.trailerUrl.isNullOrBlank()) TextButton(onClick = { runCatching { uri.openUri(detail.trailerUrl) } }) { Text("Watch trailer") }
                         state.progress?.takeIf { !it.completed && it.positionMs > 5_000 }?.let { progress ->
@@ -152,6 +156,7 @@ fun DetailScreen(
                 if (!detail.series?.seasons.isNullOrEmpty()) item(key = "episodes") { EpisodePicker(detail, playbackDetail.slug, playback.isPlaying, { inlinePlayer?.openEpisode(it) ?: onOpenEpisode(it) }) }
                 if (detail.synopsis.isNotBlank()) item(key = "synopsis") {
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text("The story", style = MaterialTheme.typography.titleLarge)
                         Text(detail.synopsis, color = TextSecondary, style = MaterialTheme.typography.bodyLarge,
                             maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
@@ -186,7 +191,7 @@ fun DetailScreen(
 private fun InlinePlayerSurface(viewModel: PlayerViewModel, state: PlayerUiState, detail: MovieDetail, onFullscreen: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            VideoSurface(viewModel.player, Modifier.fillMaxSize())
+            VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
             if (!state.started) PosterImage(detail.backdrop ?: detail.poster, Modifier.fillMaxSize(), null, detail.posterHeaders)
             if (state.started && (state.loadingDetail || state.resolving || state.buffering)) CircularProgressIndicator(Modifier.align(Alignment.Center))
             if (state.error != null && !state.resolving) {
@@ -214,10 +219,10 @@ private fun InlinePlayerSurface(viewModel: PlayerViewModel, state: PlayerUiState
                 enabled = state.resolved != null && state.durationMs > 0 && !state.resolving,
                 modifier = Modifier.weight(1f),
             )
-            Text("${formatTime(if (scrubbing) target else state.positionMs)} / ${formatTime(state.durationMs)}",
-                color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             IconButton(onClick = onFullscreen) { Icon(Icons.Filled.Fullscreen, "Open fullscreen player", tint = Color.White) }
         }
+        Text("${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}", color = Color.White,
+            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
     }
 }
 

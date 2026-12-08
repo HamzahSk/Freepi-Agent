@@ -23,3 +23,11 @@ data class FullscreenControls(
 /** Switching servers keeps the exact position; a new episode always starts at zero. */
 fun playbackSwitchPosition(positionMs: Long, sameEpisode: Boolean): Long =
     if (sameEpisode) positionMs.coerceAtLeast(0) else 0L
+
+/** Values match Media3 AspectRatioFrameLayout; UI changes never rebuild the player. */
+enum class VideoResizeMode(val label: String, val value: Int) {
+    Fit("Sesuaikan", 0), Fill("Isi layar", 3), Zoom("Perbesar", 4);
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
+
+val playbackSpeeds = listOf(0.5f, 0.75f, 1f, 1.15f, 1.25f, 1.5f, 2f)

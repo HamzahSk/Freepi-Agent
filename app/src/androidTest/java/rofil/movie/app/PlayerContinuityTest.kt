@@ -54,7 +54,10 @@ class PlayerContinuityTest {
             durationMs = 20_000, rating = null, ratingCount = null, imdbId = null, quality = null,
             countries = emptyList(), genres = emptyList(), directors = emptyList(), cast = emptyList(), translator = null,
             published = null, uploaded = null, trailerUrl = null,
-            sources = listOf(StreamSource("Fixture", "Fixture", "https://fixture.test/embed", "https://fixture.test/embed", null, emptyList())),
+            sources = listOf(
+                StreamSource("Fixture", "Fixture", "https://fixture.test/embed", "https://fixture.test/embed", null, emptyList()),
+                StreamSource("Fixture 2", "Fixture 2", "https://fixture.test/embed2", "https://fixture.test/embed2", null, emptyList()),
+            ),
             subtitles = emptyList(), related = emptyList(),
         )
         val catalog = object : CatalogDataSource {
@@ -90,7 +93,7 @@ class PlayerContinuityTest {
             }
             compose.onNodeWithContentDescription("Play / Pause").performClick()
             compose.waitUntil(15_000) { vm.state.value.durationMs > 0 && !vm.state.value.buffering && vm.state.value.resolved != null }
-            compose.runOnUiThread { vm.player.pause(); vm.seekTo(7_000); vm.setSpeed(1.25f) }
+            compose.runOnUiThread { vm.player.pause(); vm.seekTo(7_000); vm.setSpeed(1.15f); vm.cycleResizeMode() }
             compose.waitUntil(5_000) { vm.state.value.positionMs >= 7_000 && !vm.state.value.buffering }
             val originalPlayer = vm.player
             var originalMedia: androidx.media3.common.MediaItem? = null
@@ -105,7 +108,12 @@ class PlayerContinuityTest {
                 assertEquals(1, resolves.get())
                 assertEquals(7_000L, vm.player.currentPosition)
                 assertFalse(vm.player.playWhenReady)
-                assertEquals(1.25f, vm.player.playbackParameters.speed)
+                assertEquals(1.15f, vm.player.playbackParameters.speed)
+                assertEquals(androidx.media3.common.C.USAGE_MEDIA, vm.player.audioAttributes.usage)
+                assertEquals(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE, vm.player.audioAttributes.contentType)
+                assertEquals(1f, vm.player.volume)
+                assertFalse(vm.player.trackSelectionParameters.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_AUDIO))
+                assertEquals(rofil.movie.app.ui.player.VideoResizeMode.Fill, vm.state.value.resizeMode)
                 assertEquals(1, vm.player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.size)
             }
             assertContinuity()
@@ -124,6 +132,23 @@ class PlayerContinuityTest {
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT }
             assertContinuity()
+            // A manual audio override belongs to the old manifest and must not survive a server switch.
+            compose.runOnUiThread {
+                vm.state.value.audioOptions.firstOrNull()?.let { vm.selectAudio(it.id) }
+                vm.selectSource(1)
+            }
+            compose.waitUntil(10_000) { resolves.get() == 2 && !vm.state.value.buffering && vm.state.value.resolved != null }
+            compose.runOnUiThread {
+                assertSame(originalPlayer, vm.player)
+                assertEquals(7_000L, vm.player.currentPosition)
+                assertFalse(vm.player.playWhenReady)
+                assertEquals(1.15f, vm.player.playbackParameters.speed)
+                assertTrue(vm.player.trackSelectionParameters.overrides.values.none {
+                    it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO
+                })
+                assertTrue(vm.state.value.audioOptions.isNotEmpty())
+                assertNotNull(vm.state.value.selectedAudioId)
+            }
         } finally {
             compose.runOnUiThread { store.clear() }
             scope.cancel()

@@ -35,6 +35,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.*
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -67,12 +69,12 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Settings", style = MaterialTheme.typography.displaySmall)
+                    Text("Settings", style = MaterialTheme.typography.headlineLarge)
                     Text(
                         "Make yourself at home.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -85,7 +87,7 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Tema Tampilan",
+                title = "Tampilan",
                 subtitle = "Hijau yang menenangkan di siang hari, biru elegan di malam hari.",
                 icon = { Icon(Icons.Filled.Settings, null, tint = Primary) },
             ) {
@@ -107,7 +109,7 @@ fun SettingsScreen(
 
         item {
             SettingsSectionCard(
-                title = "Extensions",
+                title = "Sumber & ekstensi",
                 subtitle = "Choose which catalog you want to explore.",
                 icon = { Icon(Icons.Filled.Storage, contentDescription = null, tint = Primary) },
             ) {
@@ -115,30 +117,27 @@ fun SettingsScreen(
                 OutlinedTextField(value = pluginFilter, onValueChange = { pluginFilter = it }, label = { Text("Find extension") }, supportingText = { Text("Name, language or content type") }, modifier = Modifier.fillMaxWidth())
                 sources.filter { pluginFilter.isBlank() || listOf(it.name, it.language, it.website).any { field -> field.contains(pluginFilter, ignoreCase = true) } }.forEach { source ->
                     val selected = source.id == selectedSource
-                    OutlinedButton(
-                        onClick = { onSourceSelect(source.id) },
-                        enabled = source.enabled,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (selected) Primary.copy(alpha = 0.14f) else Color.Transparent,
-                            contentColor = if (selected) Primary else MaterialTheme.colorScheme.onSurface,
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Primary else Outline),
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     ) {
-                        Icon(
-                            if (selected) Icons.Filled.CheckCircle else Icons.Filled.Storage,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(source.name)
-                            Text(listOf(source.version, source.language, source.website).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(source.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(listOf(source.version, source.language).filter(String::isNotBlank).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                                Switch(checked = source.enabled, onCheckedChange = { onPluginEnabled(source.id, it) },
+                                    modifier = Modifier.then(Modifier.semantics { contentDescription = "Aktifkan ${source.name}" }))
+                            }
+                            Text(source.status, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            OutlinedButton(onClick = { onSourceSelect(source.id) }, enabled = source.enabled && !selected,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Text(if (selected) "Katalog aktif" else "Gunakan katalog")
+                            }
                         }
-                        if (selected) Text("Active", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(source.status, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Switch(checked = source.enabled, onCheckedChange = { onPluginEnabled(source.id, it) })
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -198,8 +197,13 @@ fun SettingsScreen(
                 }
             }
         }
-
-
+        item {
+            SettingsSectionCard("Tentang aplikasi", "Film dan serial dalam satu ruang.",
+                { Icon(Icons.Filled.Info, null, tint = Primary) }) {
+                Text("rofil.movie.app", style = MaterialTheme.typography.titleSmall)
+                Text("Versi ${rofil.movie.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            }
+        }
     }
 }
 
@@ -211,14 +215,14 @@ private fun SettingsSectionCard(
     content: @Composable () -> Unit,
 ) {
     ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = Surface),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 icon()
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
             }
