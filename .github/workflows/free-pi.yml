@@ -1,6 +1,11 @@
 name: free-pi
 run-name: free-pi · ${{ inputs.model || 'particle' }} · ${{ github.event_name == 'push' && 'prompt.md' || 'manual' }}
 
+# Auto-runs only when prompt.md contains the activation tag:
+#   <freepi>                 (or <free-pi>)      -> new / continued free-pi session
+#   <freepi: SESSION_ID>     (or <free-pi: id>)  -> resume exactly that session
+# A manual workflow_dispatch (or workflow_call) run ignores the tag.
+#
 # Run free-pi's models from GitHub Actions. The sign-in token lives in the repo
 # secret FREEPI_TOKEN, so nothing is committed.
 #
@@ -119,13 +124,97 @@ env:
   MOVIE_SOURCE_SLUG: "${{ inputs.movie_source_repo || 'HamzahSk/movie-source' }}"
 
 jobs:
+  precheck:
+    name: prompt.md activation tags
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      freepi_enabled: ${{ steps.tags.outputs.freepi_enabled }}
+      freepi_session_id: ${{ steps.tags.outputs.freepi_session_id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "Detect <freepi> / <freepi: session_id> tag in prompt.md"
+        id: tags
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ ! -f prompt.md ]]; then
+            {
+              echo "freepi_enabled=false"
+              echo "freepi_session_id="
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::prompt.md is missing; the free-pi job will be skipped."
+            exit 0
+          fi
+
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          text = pathlib.Path("prompt.md").read_text(encoding="utf-8", errors="replace")
+          PLACEHOLDERS = {
+              "id", "ids", "session", "sessionid", "session_id", "session-id",
+              "your_session_id", "your-session-id", "xxx", "xxxx", "todo", "...",
+          }
+
+          def parse(tool):
+              rx = re.compile(r"<" + tool + r"\s*(?::\s*([^<>\n]+?))?\s*>", re.I)
+              ids = []
+              for match in rx.finditer(text):
+                  value = (match.group(1) or "").strip()
+                  if not value:
+                      continue
+                  if value.lower().replace("-", "_") in PLACEHOLDERS:
+                      continue
+                  if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value):
+                      ids.append(value)
+              return rx.search(text) is not None, (ids[-1] if ids else "")
+
+          # Accept <freepi> and <free-pi>.
+          enabled, session_id = parse(r"free[-\s]?pi")
+          print(f"freepi_enabled={'true' if enabled else 'false'}")
+          print(f"freepi_session_id={session_id}")
+          print(
+              f"::notice::freepi tag found: {enabled} · "
+              f"session: {session_id or 'new session'}",
+              file=sys.stderr,
+          )
+          PY
+
+      - name: Show activation result
+        if: always()
+        shell: bash
+        env:
+          FREEPI_ENABLED: ${{ steps.tags.outputs.freepi_enabled }}
+          FREEPI_SESSION_ID: ${{ steps.tags.outputs.freepi_session_id }}
+        run: |
+          set -Eeuo pipefail
+          {
+            echo "### free-pi activation"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| trigger | \`${{ github.event_name }}\` |"
+            echo "| \`<freepi>\` or \`<freepi: session_id>\` in prompt.md | \`${FREEPI_ENABLED:-unknown}\` |"
+            echo "| resume session | \`${FREEPI_SESSION_ID:-new session}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   free-pi:
+    needs: precheck
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_call' ||
+      needs.precheck.outputs.freepi_enabled == 'true'
     name: free-pi ${{ inputs.model || 'particle' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
     env:
       MOVIE_SOURCE: ${{ secrets.MOVIE_SOURCE }}
+      PI_RESUME_SESSION_ID: ${{ needs.precheck.outputs.freepi_session_id }}
 
     steps:
       - name: Initialize runner temp paths
@@ -168,6 +257,44 @@ jobs:
           npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest
           pi --version
 
+      - name: Resolve the free-pi session
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ ! -s prompt.md ]]; then
+            echo "::error::prompt.md is missing or empty."
+            exit 1
+          fi
+          prompt_hash="$(sha256sum prompt.md | awk '{print $1}')"
+
+          if [[ -n "${PI_RESUME_SESSION_ID:-}" ]]; then
+            session_id="$PI_RESUME_SESSION_ID"
+            scope="session-${PI_RESUME_SESSION_ID}"
+            mode="resume <freepi: ${PI_RESUME_SESSION_ID}>"
+          else
+            # Deterministic id per prompt.md: rerunning the same prompt continues
+            # its session, a changed prompt starts a fresh one.
+            session_id="freepi-${prompt_hash:0:12}"
+            scope="prompt-${prompt_hash}"
+            mode="new session for this prompt"
+          fi
+
+          {
+            echo "PI_SESSION_ID=$session_id"
+            echo "PI_SESSION_SCOPE=$scope"
+            echo "PI_SESSIONS_CACHE_KEY=pi-sessions-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${scope}"
+          } >> "$GITHUB_ENV"
+
+          echo "Session: $session_id ($mode)"
+
+      - name: Restore free-pi session cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.pi/agent/sessions
+          key: ${{ env.PI_SESSIONS_CACHE_KEY }}
+          restore-keys: |
+            pi-sessions-
+
       - name: Configure the free-pi provider
         env:
           FREEPI_TOKEN: ${{ secrets.FREEPI_TOKEN }}
@@ -195,6 +322,9 @@ jobs:
           set -euo pipefail
           ext=txt
           args=(--model "free-pi/${INPUT_MODEL}" --thinking "$INPUT_THINKING" --no-approve)
+          # Continue (or start) the session resolved earlier. --session-id opens the
+          # cached session when it exists and creates it otherwise.
+          args+=(--session-id "$PI_SESSION_ID")
           if [ -n "${INPUT_TOOLS}" ]; then
             args+=(--tools "$INPUT_TOOLS")
           fi
@@ -241,6 +371,37 @@ jobs:
               echo '````'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Report resume session
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          session_id="${PI_SESSION_ID:-}"
+          if [ -z "$session_id" ]; then
+            echo "::warning::No free-pi session id was resolved."
+            exit 0
+          fi
+
+          printf '<freepi: %s>\n' "$session_id" > free-pi-session.txt
+          cat free-pi-session.txt
+          {
+            echo "### Resume this free-pi session"
+            echo
+            echo 'Copy this tag into `prompt.md` to continue the same session on the next run:'
+            echo
+            echo '````'
+            echo "<freepi: $session_id>"
+            echo '````'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save free-pi session cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.pi/agent/sessions
+          key: ${{ env.PI_SESSIONS_CACHE_KEY }}
 
       - name: Commit and push changes to movie-source
         shell: bash
@@ -320,7 +481,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: free-pi-output
-          path: free-pi-output.*
+          path: |
+            free-pi-output.*
+            free-pi-session.txt
           if-no-files-found: warn
 
       # The agent's edits, with the same folder layout, plus the list of files it

@@ -12,6 +12,10 @@ state_dir="${CODEX_RECOVERY_DIR:-${RUNNER_TEMP:-/tmp}/codex-recovery}"
 run_label="${GITHUB_RUN_ATTEMPT:-local}"
 execution_log="$state_dir/execution-$run_label.log"
 
+# Codex is told to read prompt.md itself instead of receiving its contents.
+base_prompt="${CODEX_BASE_PROMPT:-Baca file prompt.md di root repository ini, lalu lakukan task-nya (read prompt.md and do the task it describes). Ikuti seluruh instruksi di dalam file tersebut. Tag kontrol seperti <codex>, <codex: session_id>, <freepi>, atau <freepi: session_id> adalah penanda CI — abaikan dan jangan diubah.}"
+explicit_session_id="${CODEX_RESUME_SESSION_ID:-}"
+
 : "${CODEX_HOME:?CODEX_HOME must point to a persistent directory for session recovery}"
 
 for value_name in max_attempts attempt_timeout_minutes retry_base_seconds retry_max_seconds; do
@@ -45,7 +49,7 @@ if [[ -s "$checkpoint_dir/prompt-hash.txt" ]]; then
   previous_prompt_hash="$(<"$checkpoint_dir/prompt-hash.txt")"
 fi
 
-if [[ -n "$previous_prompt_hash" && "$previous_prompt_hash" != "$prompt_hash" ]]; then
+if [[ -z "$explicit_session_id" && -n "$previous_prompt_hash" && "$previous_prompt_hash" != "$prompt_hash" ]]; then
   echo "Prompt changed ($previous_prompt_hash -> $prompt_hash). Resetting saved session for a fresh session."
   rm -f "$checkpoint_dir/session-id.txt" "$checkpoint_dir/worktree.patch" "$checkpoint_dir/untracked-files.tar.gz"
   rm -rf "$CODEX_HOME/sessions"
@@ -63,7 +67,12 @@ fi
 printf '%s\n' "$base_sha" > "$checkpoint_dir/base-sha.txt"
 
 session_id=""
-if [[ -s "$checkpoint_dir/session-id.txt" ]]; then
+if [[ -n "$explicit_session_id" ]]; then
+  # The prompt.md tag pinned a session id: resume exactly that transcript.
+  session_id="$explicit_session_id"
+  printf '%s\n' "$session_id" > "$checkpoint_dir/session-id.txt"
+  echo "Resuming the session pinned by <codex: $session_id>."
+elif [[ -s "$checkpoint_dir/session-id.txt" ]]; then
   session_id="$(<"$checkpoint_dir/session-id.txt")"
 fi
 
@@ -126,6 +135,7 @@ write_summary() {
     echo "Prompt hash: $prompt_hash"
     if [[ -n "$session_id" ]]; then
       echo "Session ID: $session_id"
+      echo "Resume tag: <codex: $session_id>"
     else
       echo "Session ID: unavailable"
     fi
@@ -140,6 +150,10 @@ write_summary() {
       echo "No final response was produced. See the codex-recovery diagnostic artifact."
     fi
   } > "$recap_file"
+
+  if [[ -n "$session_id" ]]; then
+    printf '<codex: %s>\n' "$session_id" > "$state_dir/session-tag.txt"
+  fi
 
   cp "$recap_file" "$state_dir/summary-$run_label.txt"
 }
@@ -283,7 +297,7 @@ for (( attempt = 1; attempt <= max_attempts; attempt++ )); do
   set +e
   if [[ "$use_prompt_stdin" == "true" ]]; then
     timeout --signal=TERM --kill-after=30s "${attempt_timeout_minutes}m" \
-      "${command[@]}" < "$prompt_file" 2>&1 | tee "$attempt_log"
+      "${command[@]}" <<< "$base_prompt" 2>&1 | tee "$attempt_log"
   else
     timeout --signal=TERM --kill-after=30s "${attempt_timeout_minutes}m" \
       "${command[@]}" 2>&1 | tee "$attempt_log"

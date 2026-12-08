@@ -1,4 +1,11 @@
 name: Codex DB Fixer
+run-name: codex · ${{ github.event_name == 'push' && 'prompt.md' || 'manual' }}
+
+# Auto-runs only when prompt.md contains the activation tag:
+#   <codex>                  -> start / continue the Codex session for this prompt
+#   <codex: SESSION_ID>      -> resume exactly that Codex session (copy the id from
+#                               the run summary of the previous run)
+# A manual workflow_dispatch run ignores the tag and always executes.
 
 on:
   workflow_dispatch:
@@ -17,9 +24,9 @@ on:
         required: false
         default: true
         type: boolean
-#  push:
-#    paths:
-#      - "prompt.md"
+  push:
+    paths:
+      - "prompt.md"
 
 concurrency:
   group: codex-${{ github.workflow }}-${{ github.ref }}
@@ -36,7 +43,88 @@ env:
   CODEX_RETRY_MAX_SECONDS: "120"
 
 jobs:
+  precheck:
+    name: prompt.md activation tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      codex_enabled: ${{ steps.tags.outputs.codex_enabled }}
+      codex_session_id: ${{ steps.tags.outputs.codex_session_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: "Detect <codex> / <codex: session_id> tag in prompt.md"
+        id: tags
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ ! -f prompt.md ]]; then
+            {
+              echo "codex_enabled=false"
+              echo "codex_session_id="
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::prompt.md is missing; codex-run will be skipped."
+            exit 0
+          fi
+
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          text = pathlib.Path("prompt.md").read_text(encoding="utf-8", errors="replace")
+          PLACEHOLDERS = {
+              "id", "ids", "session", "sessionid", "session_id", "session-id",
+              "your_session_id", "your-session-id", "xxx", "xxxx", "todo", "...",
+          }
+
+          def parse(tool):
+              rx = re.compile(r"<" + tool + r"\s*(?::\s*([^<>\n]+?))?\s*>", re.I)
+              ids = []
+              for match in rx.finditer(text):
+                  value = (match.group(1) or "").strip()
+                  if not value:
+                      continue
+                  if value.lower().replace("-", "_") in PLACEHOLDERS:
+                      continue
+                  if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value):
+                      ids.append(value)
+              return rx.search(text) is not None, (ids[-1] if ids else "")
+
+          enabled, session_id = parse("codex")
+          print(f"codex_enabled={'true' if enabled else 'false'}")
+          print(f"codex_session_id={session_id}")
+          print(
+              f"::notice::codex tag found: {enabled} · "
+              f"session: {session_id or 'new session'}",
+              file=sys.stderr,
+          )
+          PY
+
+      - name: Show activation result
+        if: always()
+        shell: bash
+        env:
+          CODEX_ENABLED: ${{ steps.tags.outputs.codex_enabled }}
+          CODEX_SESSION_ID: ${{ steps.tags.outputs.codex_session_id }}
+        run: |
+          set -Eeuo pipefail
+          {
+            echo "### codex activation"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| trigger | \`${{ github.event_name }}\` |"
+            echo "| \`<codex>\` or \`<codex: session_id>\` in prompt.md | \`${CODEX_ENABLED:-unknown}\` |"
+            echo "| resume session | \`${CODEX_SESSION_ID:-new session}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   codex-run:
+    needs: precheck
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      needs.precheck.outputs.codex_enabled == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
 
@@ -44,6 +132,15 @@ jobs:
       XINGCHIAPI_API_KEY: ${{ secrets.XINGCHIAPI_API_KEY }}
       AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
       CODEX_BASE_SHA: ${{ github.sha }}
+      CODEX_RESUME_SESSION_ID: ${{ needs.precheck.outputs.codex_session_id }}
+      CODEX_BASE_PROMPT: >-
+        Baca file prompt.md di root repository ini, lalu lakukan task-nya
+        (read prompt.md in the repository root and do the task it describes).
+        Ikuti seluruh instruksi di dalam file tersebut. Jangan meminta isi file itu
+        dikirim ulang; buka sendiri file prompt.md beserta file lain yang dirujuk.
+        Tag kontrol seperti <codex>, <codex: session_id>, <freepi>, atau
+        <freepi: session_id> di dalam prompt.md hanyalah penanda CI — abaikan dan
+        jangan diubah. Jika task meminta build, test, atau verifikasi, jalankan.
 
     steps:
       - name: Initialize runner temp paths
@@ -56,7 +153,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Compute prompt hash for fresh session per prompt
+      - name: Resolve session scope and cache key
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -65,26 +162,57 @@ jobs:
             exit 1
           fi
           PROMPT_HASH="$(sha256sum prompt.md | awk '{print $1}')"
-          echo "CODEX_PROMPT_HASH=$PROMPT_HASH" >> "$GITHUB_ENV"
-          echo "CODEX_ACTIVE_SESSIONS_DIR=$RUNNER_TEMP/codex-home/sessions-by-prompt/${PROMPT_HASH}" >> "$GITHUB_ENV"
-          echo "CODEX_ACTIVE_CHECKPOINT_DIR=$RUNNER_TEMP/codex-home/recovery-checkpoint-by-prompt/${PROMPT_HASH}" >> "$GITHUB_ENV"
-          echo "Prompt hash: $PROMPT_HASH"
 
-      - name: Restore Codex session cache (scoped by prompt hash)
+          # With <codex: SESSION_ID> the scope follows the session, so a later run
+          # can pick the transcript back up even though prompt.md (and therefore
+          # its hash) changed. Otherwise the scope follows the prompt hash, which
+          # keeps one session per prompt.
+          if [[ -n "${CODEX_RESUME_SESSION_ID:-}" ]]; then
+            scope="session-${CODEX_RESUME_SESSION_ID}"
+            mode="resume <codex: ${CODEX_RESUME_SESSION_ID}>"
+          else
+            scope="prompt-${PROMPT_HASH}"
+            mode="new session for this prompt"
+          fi
+
+          {
+            echo "CODEX_PROMPT_HASH=$PROMPT_HASH"
+            echo "CODEX_SESSION_SCOPE=$scope"
+            echo "CODEX_ACTIVE_SESSIONS_DIR=$RUNNER_TEMP/codex-home/sessions-by-scope/${scope}"
+            echo "CODEX_ACTIVE_CHECKPOINT_DIR=$RUNNER_TEMP/codex-home/recovery-checkpoint-by-scope/${scope}"
+            echo "CODEX_HOME_CACHE_KEY=codex-home-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${scope}"
+          } >> "$GITHUB_ENV"
+
+          echo "Prompt hash: $PROMPT_HASH"
+          echo "Session scope: $scope ($mode)"
+
+      - name: Restore Codex session cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CODEX_HOME }}
-          key: codex-session-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CODEX_PROMPT_HASH }}
+          key: ${{ env.CODEX_HOME_CACHE_KEY }}
           restore-keys: |
-            codex-session-${{ github.run_id }}-
+            codex-home-
+            codex-session-
 
-      - name: Isolate active session & checkpoint to current prompt
+      - name: Isolate active session & checkpoint
         shell: bash
         run: |
           set -Eeuo pipefail
           mkdir -p "$CODEX_ACTIVE_SESSIONS_DIR" "$CODEX_ACTIVE_CHECKPOINT_DIR"
 
-          # Hapus session & checkpoint lama agar tidak terbawa saat prompt berganti
+          if [[ -n "${CODEX_RESUME_SESSION_ID:-}" ]]; then
+            # Resume by id: every cached transcript is made visible in the active
+            # session folder so `codex exec resume <id>` can find it again.
+            while IFS= read -r -d '' transcript; do
+              cp -n "$transcript" "$CODEX_ACTIVE_SESSIONS_DIR/" 2>/dev/null || true
+            done < <(find "$CODEX_HOME" -type f -name '*.jsonl' -path '*/sessions*' \
+              -not -path "$CODEX_ACTIVE_SESSIONS_DIR/*" -print0 2>/dev/null || true)
+            printf '%s\n' "$CODEX_RESUME_SESSION_ID" > "$CODEX_ACTIVE_CHECKPOINT_DIR/session-id.txt"
+            echo "Resuming session $CODEX_RESUME_SESSION_ID from the cached transcripts."
+          fi
+
+          # Hapus symlink lama; transcript & checkpoint tersimpan di folder scope.
           rm -rf "$CODEX_HOME/sessions" "$CODEX_HOME/recovery-checkpoint"
           ln -sfn "$CODEX_ACTIVE_SESSIONS_DIR" "$CODEX_HOME/sessions"
           ln -sfn "$CODEX_ACTIVE_CHECKPOINT_DIR" "$CODEX_HOME/recovery-checkpoint"
@@ -98,8 +226,11 @@ jobs:
           if [[ -s "$checkpoint_dir/base-sha.txt" ]]; then
             checkpoint_base="$(<"$checkpoint_dir/base-sha.txt")"
             if [[ "$checkpoint_base" != "$GITHUB_SHA" ]]; then
-              echo "::error::Recovery checkpoint belongs to $checkpoint_base, not $GITHUB_SHA"
-              exit 1
+              # A resume run normally sits on a newer commit (prompt.md got the
+              # <codex: session_id> tag). The session transcript is still valid,
+              # only the old worktree patch cannot be replayed safely.
+              echo "::warning::Checkpoint belongs to $checkpoint_base, not $GITHUB_SHA; skipping worktree restore."
+              rm -f "$checkpoint_dir/worktree.patch" "$checkpoint_dir/untracked-files.tar.gz"
             fi
           fi
 
@@ -204,6 +335,40 @@ jobs:
 
           bash .github/scripts/run-codex-with-recovery.sh prompt.md
 
+      - name: Report resume session
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          session_id=""
+          if [[ -s "$CODEX_HOME/recovery-checkpoint/session-id.txt" ]]; then
+            session_id="$(<"$CODEX_HOME/recovery-checkpoint/session-id.txt")"
+          elif [[ -n "${CODEX_RESUME_SESSION_ID:-}" ]]; then
+            session_id="$CODEX_RESUME_SESSION_ID"
+          fi
+
+          if [[ -n "$session_id" ]]; then
+            mkdir -p "$CODEX_RECOVERY_DIR"
+            printf '<codex: %s>\n' "$session_id" > "$CODEX_RECOVERY_DIR/session-tag.txt"
+            {
+              echo "### Resume this Codex session"
+              echo
+              echo 'Copy this tag into `prompt.md` to continue the same session on the next run:'
+              echo
+              echo '````'
+              echo "<codex: $session_id>"
+              echo '````'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Resume tag: <codex: $session_id>"
+          else
+            echo "::warning::No Codex session id was captured."
+            {
+              echo "### Resume this Codex session"
+              echo
+              echo '_No session id was captured. See the codex-recovery artifact._'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Collect changed files and recovery diagnostics
         if: always()
         shell: bash
@@ -238,12 +403,13 @@ jobs:
             cp -a "$CODEX_HOME/recovery-checkpoint/." codex_diagnostics/recovery-checkpoint/
           fi
 
-      - name: Save Codex session cache (scoped by prompt hash)
+      - name: Save Codex session cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CODEX_HOME }}
-          key: codex-session-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CODEX_PROMPT_HASH }}
+          key: ${{ env.CODEX_HOME_CACHE_KEY }}
 
       - name: Upload Codex changes
         if: always()
