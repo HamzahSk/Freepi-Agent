@@ -67,17 +67,18 @@ app/src/main/java/rofil/movie/app/
   data/model/                  source-neutral Compose/playback models
   data/local/                  existing Room entities/DAOs (schema unchanged)
   data/MovieRepository.kt       source-bound cache, catalog/player/library facade
-  data/scrape/, data/remote/    shared validation and archived JS/scraper infrastructure
+  data/scrape/, data/remote/    catalog/stream contracts, error types, stream-response validation
   ui/                          Compose screens/navigation/viewmodels
 app/src/main/java/com/lagradost/cloudstream3/
                                small Android host ABI for the upstream library
 ```
 
-The old SourceModuleStore, RemoteSourceRuntime, JS compatibility asset and
-provider-specific fallback adapters remain archived for existing regression and
-instrumentation tests. They are disconnected from AppContainer and have no
-production source path. Test snapshots never act as production modules. The
-[previous scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) is historical evidence.
+The old SourceModuleStore, RemoteSourceRuntime and the LK21/MovieBox/JS scraper
+pipeline (WebView engine, JS extractors, hydrax/p2p extractors, their fixtures and
+tests) have been removed. Only [StreamResponseValidator], [PlayerMetadata], the error
+types and the catalog/stream contracts survive, because the player and repository
+still use them. [The previous scraper audit](docs/SCRAPER_AUDIT_2026-11-30.md) is
+historical evidence.
 
 ## Build and verification
 
@@ -87,7 +88,7 @@ aligned at 5.3.2. The Gradle wrapper is executable. The namespace/application ID
 remains `rofil.movie.app`.
 
 ```sh
-./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*' --tests '*HydraxHandshakeTest'
+./gradlew testDebugUnitTest --tests 'rofil.movie.app.data.cloudstream.*' --tests 'rofil.movie.app.data.scrape.*'
 ./gradlew testDebugUnitTest
 ./gradlew assembleDebug assembleDebugAndroidTest
 npm ci --prefix tools/extension-integration
@@ -95,11 +96,11 @@ npm test --prefix tools/extension-integration
 npm run audit:cloudstream --prefix tools/extension-integration
 ```
 
-The npm test command covers archived JS snapshots/adapters/observer. The
-`npm run audit:cloudstream` audit uses Chromium Network CDP for live public
+The `npm run audit:cloudstream` audit uses Chromium Network CDP for live public
 repository/bundle inspection of `ExtremeBoyGG/nonton-indo`; it does not
-execute DEX. Existing full-suite LK21 extraction tests need captures
-not present in this checkout; focused and full outcomes are documented separately.
+execute DEX. Note: `tools/extension-integration` still targets the deleted
+LK21/MovieBox fixtures under `app/src/test/resources/`, so its npm scripts fail
+until that harness is removed or repointed.
 An instrumentation APK build is not a device-test run.
 
 The default debug split targets arm64-v8a; pass `-Pabis=universal` for all ABIs.
