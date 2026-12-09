@@ -84,7 +84,8 @@ class DesignPreviewTest {
                             Routes.DOWNLOADS -> DownloadList(downloads, false, {}, {}, {}, {}, {}, {})
                             Routes.SETTINGS -> SettingsScreen(
                                 extensions = extensions, autoPlayInline = true, themeMode = theme, language = language,
-                                onLanguageChange = { language = it }, onManageExtensions = { page = Routes.EXTENSIONS },
+                                onLanguageChange = { language = it }, onOpenNetwork = {},
+                                onManageExtensions = { page = Routes.EXTENSIONS },
                                 onClearCache = {}, onAutoPlayChange = {},
                             )
                             Routes.EXTENSIONS -> ExtensionsScreen(

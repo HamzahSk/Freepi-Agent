@@ -1,10 +1,12 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,11 +19,13 @@ import com.moviro.app.BuildConfig
 import com.moviro.app.R
 import com.moviro.app.data.AppLanguage
 import com.moviro.app.data.ThemeMode
+import com.moviro.app.ui.components.IconWell
 import com.moviro.app.ui.components.OptionRow
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.components.StatusTag
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.viewmodel.ExtensionsUiState
 
@@ -33,6 +37,7 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit = {},
     language: AppLanguage = AppLanguage.ENGLISH,
     onLanguageChange: (AppLanguage) -> Unit = {},
+    onOpenNetwork: () -> Unit,
     onManageExtensions: (Boolean) -> Unit,
     onClearCache: () -> Unit,
     onAutoPlayChange: (Boolean) -> Unit,
@@ -84,6 +89,29 @@ fun SettingsScreen(
                         Text(stringResource(R.string.autoplay_body), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = autoPlayInline, onCheckedChange = null)
+                }
+            }
+        }
+        item(key = "network") {
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                onClick = onOpenNetwork,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainer,
+                border = BorderStroke(Stroke.border, colors.outlineVariant),
+            ) {
+                Row(
+                    Modifier.padding(Space.gutter),
+                    horizontalArrangement = Arrangement.spacedBy(Space.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconWell(Icons.Filled.Wifi)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.network_settings), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.network_settings_body), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(Space.icon))
                 }
             }
         }

@@ -24,6 +24,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Network settings with optional DNS over HTTPS (Cloudflare, Google, AdGuard,
+  or Quad9) and an editable default User-Agent for shared HTTP requests.
 - Picture-in-Picture button in the player on supported devices.
 - Sources & extensions page for managing multiple CloudStream repositories,
   syncing each repository independently, and choosing the active catalog.

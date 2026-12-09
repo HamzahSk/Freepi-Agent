@@ -1,18 +1,15 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 37da1df60083c0ce9264ec451b975bbb6e49c8f77357f6fc6bac0f00026eb439
-Session ID: 01a25a1f-28a6-70a1-9279-3473f4a033b9
-Resume tag: <codex: 01a25a1f-28a6-70a1-9279-3473f4a033b9>
+Prompt hash: 1a6130df61eba22d1d5066a31342edbdf6ba8fe221a353bcb4cf8afbbb4d7ecf
+Session ID: 01a25a31-8d61-77a0-8850-2d14d02c4168
+Resume tag: <codex: 01a25a31-8d61-77a0-8850-2d14d02c4168>
 Last status: completed
 
 Final Codex response:
-MoviRo kini menerima MP4 terfragmentasi mandiri meski URL-nya berakhiran `.m4s`, dan tetap menolak segmen lepas tanpa inisialisasi. Respons `200` dari `playurl` dan `206` pada segmen belum membuktikan playback berhasil; `206` itu bisa berasal dari probe validator sendiri.
+Menu **Pengaturan → Pengaturan jaringan** sudah tersedia di MoviRo.
 
-- Probe dan Media3 kini memakai header yang konsisten. Audio terpisah divalidasi sebelum digabung; jika semua track audio gagal, aplikasi mencoba kandidat berikutnya alih-alih memutar video tanpa suara.
-- Fallback tetap dibatasi hingga tiga perpindahan otomatis. Jika tidak ada kandidat pengganti, pesan kegagalan playback tetap ditampilkan.
+- **DNS melalui HTTPS** nonaktif secara bawaan, jadi MoviRo tetap memakai DNS perangkat. Dropdown menyediakan Cloudflare, Google, AdGuard, dan Quad9.
+- **User-Agent** bawaan memakai Chrome/154 sesuai permintaan. Nilainya bisa diedit dan dikembalikan ke bawaan. Klien HTTP bersama memakainya kecuali permintaan sudah menetapkan User-Agent sendiri. WebView dan klien mandiri ekstensi tidak ikut diubah.
 
-**Verifikasi**
-- `:app:testDebugUnitTest`: **79/79 lulus**. `:app:assembleDebug` dan `:app:assembleDebugAndroidTest` berhasil; paket dan tanda tangan APK debug terverifikasi.
-- `:app:lintDebug` melaporkan 9 error opt-in Media3 di file yang tidak diubah. `npm test` terhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia.
-- Playback live dan tes instrumentasi belum dijalankan karena tidak ada perangkat Android terhubung. Rincian ada di `docs/STREAM_PLAYBACK_AUDIT_2026-12-09.md:1` dan `CHANGELOG.md:50`.
+**Verifikasi:** 49 tes unit lulus. APK debug dan APK instrumentasi berhasil dibuat, tetapi belum dijalankan di perangkat. Tes integrasi Node terhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak ada. `prompt.md` tidak diubah.

@@ -65,6 +65,7 @@ import com.moviro.app.ui.screens.DetailScreen
 import com.moviro.app.ui.screens.ExtensionsScreen
 import com.moviro.app.ui.screens.HomeScreen
 import com.moviro.app.ui.screens.LibraryScreen
+import com.moviro.app.ui.screens.NetworkSettingsScreen
 import com.moviro.app.ui.screens.PlayerScreen
 import com.moviro.app.ui.screens.SearchScreen
 import com.moviro.app.ui.screens.SettingsScreen
@@ -86,6 +87,7 @@ internal object Routes {
     const val SEARCH = "search"
     const val FAVORITE = "favorite"
     const val SETTINGS = "settings"
+    const val NETWORK_SETTINGS = "settings/network"
     const val EXTENSIONS = "extensions?add={add}"
     const val DETAIL = "detail/{slug}"
     const val BROWSE = "browse?path={path}&title={title}"
@@ -196,7 +198,10 @@ fun AppRoot() {
                 }
             }
             composable("offline/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-                com.moviro.app.ui.screens.OfflineScreen(container.downloads, entry.arguments?.getString("id").orEmpty(), container.repository, container.appScope) { navController.popBackStack() }
+                com.moviro.app.ui.screens.OfflineScreen(
+                    container.downloads, entry.arguments?.getString("id").orEmpty(), container.repository,
+                    container.playerHttpClient, container.appScope,
+                ) { navController.popBackStack() }
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
@@ -206,6 +211,7 @@ fun AppRoot() {
                     onThemeChange = container.appearance::setTheme,
                     language = language,
                     onLanguageChange = container.appearance::setLanguage,
+                    onOpenNetwork = { navController.navigate(Routes.NETWORK_SETTINGS) { launchSingleTop = true } },
                     onManageExtensions = { add -> navController.navigate("extensions?add=$add") { launchSingleTop = true } },
                     onClearCache = extensionsViewModel::clearCache,
                     onAutoPlayChange = {
@@ -213,6 +219,11 @@ fun AppRoot() {
                         playbackPreferences.autoPlayInline = it
                     },
                 )
+            }
+
+            composable(Routes.NETWORK_SETTINGS) {
+                val network by container.network.state.collectAsStateWithLifecycleCompat()
+                NetworkSettingsScreen(network, container::saveNetworkSettings) { navController.popBackStack() }
             }
 
             composable(

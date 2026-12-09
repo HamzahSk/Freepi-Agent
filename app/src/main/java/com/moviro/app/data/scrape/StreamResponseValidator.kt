@@ -3,6 +3,7 @@ package com.moviro.app.data.scrape
 import com.moviro.app.data.model.AudioTrack
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.network.DefaultUserAgent
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.PlayerMetadata
@@ -20,12 +21,14 @@ import java.util.concurrent.TimeUnit
 
 /** Validates the extension's media resources, not the API response that supplied their URLs. */
 class StreamResponseValidator(
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    http: OkHttpClient = OkHttpClient.Builder().addInterceptor(DefaultUserAgent()).build(),
+) {
+    private val http = http.newBuilder()
         .callTimeout(25, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
-        .build(),
-) {
+        .build()
+
     companion object {
         private const val PROBE_BYTES = 524_288
         private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024

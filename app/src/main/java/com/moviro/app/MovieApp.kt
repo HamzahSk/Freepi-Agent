@@ -1,14 +1,25 @@
 package com.moviro.app
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import com.lagradost.cloudstream3.Prerelease
+import com.lagradost.cloudstream3.UnsafeSSL
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.insecureApp
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.SourceSelection
 import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.data.local.AppDatabase
+import com.moviro.app.data.network.NetworkHttp
+import com.moviro.app.data.network.NetworkPreferences
+import com.moviro.app.data.network.NetworkSettings
+import com.moviro.app.data.scrape.StreamResponseValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Manual dependency container (small app, no DI framework required).
@@ -18,10 +29,10 @@ import java.io.File
  */
 class AppContainer(application: Application) {
 
-    private val http = okhttp3.OkHttpClient.Builder()
-        .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build()
-    val playerHttpClient = http.newBuilder().callTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
-        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
+    internal val network = NetworkPreferences(application)
+    internal val http = NetworkHttp({ network.state.value }).client
+    val playerHttpClient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     val downloads by lazy { com.moviro.app.data.download.OfflineDownloads(application, playerHttpClient) }
     val appearance = com.moviro.app.data.AppearancePreferences(application)
     private val sourceSelection = SourceSelection(application)
@@ -30,11 +41,12 @@ class AppContainer(application: Application) {
         File(application.filesDir, "cloudstream"), http, extensionRepositories::repositories,
     )
     private val pluginRuntime = com.moviro.app.data.cloudstream.CsPluginRuntime(application, pluginStore, extensionRepositories)
-    private val cloudstream = com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { sourceSelection.selectedId })
+    private val validator = StreamResponseValidator(http)
+    private val cloudstream = com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { sourceSelection.selectedId }, validator)
     val database: AppDatabase by lazy { AppDatabase.get(application) }
     val repository: MovieRepository by lazy {
         MovieRepository(
-            sourceCatalog = { id -> com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { id }) },
+            sourceCatalog = { id -> com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { id }, validator) },
             streamProvider = cloudstream, database = database,
             selectedSource = { sourceSelection.selectedId }, storeSelectedSource = sourceSelection::select,
             identitySource = { com.moviro.app.data.cloudstream.CsIdentity.parseSafe(it)?.plugin },
@@ -42,14 +54,21 @@ class AppContainer(application: Application) {
         )
     }
 
+    internal fun saveNetworkSettings(settings: NetworkSettings) {
+        val previous = network.state.value
+        network.save(settings)
+        if (previous.dnsProvider != network.state.value.dnsProvider) http.connectionPool.evictAll()
+    }
+
     /** Outlives individual screens so final watch-progress writes always land. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
 
-class MovieApp : Application() {
+class MovieApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
+    @OptIn(Prerelease::class, UnsafeSSL::class)
     override fun onCreate() {
         super.onCreate()
         // CloudStream library plugins (e.g. Idlix WebViewResolver) obtain their
@@ -57,5 +76,11 @@ class MovieApp : Application() {
         // fail before a single request is made.
         com.lagradost.api.setContext(java.lang.ref.WeakReference(this as Any))
         container = AppContainer(this)
+        for (requests in listOf(app, insecureApp)) {
+            requests.baseClient = container.http
+            requests.defaultHeaders = requests.defaultHeaders.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+        }
     }
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this).okHttpClient(container.http).build()
 }
