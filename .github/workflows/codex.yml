@@ -457,7 +457,7 @@ jobs:
           set -euo pipefail
           if [ -d ".codex-changes" ]; then
             echo "Applying modified/added files from Codex output..."
-            find .codex-changes -mindepth 1 ! -name 'deleted_files.txt' -exec cp -a -t . {} +
+            find .codex-changes -mindepth 1 -maxdepth 1 ! -name 'deleted_files.txt' -exec cp -a -t . {} +
           fi
 
           if [ -s ".codex-changes/deleted_files.txt" ]; then
