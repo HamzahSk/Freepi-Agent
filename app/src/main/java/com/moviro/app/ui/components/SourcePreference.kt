@@ -53,6 +53,7 @@ fun SourcePreference(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                 Column(Modifier.weight(1f)) {
                     Text(source.name, style = MaterialTheme.typography.titleMedium)
+                    if (source.isAdult) StatusTag(stringResource(R.string.settings_adult_badge), colors.tertiaryContainer, colors.onTertiaryContainer)
                     val metadata = listOf(source.version, source.language, source.contentTypes)
                         .filter(String::isNotBlank).joinToString(" · ")
                     if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall, color = TextSecondary)

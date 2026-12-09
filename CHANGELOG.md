@@ -22,6 +22,20 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Added
+
+- Sakelar ekstensi 18+ mati secara bawaan. Ekstensi bertanda NSFW di registry
+  disembunyikan dan tidak dimuat saat sakelar mati; pustaka dan unduhan tetap tersimpan.
+- Lanjutkan pemutaran aktif di latar belakang dengan kontrol media Android, terpisah
+  dari Picture-in-Picture. Atur kualitas dan preferensi codec saat streaming dimulai.
+- Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache katalog
+  dan gambar tanpa menghapus data pustaka, ekstensi, atau unduhan.
+
+### Changed
+
+- Pengaturan menjadi enam halaman tersendiri untuk tampilan, ekstensi dan sumber,
+  streaming dan player, unduhan dan penyimpanan, jaringan, serta kredit dan info.
+
 ## [2.1.0] - 2026-12-09
 
 ### Added

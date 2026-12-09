@@ -82,16 +82,12 @@ class DesignPreviewTest {
                             Routes.SEARCH -> SearchScreen(SearchUiState(query = "Beyond", items = cards, searched = true, loading = false), {}, {}, {}, {}, "a", sources, onBack = {})
                             Routes.FAVORITE -> LibraryScreen(LibraryUiState(favorites = cards.map { FavoriteEntity(it.slug, it.title, null, it.year, it.rating, 0) }), {}, {}, {}, {})
                             Routes.DOWNLOADS -> DownloadList(downloads, false, {}, {}, {}, {}, {}, {})
-                            Routes.SETTINGS -> SettingsScreen(
-                                extensions = extensions, autoPlayInline = true, themeMode = theme, language = language,
-                                onLanguageChange = { language = it }, onOpenNetwork = {},
-                                onManageExtensions = { page = Routes.EXTENSIONS },
-                                onClearCache = {}, onAutoPlayChange = {},
-                            )
+                            Routes.SETTINGS -> SettingsScreen { page = it }
                             Routes.EXTENSIONS -> ExtensionsScreen(
-                                state = extensions, addOnEntry = false, onBack = { page = Routes.SETTINGS }, onSync = {},
+                                state = extensions, onBack = { page = Routes.SETTINGS }, onSync = {},
                                 validateUrl = { R.string.repo_add_invalid }, onAdd = {}, onClearAddError = {}, onRemove = {},
                                 onSourceSelect = {}, onSourceEnabled = { _, _ -> }, onNoticeShown = {},
+                                onAllowAdultExtensions = {}, onClearExtensionCache = {},
                             )
                             "series" -> DetailScreen(DetailUiState(loading = false, detail = series), true, {}, { _, _ -> }, {}, {}, {}, {}, {}, onDownload = { _, _ -> })
                             else -> DetailScreen(DetailUiState(loading = false, detail = detail, progress = progress), false,
@@ -105,7 +101,7 @@ class DesignPreviewTest {
             for (screen in listOf(Routes.HOME, Routes.SEARCH, "movie", "series", Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS, Routes.EXTENSIONS)) {
                 compose.runOnIdle { language = locale; page = screen }
                 compose.waitForIdle()
-                val name = "${locale.tag}-${theme.name.lowercase()}-${screen.substringBefore('?')}"
+                val name = "${locale.tag}-${theme.name.lowercase()}-${screen.substringAfterLast('/')}"
                 saveDeviceScreenshot(name)
                 if (screen == "series") {
                     compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))

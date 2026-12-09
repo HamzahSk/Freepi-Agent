@@ -34,7 +34,7 @@ fun SectionCard(icon: ImageVector, title: String, subtitle: String, content: @Co
                 IconWell(icon)
                 Column(Modifier.weight(1f)) {
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
             }
             HorizontalDivider(color = colors.outlineVariant)

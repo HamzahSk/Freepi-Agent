@@ -24,6 +24,7 @@ data class ExtensionsUiState(
     val sources: List<RemoteSourceOption> = emptyList(),
     val selectedSource: String = SourceSelection.UNSELECTED,
     val catalogRevision: Int = 0,
+    val allowAdultExtensions: Boolean = false,
     val conflictCount: Int = 0,
     @field:StringRes val syncStatus: Int = R.string.registry_unsynced,
     val syncing: Boolean = false,
@@ -37,7 +38,7 @@ data class ExtensionsUiState(
 }
 
 class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel() {
-    private val _state = MutableStateFlow(ExtensionsUiState(selectedSource = repository.selectedSourceId))
+    private val _state = MutableStateFlow(ExtensionsUiState(allowAdultExtensions = repository.allowAdultExtensions))
     val state = _state.asStateFlow()
     private var registry = CsRegistry(emptyList())
     private var activeRegistration: CsRegisteredPlugin? = null
@@ -97,6 +98,13 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
         publish(registry)
     }
 
+    fun setAllowAdultExtensions(allowed: Boolean) = runOperation(
+        busyState = { copy(editing = true) },
+    ) {
+        repository.setAllowAdultExtensions(allowed)
+        publish(registry, reloadCatalog = true)
+    }
+
     fun selectSource(id: String) {
         if (_state.value.sources.none { it.id == id && it.usable }) return
         repository.selectSource(id)
@@ -110,7 +118,8 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
     private fun publish(updated: CsRegistry, reloadCatalog: Boolean = false) {
         registry = updated
         val statuses = repository.extensionStatuses.value
-        val sources = updated.entries.map { (plugin, origin) ->
+        val allowAdultExtensions = repository.allowAdultExtensions
+        val sources = updated.entries.filter { allowAdultExtensions || !it.plugin.isAdult }.map { (plugin, origin) ->
             RemoteSourceOption(
                 id = plugin.id,
                 name = plugin.name,
@@ -121,6 +130,7 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
                 status = statuses[plugin.id] ?: Status.NOT_LOADED,
                 repository = origin.displayAddress,
                 available = plugin.status != 0 && plugin.apiVersion == 1,
+                isAdult = plugin.isAdult,
             )
         }
         val selected = SourceSelection.availableSelection(repository.selectedSourceId, sources.filter { it.usable }.map { it.id })
@@ -137,8 +147,11 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
         }
         _state.update {
             it.copy(
-                repositories = updated.repositories,
+                repositories = if (allowAdultExtensions) updated.repositories else updated.repositories.map { snapshot ->
+                    snapshot.copy(plugins = snapshot.plugins?.filterNot { it.isAdult })
+                },
                 sources = sources,
+                allowAdultExtensions = allowAdultExtensions,
                 selectedSource = selected,
                 catalogRevision = if (sourceChanged || reloadCatalog) it.catalogRevision + 1 else it.catalogRevision,
                 conflictCount = updated.conflictCount,

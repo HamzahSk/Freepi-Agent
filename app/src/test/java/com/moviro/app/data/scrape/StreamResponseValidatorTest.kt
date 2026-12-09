@@ -52,6 +52,20 @@ class StreamResponseValidatorTest {
         }
     }
 
+    @Test fun `preferred quality still needs validation before falling back to another candidate`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setHeader("Content-Type", "video/mp4").setBody(mp4Fixture()))
+            val fallback = item(server.url("/480").toString()).copy(quality = 480)
+            val preferred = item(server.url("/720").toString()).copy(quality = 720)
+            val result = StreamResponseValidator().resolve(preferStreamQuality(listOf(fallback, preferred), 720))
+            assertEquals(fallback.url, result.url)
+            assertEquals("/720", server.takeRequest().path)
+            assertEquals("/480", server.takeRequest().path)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
     @Test fun `JSON metadata is never accepted as a stream even when MIME says HLS`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/x-mpegURL").setBody("{\"url\":\"movie.m3u8\"}"))

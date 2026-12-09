@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -24,14 +25,19 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.PlaybackSettings
 import com.moviro.app.data.local.WatchKey
 import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.scrape.StreamRequestHeaders
 import com.moviro.app.ui.player.playbackErrorMessage
+import com.moviro.app.ui.player.BackgroundPlaybackConnection
+import com.moviro.app.ui.player.preferredTracks
 import com.moviro.app.ui.player.streamResolutionMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -86,6 +93,7 @@ class PlayerViewModel(
     initialSourceIndex: Int,
     private val autoPlay: Boolean = true,
     private val offlineDownloads: com.moviro.app.data.download.OfflineDownloads? = null,
+    private val playbackSettings: () -> PlaybackSettings = { PlaybackSettings() },
 ) : ViewModel() {
 
     private val appContext = context.applicationContext
@@ -97,7 +105,17 @@ class PlayerViewModel(
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(15_000)
         .setSeekForwardIncrementMs(15_000)
+        .setWakeMode(if (playbackSettings().backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         .build()
+
+    private val backgroundSession = BackgroundPlaybackConnection(appContext, player, ::stopFromSession)
+    private val playbackVisible = MutableStateFlow(true)
+    private var resumeOnStart = false
+    private var streamDefaults = PlaybackSettings()
+    private var manualQuality = false
+    private var manualVideoHeight: Int? = null
+    private var manualAudio = false
+    private val desiredHeight get() = if (manualQuality) manualVideoHeight else streamDefaults.videoHeight
 
     private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offlineDownloads != null))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -151,11 +169,13 @@ class PlayerViewModel(
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     saveProgress(force = true)
+                    backgroundSession.release()
                 }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                if (isPlaying) connectBackgroundSession()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -180,7 +200,7 @@ class PlayerViewModel(
         val current = _state.value
         val failed = current.resolved
         val source = current.detail?.sources?.getOrNull(current.sourceIndex)
-        if (failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+        if (playbackVisible.value && failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
             lastPlaybackFailure = message
             rejectedUrls += failed.url
             failed.candidateUrl?.let { rejectedUrls += it }
@@ -189,18 +209,21 @@ class PlayerViewModel(
             playAfterPrepare = player.playWhenReady
             resolveAndPlay(current.sourceIndex, preserveFallback = true)
         } else {
+            backgroundSession.release()
             _state.value = current.copy(buffering = false, isPlaying = false, error = message)
         }
     }
 
     fun start() {
         if (_state.value.started) return
+        if (offlineDownloads == null) streamDefaults = playbackSettings()
         _state.value = _state.value.copy(started = true)
         if (offlineDownloads != null) loadOffline() else load(_state.value.sourceIndex)
     }
 
     private fun loadOffline() {
         val downloads = offlineDownloads ?: return
+        backgroundSession.release()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
@@ -217,7 +240,9 @@ class PlayerViewModel(
                                 androidx.media3.exoplayer.offline.Download.STATE_QUEUED) }) 1000L
                             else super.getRetryDelayMsFor(info)
                     })
-                val item = download.request.toMediaItem()
+                playbackVisible.first { it }
+                val item = download.request.toMediaItem().buildUpon()
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(key.title).build()).build()
                 _state.value = _state.value.copy(title = key.title, loadingDetail = false, error = null,
                     resolved = ResolvedStream("Offline", item.localConfiguration?.uri.toString(),
                         item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
@@ -227,7 +252,7 @@ class PlayerViewModel(
                 resumePositionMs = 0L
                 player.setMediaSource(factory.createMediaSource(item), resume)
                 player.prepare()
-                player.playWhenReady = playAfterPrepare
+                player.playWhenReady = playAfterPrepare && !stoppedForLifecycle
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(loadingDetail = false, buffering = false, error = R.string.download_missing)
@@ -236,6 +261,7 @@ class PlayerViewModel(
     }
 
     private fun resetSourceTracks() {
+        manualAudio = false
         // Overrides reference TrackGroups from the previous manifest, including external audio.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
@@ -287,7 +313,7 @@ class PlayerViewModel(
         }
     }
 
-    private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false, candidate: com.moviro.app.data.model.StreamCandidate? = null) {
+    private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false, candidate: StreamCandidate? = null) {
         val detail = _state.value.detail ?: return
         if (index !in detail.sources.indices) return
         if (!preserveFallback) {
@@ -296,8 +322,10 @@ class PlayerViewModel(
             lastPlaybackFailure = null
         }
         val retainCandidates = candidate != null || (preserveFallback && index == _state.value.sourceIndex)
+        backgroundSession.release()
         resolveJob?.cancel()
         resumeApplied = false
+        player.pause()
         player.stop()
         resetSourceTracks()
         player.clearMediaItems()
@@ -316,9 +344,13 @@ class PlayerViewModel(
         )
         resolveJob = viewModelScope.launch {
             try {
-                val source = detail.sources[index].copy(excludedUrls = rejectedUrls.toSet(), candidate = candidate)
+                playbackVisible.first { it }
+                val source = detail.sources[index].copy(
+                    excludedUrls = rejectedUrls.toSet(), candidate = candidate, preferredVideoHeight = desiredHeight,
+                )
                 val resolved = repository.resolve(detail, source)
                 progressJob?.join()
+                playbackVisible.first { it }
                 if (!isActive) return@launch
                 _state.value = _state.value.copy(resolving = false, resolved = resolved,
                     candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
@@ -328,7 +360,9 @@ class PlayerViewModel(
                 // A provider may expose several sources; a failed extractor must
                 // not stop playback when another source is still resolvable.
                 val next = index + 1
-                if (detail.sources.getOrNull(next)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+                if (playbackVisible.value && failure !is AdultExtensionBlockedException &&
+                    detail.sources.getOrNull(next)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3
+                ) {
                     fallbackCount++
                     resolveAndPlay(next, preserveFallback = true)
                     return@launch
@@ -374,6 +408,7 @@ class PlayerViewModel(
         val item = MediaItem.Builder()
             .setUri(resolved.url)
             .setMimeType(resolved.mimeType)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(_state.value.title).build())
             .setSubtitleConfigurations(subtitles)
             .build()
 
@@ -386,7 +421,7 @@ class PlayerViewModel(
         val mediaSource = if (audio.isEmpty()) primary else MergingMediaSource(primary, *audio.toTypedArray())
         player.setMediaSource(mediaSource, resumePositionMs.coerceAtLeast(0))
         player.prepare()
-        player.playWhenReady = playAfterPrepare
+        player.playWhenReady = playAfterPrepare && !stoppedForLifecycle
         _state.value = _state.value.copy(
             buffering = true,
             positionMs = resumePositionMs,
@@ -394,6 +429,7 @@ class PlayerViewModel(
     }
 
     private fun updateTracks(tracks: Tracks) {
+        applyTrackPreferences(tracks)
         val qualities = LinkedHashMap<Int, VideoQuality>()
         val texts = ArrayList<SubtitleOption>()
         tracks.groups.forEachIndexed { groupIndex, group ->
@@ -428,6 +464,7 @@ class PlayerViewModel(
         }
         _state.value = _state.value.copy(
             qualities = qualities.values.sortedByDescending { it.height },
+            selectedQualityHeight = desiredHeight?.takeIf { it in qualities },
             subtitleOptions = texts,
             audioWarning = if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO } && audio.isEmpty())
                 R.string.player_audio_warning else null,
@@ -435,6 +472,20 @@ class PlayerViewModel(
             selectedSubtitleId = selectedText,
             selectedAudioId = selectedAudio,
         )
+    }
+
+    private fun applyTrackPreferences(tracks: Tracks) {
+        val current = player.trackSelectionParameters
+        val builder = current.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        preferredTracks(tracks, C.TRACK_TYPE_VIDEO, desiredHeight, streamDefaults.videoCodec.mimeType)
+            ?.let(builder::setOverrideForType)
+        if (!manualAudio) {
+            builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            preferredTracks(tracks, C.TRACK_TYPE_AUDIO, mimeType = streamDefaults.audioCodec.mimeType)
+                ?.let(builder::setOverrideForType)
+        }
+        val updated = builder.build()
+        if (updated != current) player.trackSelectionParameters = updated
     }
 
     private fun startPositionTicker() {
@@ -486,14 +537,51 @@ class PlayerViewModel(
         null
     }
 
-    fun pauseForLifecycle() {
+    fun onPlaybackHidden(inBackground: Boolean) {
+        playbackVisible.value = false
+        if (inBackground && playbackSettings().backgroundPlayback && backgroundSession.ongoing &&
+            player.playWhenReady && player.playbackState in setOf(Player.STATE_READY, Player.STATE_BUFFERING)
+        ) {
+            saveProgress(force = true)
+            return
+        }
+        backgroundSession.release()
         if (stoppedForLifecycle) return
+        val current = _state.value
+        resumeOnStart = player.playWhenReady ||
+            (current.started && (current.loadingDetail || current.resolving) && playAfterPrepare)
         saveProgress(force = true)
         stoppedForLifecycle = true
         player.pause()
     }
 
-    suspend fun syncProgressOnStart() {
+    suspend fun onPlaybackVisible() {
+        syncProgressOnStart()
+        playbackVisible.value = true
+        if (resumeOnStart && player.currentMediaItem != null) player.play()
+        resumeOnStart = false
+        connectBackgroundSession()
+    }
+
+    private fun connectBackgroundSession() {
+        if (playbackVisible.value && playbackSettings().backgroundPlayback) {
+            player.setWakeMode(C.WAKE_MODE_LOCAL)
+            backgroundSession.connect()
+        }
+    }
+
+    private fun stopFromSession() {
+        resumeOnStart = false
+        playAfterPrepare = false
+        resolveJob?.cancel()
+        loadJob?.cancel()
+        saveProgress(force = true)
+        player.pause()
+        player.stop()
+        backgroundSession.release()
+    }
+
+    private suspend fun syncProgressOnStart() {
         if (!stoppedForLifecycle) return
         val key = watchKey
         val position = player.currentPosition
@@ -513,6 +601,7 @@ class PlayerViewModel(
         } else if (player.playWhenReady) {
             player.pause()
         } else {
+            if (player.playbackState == Player.STATE_IDLE && player.currentMediaItem != null) player.prepare()
             player.play()
         }
     }
@@ -543,7 +632,9 @@ class PlayerViewModel(
         resolveAndPlay(index)
     }
 
-    fun selectCandidate(candidate: com.moviro.app.data.model.StreamCandidate) {
+    fun selectCandidate(candidate: StreamCandidate) {
+        manualQuality = true
+        manualVideoHeight = candidate.quality.takeIf { it > 0 }
         resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
         playAfterPrepare = player.playWhenReady
         resolveAndPlay(_state.value.sourceIndex, candidate = candidate)
@@ -559,21 +650,9 @@ class PlayerViewModel(
     }
 
     fun selectQuality(height: Int?) {
-        val builder = player.trackSelectionParameters.buildUpon()
-        builder.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
-        builder.setMinVideoSize(0, 0)
-        builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-        if (height != null) {
-            val group = player.currentTracks.groups.firstOrNull { group ->
-                group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { group.isTrackSupported(it) && group.getTrackFormat(it).height == height }
-            }
-            if (group != null) {
-                val track = (0 until group.length).first { group.isTrackSupported(it) && group.getTrackFormat(it).height == height }
-                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, track))
-            }
-        }
-        player.trackSelectionParameters = builder.build()
-        _state.value = _state.value.copy(selectedQualityHeight = height)
+        manualQuality = true
+        manualVideoHeight = height
+        updateTracks(player.currentTracks)
     }
 
     fun selectSubtitle(id: String?) {
@@ -599,6 +678,7 @@ class PlayerViewModel(
         val group = parts.firstOrNull()?.let { player.currentTracks.groups.getOrNull(it) } ?: return
         if (parts.size != 2 || group.type != C.TRACK_TYPE_AUDIO ||
             parts[1] !in 0 until group.length || !group.isTrackSupported(parts[1])) return
+        manualAudio = true
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1])).build()
@@ -607,11 +687,13 @@ class PlayerViewModel(
 
     fun openEpisode(episodeSlug: String) {
         if (episodeSlug == _state.value.detail?.slug) return
+        if (!_state.value.started) streamDefaults = playbackSettings()
         saveProgress(force = true)
         watchKey = null
         resumeApplied = false
         currentSlug = episodeSlug
         resolveJob?.cancel()
+        backgroundSession.release()
         player.stop()
         player.clearMediaItems()
         resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, false)
@@ -627,6 +709,7 @@ class PlayerViewModel(
     override fun onCleared() {
         saveProgress(force = true)
         resolveJob?.cancel()
+        backgroundSession.release()
         player.release()
         super.onCleared()
     }

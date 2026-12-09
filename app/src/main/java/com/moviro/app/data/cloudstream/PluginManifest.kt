@@ -22,6 +22,8 @@ data class CsPlugin(
     val iconUrl: String,
 ) {
     val id: String = "cs-" + sha256(internalName.toByteArray()).take(24)
+    val isAdult: Boolean get() = tvTypes.any { it.equals("NSFW", ignoreCase = true) }
+
     companion object {
         fun parse(item: JSONObject): CsPlugin {
             val hash = item.getString("fileHash").removePrefix("sha256-").lowercase()

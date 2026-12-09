@@ -1,13 +1,16 @@
 package com.moviro.app
 
 import android.app.Application
+import coil.Coil
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.annotation.ExperimentalCoilApi
 import com.lagradost.cloudstream3.Prerelease
 import com.lagradost.cloudstream3.UnsafeSSL
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.insecureApp
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.SourceSelection
 import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.data.local.AppDatabase
@@ -27,14 +30,17 @@ import java.util.concurrent.TimeUnit
  * nonton-indo registry → verified CS3 DEX → CloudStream native API → repository models.
  * Compose, Media3 and Room remain the UI, playback and persistence layers.
  */
+@OptIn(ExperimentalCoilApi::class)
 class AppContainer(application: Application) {
 
     internal val network = NetworkPreferences(application)
     internal val http = NetworkHttp({ network.state.value }).client
     val playerHttpClient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     val downloads by lazy { com.moviro.app.data.download.OfflineDownloads(application, playerHttpClient) }
     val appearance = com.moviro.app.data.AppearancePreferences(application)
+    val playback = PlaybackPreferences(application)
     private val sourceSelection = SourceSelection(application)
     private val extensionRepositories = ExtensionRepositories(application)
     private val pluginStore = com.moviro.app.data.cloudstream.CsPluginStore(
@@ -51,6 +57,11 @@ class AppContainer(application: Application) {
             selectedSource = { sourceSelection.selectedId }, storeSelectedSource = sourceSelection::select,
             identitySource = { com.moviro.app.data.cloudstream.CsIdentity.parseSafe(it)?.plugin },
             pluginRuntime = pluginRuntime,
+            clearImageCache = {
+                val loader = Coil.imageLoader(application)
+                loader.memoryCache?.clear()
+                loader.diskCache?.clear()
+            },
         )
     }
 

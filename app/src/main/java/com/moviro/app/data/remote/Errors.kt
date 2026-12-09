@@ -11,6 +11,8 @@ class AccessBlockedException(
     cause: Throwable? = null,
 ) : SourceException(message, cause)
 
+class AdultExtensionBlockedException : SourceException("18+ extension not allowed")
+
 class ParseException(message: String, cause: Throwable? = null) : SourceException(message, cause)
 
 class StreamResolutionException(message: String, cause: Throwable? = null) : SourceException(message, cause)

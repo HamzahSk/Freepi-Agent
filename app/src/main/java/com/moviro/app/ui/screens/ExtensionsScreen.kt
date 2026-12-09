@@ -62,7 +62,6 @@ import com.moviro.app.ui.viewmodel.ExtensionsUiState
 @Composable
 fun ExtensionsScreen(
     state: ExtensionsUiState,
-    addOnEntry: Boolean,
     onBack: () -> Unit,
     onSync: () -> Unit,
     validateUrl: (String) -> Int?,
@@ -72,8 +71,12 @@ fun ExtensionsScreen(
     onSourceSelect: (String) -> Unit,
     onSourceEnabled: (String, Boolean) -> Unit,
     onNoticeShown: () -> Unit,
+    onAllowAdultExtensions: (Boolean) -> Unit,
+    onClearExtensionCache: () -> Unit,
 ) {
-    var showAdd by rememberSaveable { mutableStateOf(addOnEntry) }
+    var showAdd by rememberSaveable { mutableStateOf(false) }
+    var confirmAdult by rememberSaveable { mutableStateOf(false) }
+    var confirmClearCache by rememberSaveable { mutableStateOf(false) }
     var url by rememberSaveable { mutableStateOf("") }
     var removeId by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
@@ -119,6 +122,12 @@ fun ExtensionsScreen(
                         style = MaterialTheme.typography.bodyMedium, color = TextSecondary,
                     )
                     if (state.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+            item(key = "adult-policy") {
+                SectionCard(Icons.Filled.Extension, stringResource(R.string.settings_extension_visibility), "") {
+                    SettingsSwitch(R.string.settings_allow_adult, R.string.settings_allow_adult_scope, state.allowAdultExtensions,
+                        onChange = { if (it) confirmAdult = true else onAllowAdultExtensions(false) }, enabled = !state.busy)
                 }
             }
             item(key = "repositories") {
@@ -172,9 +181,19 @@ fun ExtensionsScreen(
                     onToggle = { onSourceEnabled(source.id, it) }, onSelect = { onSourceSelect(source.id) }, enabled = !state.busy,
                 )
             }
+            item(key = "extension-cache") {
+                TextButton(onClick = { confirmClearCache = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = Space.target)) {
+                    Text(stringResource(R.string.settings_clear_extension_cache))
+                }
+            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = Space.gutter))
     }
+
+    if (confirmAdult) SettingsConfirmation(R.string.settings_allow_adult, R.string.settings_allow_adult_confirm,
+        R.string.settings_allow, onConfirm = { confirmAdult = false; onAllowAdultExtensions(true) }, onDismiss = { confirmAdult = false })
+    if (confirmClearCache) SettingsConfirmation(R.string.settings_clear_extension_cache, R.string.settings_clear_extension_cache_body,
+        R.string.clear, onConfirm = { confirmClearCache = false; onClearExtensionCache() }, onDismiss = { confirmClearCache = false })
 
     if (showAdd) {
         val validationError = remember(url, state.repositories) { if (url.isBlank()) null else validateUrl(url) }

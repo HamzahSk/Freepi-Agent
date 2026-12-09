@@ -22,13 +22,16 @@ import com.moviro.app.data.model.FilterCatalog
 import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.ScrapeLogger
 import com.moviro.app.data.scrape.ScrapeKind
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -43,6 +46,7 @@ class MovieRepository(
     private val storeSelectedSource: (String) -> Unit,
     private val identitySource: (String) -> String? = { null },
     private val pluginRuntime: CsPluginRuntime? = null,
+    private val clearImageCache: () -> Unit = {},
 ) {
 
     companion object {
@@ -75,8 +79,14 @@ class MovieRepository(
     }
 
     val extensionStatuses get() = requireNotNull(pluginRuntime).statuses
+    val allowAdultExtensions: Boolean get() = requireNotNull(pluginRuntime).allowAdultExtensions
 
     fun isExtensionEnabled(id: String) = requireNotNull(pluginRuntime).enabled(id)
+
+    suspend fun setAllowAdultExtensions(allowed: Boolean) {
+        requireNotNull(pluginRuntime).setAllowAdultExtensions(allowed)
+        clearCaches()
+    }
 
     fun validateExtensionRepository(url: String, existing: List<ExtensionRepository>): RepositoryInputError? = try {
         ExtensionRepositories.candidate(url, existing)
@@ -105,6 +115,7 @@ class MovieRepository(
             emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
             FilterCatalog(emptyList(), emptyList(), emptyList(), emptyList()), 0L,
         )
+        requireContentAllowed(source)
         val key = CatalogKey(generation, "home:$source")
         if (!forceRefresh) homeCache.get(key)?.let { cacheHit(ScrapeKind.HOME); return it }
         return homeFlight.run(key to forceRefresh) {
@@ -117,6 +128,7 @@ class MovieRepository(
     suspend fun list(pathOrUrl: String, forceRefresh: Boolean = false): ListPage {
         val generation = catalogGeneration.get()
         val source = identitySource(pathOrUrl) ?: selectedSourceId
+        requireContentAllowed(source)
         val key = CatalogKey(generation, "$source:$pathOrUrl")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
@@ -129,6 +141,7 @@ class MovieRepository(
         val generation = catalogGeneration.get()
         val source = selectedSourceId
         if (source == SourceSelection.UNSELECTED) return ListPage(emptyList(), 1, 1)
+        requireContentAllowed(source)
         val normalized = query.trim()
         val key = CatalogKey(generation, "$source:search:$normalized")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
@@ -141,6 +154,7 @@ class MovieRepository(
     suspend fun detail(slugOrUrl: String, forceRefresh: Boolean = false): MovieDetail {
         val generation = catalogGeneration.get()
         val source = identitySource(slugOrUrl) ?: selectedSourceId
+        requireContentAllowed(source)
         val url = slugOrUrl
         val key = CatalogKey(generation, "$source:$url")
         if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return it }
@@ -155,25 +169,41 @@ class MovieRepository(
         return if (playableId == detail.slug) detail else this.detail(playableId)
     }
 
-    suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream =
-        streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
+    suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream {
+        requireContentAllowed(source.sourceId)
+        return streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
             streamProvider.resolve(detail, source)
-        }
+        }.also { requireContentAllowed(source.sourceId) }
+    }
 
-    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource) = streamProvider.candidates(detail, source)
+    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> {
+        requireContentAllowed(source.sourceId)
+        return streamProvider.candidates(detail, source).also { requireContentAllowed(source.sourceId) }
+    }
 
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
 
-    fun clearCaches() {
+    suspend fun clearAppCache() = withContext(Dispatchers.IO) {
+        clearCaches()
+        clearImageCache()
+    }
+
+    private fun clearCaches() {
         catalogGeneration.incrementAndGet()
         homeCache.clear()
         listCache.clear()
         detailCache.clear()
     }
 
+    private suspend fun requireContentAllowed(sourceId: String) {
+        if (sourceId.startsWith("cs-") && sourceId != SourceSelection.UNSELECTED) {
+            pluginRuntime?.requireContentAllowed(sourceId)
+        }
+    }
+
     /** Source context is captured before suspension; no global/legacy fallback can replace it. */
     private suspend fun <T> fromCatalog(sourceId: String, block: suspend (CatalogDataSource) -> T): T =
-        block(sourceCatalog(sourceId))
+        block(sourceCatalog(sourceId)).also { requireContentAllowed(sourceId) }
 
     // ------------------------------------------------------------- library
 

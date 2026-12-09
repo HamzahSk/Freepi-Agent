@@ -21,13 +21,14 @@ for CloudStream playback integration, verification results and technical limitat
 
 - MoviRo uses a midnight-blue theme by default. Settings preserves explicit light,
   dark, or system theme choices and lets users switch between Bahasa Indonesia and
-  English immediately. Home and Search share scrollable source controls.
+  English immediately from Appearance. Home and Search share scrollable source controls.
 - Inline and fullscreen playback share the detail-owned player session, including
   position, pause state, stream and subtitle tracks across orientation changes.
 - Home shelves preserve provider category titles/order; Browse retains native
-  section requests and pagination. Settings supports plugin selection,
-  enable/disable/status, sync, cache clearing and filtering plugin metadata by
-  name, language or content type.
+  section requests and pagination. Extensions & Sources supports plugin selection,
+  enable/disable/status, repository sync, and a separate extension cache action.
+  Registry entries with the `NSFW` content type are hidden and blocked by default;
+  this is not a filter for the contents of other extensions.
 - Search covers providers registered by the selected plugin and retains each
   provider's continuation state. It does not claim cross-bundle global search.
 - Detail maps metadata, related items and canonical season/episode navigation,
@@ -39,6 +40,9 @@ for CloudStream playback integration, verification results and technical limitat
 - Stream selection preserves extension server identities and quality metadata.
   Player quality choices follow supported Media3 tracks; download selection uses
   extension callbacks and declared HLS variants/bitrates.
+- Streaming settings include default video quality and supported codec preferences.
+  Optional background playback keeps an already playing title going with Android
+  media controls. It is off by default and independent of Picture-in-Picture.
 - MP4 and finite clear/AES-128 HLS VOD use the persistent Media3 queue/cache and
   foreground service, with progressive public exports to `Download/moviro`.
   Downloads can play from committed cache spans while the task is active.
@@ -46,6 +50,8 @@ for CloudStream playback integration, verification results and technical limitat
   downloads are unavailable. MP4 with trailing moov may need the whole file.
   Cache plus public export uses additional storage; device playback and public HLS
   portability still require verification. See [the stream/download audit](docs/STREAM_DOWNLOAD_AUDIT_2026-12-08.md).
+- Downloads & Storage shows the public export folder and clears only temporary
+  catalog and image caches, not offline media or saved library entries.
 - Room favorites/history/cache schemas and slug formats are unchanged.
   CloudStream identities include plugin/provider/episode context.
 

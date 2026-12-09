@@ -1,15 +1,19 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 1a6130df61eba22d1d5066a31342edbdf6ba8fe221a353bcb4cf8afbbb4d7ecf
-Session ID: 01a25a31-8d61-77a0-8850-2d14d02c4168
-Resume tag: <codex: 01a25a31-8d61-77a0-8850-2d14d02c4168>
+Prompt hash: 1e781efa9fb36455f02b244760f98a6c5cdf8caecc4bf0062b02460e13ccbb7e
+Session ID: 01a25a84-f709-7911-a1f9-f4405f04db10
+Resume tag: <codex: 01a25a84-f709-7911-a1f9-f4405f04db10>
 Last status: completed
 
 Final Codex response:
-Menu **Pengaturan → Pengaturan jaringan** sudah tersedia di MoviRo.
+Pengaturan MoviRo kini punya enam halaman terpisah: Tampilan, Ekstensi & Sumber, Streaming & Player, Unduhan & Penyimpanan, Jaringan, serta Kredit & Info. Pilihan tema, bahasa, dan jaringan yang sudah tersimpan tetap dipakai.
 
-- **DNS melalui HTTPS** nonaktif secara bawaan, jadi MoviRo tetap memakai DNS perangkat. Dropdown menyediakan Cloudflare, Google, AdGuard, dan Quad9.
-- **User-Agent** bawaan memakai Chrome/154 sesuai permintaan. Nilainya bisa diedit dan dikembalikan ke bawaan. Klien HTTP bersama memakainya kecuali permintaan sudah menetapkan User-Agent sendiri. WebView dan klien mandiri ekstensi tidak ikut diubah.
+- Ekstensi bertanda `NSFW` disembunyikan dan diblokir sebelum diunduh atau dimuat secara bawaan. Jika sumber aktif terblokir, MoviRo memilih sumber lain yang diizinkan atau menampilkan keadaan tanpa sumber.
+- Pemutaran latar belakang bersifat opsional dan terpisah dari PiP. Preferensi kualitas dan codec memakai pilihan yang kompatibel jika pilihan utama tidak tersedia.
+- Halaman penyimpanan menampilkan `Download/moviro` dan bisa membersihkan cache katalog serta gambar tanpa menghapus ekstensi, riwayat, favorit, atau unduhan. Perubahan dicatat di `CHANGELOG.md:23`; `prompt.md` dan workflow tidak diubah.
 
-**Verifikasi:** 49 tes unit lulus. APK debug dan APK instrumentasi berhasil dibuat, tetapi belum dijalankan di perangkat. Tes integrasi Node terhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak ada. `prompt.md` tidak diubah.
+**Verifikasi**
+- 88 tes unit lulus. APK debug dan instrumentasi berhasil dibangun; identitas APK dikonfirmasi sebagai `com.moviro.app`.
+- Tidak ada perangkat atau emulator terhubung. Tes instrumentasi belum dijalankan, termasuk verifikasi pemutaran saat layar terkunci, tombol berhenti, dan PiP.
+- Lint masih melaporkan satu error lama di `app/src/main/java/com/moviro/app/ui/screens/PlayerScreen.kt:1`. Tes Node terhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak ada di checkout.

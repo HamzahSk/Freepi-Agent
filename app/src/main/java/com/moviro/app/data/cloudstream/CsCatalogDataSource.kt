@@ -19,6 +19,7 @@ import com.moviro.app.data.remote.StreamResolutionException
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.StreamResponseValidator
+import com.moviro.app.data.scrape.preferStreamQuality
 import java.util.Collections
 
 /**
@@ -459,7 +460,9 @@ class CsCatalogDataSource(
 
     override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = try {
         call {
-            val options = source.candidate?.let { listOf(it) } ?: candidates(detail, source)
+            runtime.requireContentAllowed(source.sourceId)
+            val options = source.candidate?.let { listOf(it) }
+                ?: preferStreamQuality(candidates(detail, source), source.preferredVideoHeight)
             validator.resolve(options, isLive = detail.contentType == TvType.Live.name)
         }
     } catch (_: TimeoutCancellationException) {

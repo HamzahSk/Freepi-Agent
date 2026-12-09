@@ -69,6 +69,7 @@ data class StreamSource(
     val episode: Int = 0,
     val excludedUrls: Set<String> = emptySet(),
     val candidate: StreamCandidate? = null,
+    val preferredVideoHeight: Int? = null,
 )
 
 data class SubtitleTrack(

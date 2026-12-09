@@ -34,6 +34,13 @@ class CsPluginTest {
         )
         assertEquals(mapOf("cf_clearance" to "abc123", "__cf_bm" to "xyz"), cookies)
     }
+
+    @Test fun adultClassificationUsesOnlyTheRegistryTypes() {
+        val manifest = metadata("https://example.com/nsfw.cs3", archive()).put("name", "NSFW example")
+        assertFalse(CsPlugin.parse(manifest).isAdult)
+        manifest.put("tvTypes", org.json.JSONArray(listOf("Movie", "nSfW")))
+        assertTrue(CsPlugin.parse(manifest).isAdult)
+    }
     @Test fun identitySurvivesUnicodeSpecialsAndProviderSwitches() {
         val id = CsIdentity("cs-" + "a".repeat(24), "A: Tamil / 日本", "https://example.com/title?x=1&y=2", 0, 4, "Dubbed")
         assertEquals(id, CsIdentity.parse(id.slug()))

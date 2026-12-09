@@ -60,6 +60,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moviro.app.R
+import com.moviro.app.ui.screens.AboutSettingsScreen
+import com.moviro.app.ui.screens.AppearanceSettingsScreen
 import com.moviro.app.ui.screens.BrowseScreen
 import com.moviro.app.ui.screens.DetailScreen
 import com.moviro.app.ui.screens.ExtensionsScreen
@@ -67,9 +69,10 @@ import com.moviro.app.ui.screens.HomeScreen
 import com.moviro.app.ui.screens.LibraryScreen
 import com.moviro.app.ui.screens.NetworkSettingsScreen
 import com.moviro.app.ui.screens.PlayerScreen
+import com.moviro.app.ui.screens.PlaybackSettingsScreen
 import com.moviro.app.ui.screens.SearchScreen
 import com.moviro.app.ui.screens.SettingsScreen
-import com.moviro.app.data.PlaybackPreferences
+import com.moviro.app.ui.screens.StorageSettingsScreen
 import com.moviro.app.ui.theme.Background
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
@@ -80,6 +83,7 @@ import com.moviro.app.ui.viewmodel.HomeViewModel
 import com.moviro.app.ui.viewmodel.LibraryViewModel
 import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SearchViewModel
+import com.moviro.app.ui.viewmodel.StorageSettingsViewModel
 
 internal object Routes {
     const val DOWNLOADS = "downloads"
@@ -87,8 +91,12 @@ internal object Routes {
     const val SEARCH = "search"
     const val FAVORITE = "favorite"
     const val SETTINGS = "settings"
+    const val APPEARANCE = "settings/appearance"
+    const val PLAYBACK_SETTINGS = "settings/playback"
+    const val STORAGE_SETTINGS = "settings/storage"
     const val NETWORK_SETTINGS = "settings/network"
-    const val EXTENSIONS = "extensions?add={add}"
+    const val EXTENSIONS = "settings/extensions"
+    const val ABOUT = "settings/about"
     const val DETAIL = "detail/{slug}"
     const val BROWSE = "browse?path={path}&title={title}"
     const val PLAYER = "player/{slug}?source={source}"
@@ -105,9 +113,10 @@ fun AppRoot() {
     )
     val extensions by extensionsViewModel.state.collectAsStateWithLifecycleCompat()
     val selectedSource = extensions.selectedSource
-    val sourceOptions = remember(extensions.sources) { extensions.sources.filter { it.usable }.map { it.id to it.name } }
-    val playbackPreferences = remember(context) { PlaybackPreferences(context) }
-    var autoPlayInline by remember(context) { mutableStateOf(playbackPreferences.autoPlayInline) }
+    val sourceOptions = extensions.sources.filter { it.usable }.map {
+        it.id to if (it.isAdult) stringResource(R.string.settings_adult_source, it.name) else it.name
+    }
+    val playback by container.playback.state.collectAsStateWithLifecycleCompat()
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val language by container.appearance.language.collectAsStateWithLifecycleCompat()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -201,24 +210,33 @@ fun AppRoot() {
                 com.moviro.app.ui.screens.OfflineScreen(
                     container.downloads, entry.arguments?.getString("id").orEmpty(), container.repository,
                     container.playerHttpClient, container.appScope,
+                    playbackSettings = { container.playback.state.value },
                 ) { navController.popBackStack() }
             }
             composable(Routes.SETTINGS) {
-                SettingsScreen(
-                    extensions = extensions,
-                    autoPlayInline = autoPlayInline,
+                SettingsScreen { route -> navController.navigate(route) { launchSingleTop = true } }
+            }
+
+            composable(Routes.APPEARANCE) {
+                AppearanceSettingsScreen(
                     themeMode = themeMode,
                     onThemeChange = container.appearance::setTheme,
                     language = language,
                     onLanguageChange = container.appearance::setLanguage,
-                    onOpenNetwork = { navController.navigate(Routes.NETWORK_SETTINGS) { launchSingleTop = true } },
-                    onManageExtensions = { add -> navController.navigate("extensions?add=$add") { launchSingleTop = true } },
-                    onClearCache = extensionsViewModel::clearCache,
-                    onAutoPlayChange = {
-                        autoPlayInline = it
-                        playbackPreferences.autoPlayInline = it
-                    },
-                )
+                ) { navController.popBackStack() }
+            }
+
+            composable(Routes.PLAYBACK_SETTINGS) {
+                PlaybackSettingsScreen(container.playback) { navController.popBackStack() }
+            }
+
+            composable(Routes.STORAGE_SETTINGS) {
+                val vm: StorageSettingsViewModel = viewModel(factory = viewModelFactory { StorageSettingsViewModel(container.repository) })
+                StorageSettingsScreen(vm) { navController.popBackStack() }
+            }
+
+            composable(Routes.ABOUT) {
+                AboutSettingsScreen { navController.popBackStack() }
             }
 
             composable(Routes.NETWORK_SETTINGS) {
@@ -226,13 +244,9 @@ fun AppRoot() {
                 NetworkSettingsScreen(network, container::saveNetworkSettings) { navController.popBackStack() }
             }
 
-            composable(
-                route = Routes.EXTENSIONS,
-                arguments = listOf(navArgument("add") { type = NavType.BoolType; defaultValue = false }),
-            ) { entry ->
+            composable(Routes.EXTENSIONS) {
                 ExtensionsScreen(
                     state = extensions,
-                    addOnEntry = entry.arguments?.getBoolean("add") == true,
                     onBack = { navController.popBackStack() },
                     onSync = { extensionsViewModel.sync() },
                     validateUrl = extensionsViewModel::validateUrl,
@@ -242,6 +256,8 @@ fun AppRoot() {
                     onSourceSelect = extensionsViewModel::selectSource,
                     onSourceEnabled = extensionsViewModel::setEnabled,
                     onNoticeShown = extensionsViewModel::noticeShown,
+                    onAllowAdultExtensions = extensionsViewModel::setAllowAdultExtensions,
+                    onClearExtensionCache = extensionsViewModel::clearCache,
                 )
             }
 
@@ -266,7 +282,8 @@ fun AppRoot() {
                             appScope = container.appScope,
                             slug = slug,
                             initialSourceIndex = 0,
-                            autoPlay = autoPlayInline,
+                            autoPlay = playback.autoPlayInline,
+                            playbackSettings = { container.playback.state.value },
                         )
                     },
                 )
@@ -358,6 +375,7 @@ fun AppRoot() {
                             slug = slug,
                             initialSourceIndex = source,
                             autoPlay = true,
+                            playbackSettings = { container.playback.state.value },
                         )
                     },
                 )

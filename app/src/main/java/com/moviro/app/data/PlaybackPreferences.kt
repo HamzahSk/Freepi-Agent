@@ -1,17 +1,89 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.moviro.app.data
 
 import android.content.Context
+import android.media.MediaCodecList
+import androidx.media3.common.MimeTypes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
-/** Small persisted playback preference surface shared by settings and players. */
+enum class VideoCodec(val mimeType: String?) {
+    AUTOMATIC(null), AVC(MimeTypes.VIDEO_H264), HEVC(MimeTypes.VIDEO_H265),
+    VP9(MimeTypes.VIDEO_VP9), AV1(MimeTypes.VIDEO_AV1),
+}
+
+enum class AudioCodec(val mimeType: String?) {
+    AUTOMATIC(null), AAC(MimeTypes.AUDIO_AAC), OPUS(MimeTypes.AUDIO_OPUS),
+    AC3(MimeTypes.AUDIO_AC3), E_AC3(MimeTypes.AUDIO_E_AC3),
+}
+
+data class PlaybackSettings(
+    val autoPlayInline: Boolean = true,
+    val backgroundPlayback: Boolean = false,
+    val videoHeight: Int? = null,
+    val videoCodec: VideoCodec = VideoCodec.AUTOMATIC,
+    val audioCodec: AudioCodec = AudioCodec.AUTOMATIC,
+)
+
 class PlaybackPreferences(context: Context) {
     private val preferences = context.applicationContext
         .getSharedPreferences("playback_preferences", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(
+        PlaybackSettings(
+            autoPlayInline = preferences.getBoolean("auto_play_inline", true),
+            backgroundPlayback = preferences.getBoolean("background_playback", false),
+            videoHeight = preferences.getInt("video_height", 0).takeIf { it in videoHeights },
+            videoCodec = VideoCodec.entries.firstOrNull { it.name == preferences.getString("video_codec", null) }
+                ?: VideoCodec.AUTOMATIC,
+            audioCodec = AudioCodec.entries.firstOrNull { it.name == preferences.getString("audio_codec", null) }
+                ?: AudioCodec.AUTOMATIC,
+        ),
+    )
+    val state = _state.asStateFlow()
 
     var autoPlayInline: Boolean
-        get() = preferences.getBoolean(KEY_AUTO_PLAY, true)
-        set(value) { preferences.edit().putBoolean(KEY_AUTO_PLAY, value).apply() }
+        get() = state.value.autoPlayInline
+        set(value) {
+            preferences.edit().putBoolean("auto_play_inline", value).apply()
+            _state.update { it.copy(autoPlayInline = value) }
+        }
+
+    fun setBackgroundPlayback(enabled: Boolean) {
+        preferences.edit().putBoolean("background_playback", enabled).apply()
+        _state.update { it.copy(backgroundPlayback = enabled) }
+    }
+
+    fun setVideoHeight(height: Int?) {
+        require(height == null || height in videoHeights)
+        preferences.edit().putInt("video_height", height ?: 0).apply()
+        _state.update { it.copy(videoHeight = height) }
+    }
+
+    fun setVideoCodec(codec: VideoCodec) {
+        preferences.edit().putString("video_codec", codec.name).apply()
+        _state.update { it.copy(videoCodec = codec) }
+    }
+
+    fun setAudioCodec(codec: AudioCodec) {
+        preferences.edit().putString("audio_codec", codec.name).apply()
+        _state.update { it.copy(audioCodec = codec) }
+    }
 
     companion object {
-        private const val KEY_AUTO_PLAY = "auto_play_inline"
+        val videoHeights = listOf(360, 480, 720, 1080, 1440, 2160)
     }
+}
+
+internal suspend fun deviceDecoderMimeTypes(): Set<String> = withContext(Dispatchers.IO) {
+    runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.asSequence()
+            .filterNot { it.isEncoder }
+            .flatMap { it.supportedTypes.asSequence() }
+            .map { it.lowercase() }
+            .toSet()
+    }.getOrDefault(emptySet())
 }

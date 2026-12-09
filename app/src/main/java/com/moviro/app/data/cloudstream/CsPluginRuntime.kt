@@ -6,9 +6,12 @@ import android.content.res.Resources
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.plugins.Plugin
+import com.moviro.app.data.remote.AdultExtensionBlockedException
+import com.moviro.app.data.remote.SourceException
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -18,7 +21,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 
-interface CsProviderRegistry { suspend fun providers(id: String): List<MainAPI> }
+fun interface CsProviderRegistry {
+    suspend fun providers(id: String): List<MainAPI>
+    suspend fun requireContentAllowed(id: String) = Unit
+}
 
 /** One process-wide API registry. DEX is trusted native code, not a JS/WebView sandbox. */
 class CsPluginRuntime(
@@ -33,6 +39,7 @@ class CsPluginRuntime(
     private val loaded = ConcurrentHashMap<String, Loaded>()
     private val _statuses = MutableStateFlow<Map<String, Status>>(emptyMap())
     val statuses = _statuses.asStateFlow()
+    val allowAdultExtensions: Boolean get() = preferences.getBoolean(ADULT_EXTENSIONS_KEY, false)
     private fun publish(id: String, status: Status) { _statuses.update { it + (id to status) } }
     fun enabled(id: String) = preferences.getBoolean(id, true)
     fun status(id: String): Status = if (!enabled(id)) Status.DISABLED else _statuses.value[id] ?: Status.NOT_LOADED
@@ -42,6 +49,27 @@ class CsPluginRuntime(
             unload(id)
             publish(id, if (enabled) Status.NOT_LOADED else Status.DISABLED)
         }
+    }
+
+    internal suspend fun setAllowAdultExtensions(allowed: Boolean) = withContext(Dispatchers.IO + NonCancellable) {
+        if (!allowed) preferences.edit().putBoolean(ADULT_EXTENSIONS_KEY, false).apply()
+        lock.withLock {
+            if (allowAdultExtensions != allowed) preferences.edit().putBoolean(ADULT_EXTENSIONS_KEY, allowed).apply()
+            if (!allowed) {
+                loaded.filterValues { it.registration.plugin.isAdult }.keys.forEach(::invalidateLoaded)
+            }
+        }
+    }
+
+    override suspend fun requireContentAllowed(id: String) {
+        val plugin = store.registryForRuntime().entries.firstOrNull { it.plugin.id == id }?.plugin
+            ?: throw SourceException("Extension not in the synced registry")
+        requireContentAllowed(plugin)
+        if (!enabled(id) || plugin.status == 0 || plugin.apiVersion != 1) throw SourceException("Extension unavailable")
+    }
+
+    private fun requireContentAllowed(plugin: CsPlugin) {
+        if (plugin.isAdult && !allowAdultExtensions) throw AdultExtensionBlockedException()
     }
 
     internal suspend fun syncRegistry(force: Boolean): CsRegistry = store.refresh(force).also { reconcileRegistry() }
@@ -99,16 +127,19 @@ class CsPluginRuntime(
                 val registration = store.registryForRuntime().entries.firstOrNull { it.plugin.id == id }
                     ?: error("Plugin unavailable; sync the extension registry")
                 val metadata = registration.plugin
+                requireContentAllowed(metadata)
                 require(enabled(id)) { "Plugin disabled" }
                 require(metadata.status != 0) { "Plugin reported offline by repository" }
                 require(metadata.apiVersion == 1) { "Unsupported CloudStream API version" }
                 loaded[id]?.takeIf { it.registration == registration }?.let { return@withLock it.providers }
                 publish(id, Status.VERIFYING)
                 val file = store.bundle(metadata)
+                requireContentAllowed(metadata)
                 val manifest = store.inspect(file, metadata)
                 unload(id)
                 val before = APIHolder.allProviders.toList().toSet()
                 try {
+                    requireContentAllowed(metadata)
                     val loader = PathClassLoader(file.absolutePath, context.classLoader)
                     val instance = loader.loadClass(manifest.getString("pluginClassName")).getDeclaredConstructor().newInstance() as Plugin
                     instance.filename = file.absolutePath
@@ -120,11 +151,18 @@ class CsPluginRuntime(
                         instance.resources = Resources(assets, context.resources.displayMetrics, context.resources.configuration)
                     }
                     publish(id, Status.LOADING)
-                    withContext(Dispatchers.Main) { withTimeout(30_000) { instance.load(context) } }
+                    withContext(Dispatchers.Main) {
+                        requireContentAllowed(metadata)
+                        withTimeout(30_000) { instance.load(context) }
+                    }
                     val providers = APIHolder.allProviders.toList().filterNot { it in before }
                     require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
                     require(providers.map { it.name }.distinct().size == providers.size) { "Plugin provider names must be unique" }
                     loaded[id] = Loaded(registration, instance, providers)
+                    if (metadata.isAdult && !allowAdultExtensions) {
+                        invalidateLoaded(id)
+                        throw AdultExtensionBlockedException()
+                    }
                     publish(id, Status.LOADED)
                     providers
                 } catch (e: Throwable) {
@@ -136,11 +174,17 @@ class CsPluginRuntime(
         } catch (e: CancellationException) {
             publish(id, Status.CANCELLED)
             throw e
+        } catch (e: AdultExtensionBlockedException) {
+            throw e
         } catch (e: Throwable) {
             if (e is VirtualMachineError || e is ThreadDeath) throw e
             // Plugin exceptions may contain credentials/URLs. Expose only their class.
             publish(id, Status.FAILED)
             throw IllegalStateException("extension plugin unavailable or incompatible (${e.javaClass.simpleName}); check enable state and sync registry")
         }
+    }
+
+    private companion object {
+        const val ADULT_EXTENSIONS_KEY = "allow_adult_extensions"
     }
 }

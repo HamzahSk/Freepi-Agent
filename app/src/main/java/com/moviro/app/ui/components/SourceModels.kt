@@ -12,6 +12,7 @@ data class RemoteSourceOption(
     val status: Status = Status.NOT_LOADED,
     val repository: String = "",
     val available: Boolean = true,
+    val isAdult: Boolean = false,
 ) {
     val usable: Boolean get() = enabled && available
 }
