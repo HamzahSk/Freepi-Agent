@@ -1,87 +1,83 @@
 <!DOCTYPE html>
-<html lang="id" data-lang="id">
+<html lang="id">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MoviRo — Katalog film & serial Android, tanpa iklan</title>
-<meta name="description" data-en="MoviRo is a native Android catalog and player for films and series: no ads, no account, downloads and a player with subtitles, server switching and pop-up mode." content="MoviRo adalah aplikasi Android native untuk katalog dan pemutar film & serial: tanpa iklan, tanpa akun, dengan unduhan offline dan pemutar bersubtitle." />
-<meta name="theme-color" content="#101824" />
-<link rel="icon" href="assets/icon.png" />
-<link rel="apple-touch-icon" href="assets/icon.png" />
-<meta property="og:type" content="website" />
-<meta property="og:title" content="MoviRo — nonton & unduh, tanpa iklan" />
-<meta property="og:description" content="Aplikasi Android native untuk katalog film dan serial. Player lengkap, unduhan offline, dua bahasa." />
-<meta property="og:image" content="assets/icon.png" />
-<link rel="stylesheet" href="assets/styles.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="MoviRo — Film &amp; series catalog for Android">MoviRo — Katalog film &amp; serial Android</title>
+<meta name="description" data-en="MoviRo is a native Android catalog and player for films and series, with offline downloads and no ads or account." content="MoviRo adalah katalog dan pemutar film serta serial untuk Android, dengan unduhan offline, tanpa iklan, dan tanpa akun.">
+<meta name="theme-color" content="#0d131c">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MoviRo — Katalog film &amp; serial Android">
+<meta property="og:description" content="Aplikasi Android native untuk katalog film dan serial. Pemutar video, unduhan offline, dan dua bahasa.">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/app.js" defer></script>
 </head>
-<body>
+<body id="top">
 <a class="skip" href="#main" data-en="Skip to content">Lewati ke konten</a>
 
-<header class="nav" id="top">
+<header class="nav">
   <div class="wrap nav-inner">
-    <a class="brand" href="#top" aria-label="MoviRo">
-      <img src="assets/icon.png" alt="" width="34" height="34" />
+    <a class="brand" href="#top">
+      <img src="assets/icon.png" alt="" width="34" height="34">
       <span>MoviRo</span>
     </a>
-    <nav class="nav-links" aria-label="Navigasi utama">
+    <button class="lang" id="lang-toggle" type="button" aria-label="Ganti ke bahasa Inggris" hidden>
+      <span class="lang-id" aria-hidden="true">ID</span><span class="lang-en" aria-hidden="true">EN</span>
+    </button>
+    <nav class="nav-links" aria-label="Navigasi utama" data-en-label="Main navigation">
       <a href="#fitur" data-en="Features">Fitur</a>
-      <a href="#player" data-en="Player">Player</a>
-      <a href="#unduhan" data-en="Downloads">Unduhan</a>
       <a href="#sumber" data-en="Sources">Sumber</a>
+      <a href="#pasang" data-en="Install">Pasang</a>
       <a href="#faq">FAQ</a>
-    </nav>
-    <div class="nav-actions">
-      <button class="lang" id="lang-toggle" type="button" aria-label="Ganti bahasa / Switch language">
-        <span class="lang-on">ID</span><span class="lang-sep">/</span><span class="lang-off">EN</span>
-      </button>
       <a class="btn btn-sm btn-primary" href="#unduh" data-en="Download">Unduh</a>
-    </div>
+    </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
 
-  <!-- ---------------------------------------------------------------- hero -->
   <section class="hero">
-    <div class="hero-glow" aria-hidden="true"></div>
     <div class="wrap hero-inner">
       <div class="hero-copy">
         <p class="eyebrow">
           <span class="dot" aria-hidden="true"></span>
-          <span data-en="Android app · free">Aplikasi Android · gratis</span>
-          <span class="chip-version" data-version>v1.0.0</span>
+          <span data-en="Native Android app">Aplikasi native Android</span>
         </p>
-        <h1 data-en="Your film and series catalog in one native app — no ads, no account.">
-          Katalog film &amp; serial dalam satu aplikasi native — tanpa iklan, tanpa akun.
+        <h1>
+          <span data-en="Films &amp; series.">Film &amp; serial.</span>
+          <span class="hero-accent" data-en="Pick up anytime.">Lanjut kapan saja.</span>
         </h1>
-        <p class="lede" data-en="MoviRo is a shell with a real player: it reads catalogs from the community CloudStream extensions you choose, remembers where you stopped, and plays your downloads offline.">
-          MoviRo adalah aplikasi native yang membaca katalog dari ekstensi CloudStream pilihanmu,
-          mengingat sampai menit keberapa kamu menonton, dan memutar unduhan secara offline.
+        <p class="lede" data-en="Browse catalogs from CloudStream extensions you choose, pick up where you left off, and play downloads offline. No ads or account required.">
+          Jelajahi katalog dari ekstensi CloudStream pilihanmu, lanjutkan dari posisi terakhir,
+          dan putar unduhan secara offline. Tanpa iklan, tanpa akun.
         </p>
 
         <div class="cta-row">
-          <a class="btn btn-primary btn-lg" href="#unduh" data-download rel="noopener">
+          <a class="btn btn-primary btn-lg" href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" data-download rel="noreferrer">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
             <span data-en="Download APK">Unduh APK</span>
-            <span class="btn-tag" data-version>v1.0.0</span>
           </a>
           <a class="btn btn-ghost btn-lg" href="#pasang" data-en="How to install">Cara pasang</a>
         </div>
 
-        <ul class="hero-meta">
-          <li data-en="Android 7.0+">Android 7.0+</li>
-          <li data-apk-size>APK ~20 MB</li>
+        <ul class="hero-meta" role="list">
+          <li>Android 7.0+</li>
+          <li class="mono" data-version hidden></li>
+          <li data-apk-size hidden></li>
           <li data-en="Indonesian &amp; English">Bahasa Indonesia &amp; Inggris</li>
         </ul>
       </div>
 
       <!-- CSS phone mockup: no screenshots, no fake store badges -->
       <div class="hero-art" aria-hidden="true">
+        <span class="art-label" data-en="Player illustration">Ilustrasi pemutar</span>
         <div class="phone">
           <div class="phone-screen">
             <div class="mock-top">
               <span class="mock-back">‹</span>
-              <span class="mock-title">Episode 4</span>
+              <span class="mock-title" data-en="Episode 4">Episode 4</span>
               <span class="mock-pip"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg></span>
               <span class="mock-rotate"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 20h6"/></svg></span>
             </div>
@@ -93,57 +89,58 @@
               <div class="mock-bar"><i></i></div>
               <div class="mock-time"><span>12:04</span><span>45:10</span></div>
               <div class="mock-row">
-                <span class="mock-left"></span>
+                <span class="mock-left" data-en="Episodes">Episode</span>
                 <span class="mock-icons">
-                  <i></i><i></i><i></i><i></i><i></i>
+                  <span>CC</span><span>1×</span><span>HD</span>
                 </span>
               </div>
+            </div>
+            <div class="mock-library">
+              <span data-en="Continue watching">Lanjutkan tontonan</span>
+              <div class="mock-tiles"><i></i><i></i><i></i></div>
             </div>
           </div>
         </div>
         <div class="glow-card one">
-          <strong data-en="Resume">Lanjut</strong>
-          <span>12:04</span>
+          <svg viewBox="0 0 24 24"><path d="M20.6 9A9 9 0 1 0 21 13M21 4v5h-5M12 8v4l3 2"/></svg>
+          <div><strong data-en="Resume">Lanjut tonton</strong><span>12:04</span></div>
         </div>
         <div class="glow-card two">
-          <strong data-en="Offline">Offline</strong>
-          <span>1080p</span>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+          <div><strong data-en="Offline">Offline</strong><span data-en="Download ready">Unduhan siap</span></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- -------------------------------------------------------------- stats -->
-  <section class="strip">
-    <div class="wrap strip-grid">
-      <div class="stat">
-        <b data-en="Native">Native</b>
-        <span data-en="Kotlin + Compose + Media3, not a WebView">Kotlin + Compose + Media3, bukan WebView</span>
-      </div>
-      <div class="stat">
+  <div class="strip">
+    <ul class="wrap strip-grid" role="list">
+      <li class="stat">
+        <b data-en="Native Android">Android native</b>
+        <span data-en="Built with Kotlin, Compose and Media3">Dibuat dengan Kotlin, Compose, dan Media3</span>
+      </li>
+      <li class="stat">
         <b data-en="No account">Tanpa akun</b>
-        <span data-en="No login, no ads, no tracking">Tanpa login, tanpa iklan, tanpa pelacakan</span>
-      </div>
-      <div class="stat">
-        <b data-en="Offline">Offline</b>
-        <span data-en="Download and play without network">Unduh lalu tonton tanpa jaringan</span>
-      </div>
-      <div class="stat">
-        <b data-en="Your data">Datamu</b>
-        <span data-en="Favorites and history stay on device">Favorit &amp; riwayat tersimpan di perangkat</span>
-      </div>
-    </div>
-  </section>
+        <span data-en="Open the app without signing in">Buka aplikasi tanpa login</span>
+      </li>
+      <li class="stat">
+        <b data-en="Offline playback">Tonton offline</b>
+        <span data-en="Play downloads without a connection">Putar unduhan tanpa jaringan</span>
+      </li>
+      <li class="stat">
+        <b data-en="Local library">Pustaka lokal</b>
+        <span data-en="Favorites and history stay on your device">Favorit dan riwayat tersimpan di perangkat</span>
+      </li>
+    </ul>
+  </div>
 
-  <!-- ------------------------------------------------------------- features -->
   <section class="section" id="fitur">
     <div class="wrap">
       <header class="sec-head">
         <p class="kicker" data-en="Features">Fitur</p>
-        <h2 data-en="Everything a viewer needs, nothing extra.">Semua yang dibutuhkan penonton, tanpa tambahan aneh.</h2>
-        <p class="sec-sub" data-en="Built as a film app: a catalog page, a detail page, a player, a download list, and your own library.">
-          Dibangun sebagai aplikasi tonton: halaman katalog, halaman detail, player, daftar unduhan,
-          dan pustaka pribadimu.
+        <h2 data-en="From discovery to your own library.">Dari mencari hingga menyimpan tontonan.</h2>
+        <p class="sec-sub" data-en="Browse the catalog, see the details, and keep your favorites and watch history in one app.">
+          Jelajahi katalog, lihat detail, lalu simpan favorit dan riwayat tontonan dalam satu aplikasi.
         </p>
       </header>
 
@@ -168,7 +165,7 @@
 
         <article class="card">
           <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></div>
-          <h3 data-en="Detail pages that make sense">Detail yang rapi</h3>
+          <h3 data-en="Title &amp; episode details">Detail judul &amp; episode</h3>
           <p data-en="Synopsis, cast, related titles and proper season/episode navigation — including anime dub variants and S0/E0 specials.">
             Sinopsis, pemain, judul terkait, dan navigasi musim/episode yang benar — termasuk
             varian dub anime dan episode spesial S0/E0.
@@ -177,7 +174,7 @@
 
         <article class="card">
           <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M7 12h3l2-3 2 6 2-3h1"/></svg></div>
-          <h3 data-en="Player that keeps up">Player yang tidak rewel</h3>
+          <h3 data-en="One playback session">Satu sesi pemutaran</h3>
           <p data-en="Position, pause state, subtitle and audio track selection survive rotation and fullscreen, inline and fullscreen share one session.">
             Posisi, status jeda, serta pilihan subtitle dan audio tetap sama saat rotasi maupun
             masuk fullscreen; player inline dan fullscreen berbagi satu sesi.
@@ -186,7 +183,7 @@
 
         <article class="card">
           <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 3.5-3.5M12 13 8.5 9.5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
-          <h3 data-en="Downloads that actually play">Unduhan yang benar-benar bisa diputar</h3>
+          <h3 data-en="Offline downloads">Unduhan offline</h3>
           <p data-en="MP4 and finite HLS VOD queue through Media3, with pause, resume, delete and a public copy at Download/moviro.">
             MP4 dan HLS VOD yang berhingga masuk antrean Media3, bisa dijeda, dilanjutkan, dihapus,
             dan diekspor ke folder publik Download/moviro.
@@ -222,17 +219,16 @@
     </div>
   </section>
 
-  <!-- --------------------------------------------------------------- player -->
   <section class="section section-alt" id="player">
     <div class="wrap split">
       <div class="split-copy">
         <p class="kicker" data-en="Player">Player</p>
         <h2 data-en="A player built for one hand, in the dark.">Player yang dirancang untuk satu tangan, dalam gelap.</h2>
-        <ul class="checks">
+        <ul class="checks" role="list">
           <li>
             <b data-en="Pop-up (Picture-in-Picture)">Pop-up (Picture-in-Picture)</b>
-            <span data-en="Keep watching in a floating window while you use other apps. Supported on Android 8.0+.">
-              Tetap menonton di jendela kecil sambil membuka aplikasi lain. Didukung Android 8.0 ke atas.
+            <span data-en="Keep watching in a floating window while you use other apps on supported Android 8.0+ devices.">
+              Tetap menonton di jendela kecil sambil membuka aplikasi lain, di perangkat Android 8.0 ke atas yang mendukungnya.
             </span>
           </li>
           <li>
@@ -266,12 +262,15 @@
       </div>
       <div class="split-art" aria-hidden="true">
         <div class="panel">
+          <div class="panel-preview">
+            <svg viewBox="0 0 24 24"><path d="M9 5v14l11-7z"/></svg>
+          </div>
           <div class="panel-head">
             <span class="pill" data-en="Now playing">Sedang diputar</span>
             <span class="pill ghost">1080p</span>
           </div>
           <div class="panel-body">
-            <div class="panel-line"><i style="--w:62%"></i></div>
+            <div class="panel-line"><i></i></div>
             <div class="panel-row">
               <span class="mono">12:04</span>
               <span class="mono muted">45:10</span>
@@ -279,7 +278,7 @@
             <div class="panel-icons">
               <span data-en="Episodes">Episode</span>
               <span>Fit</span>
-              <span data-en="Speed">Speed</span>
+              <span data-en="Speed">Kecepatan</span>
               <span data-en="Subtitles">Subtitle</span>
               <span data-en="Quality">Kualitas</span>
               <span data-en="Server">Server</span>
@@ -290,12 +289,11 @@
     </div>
   </section>
 
-  <!-- ------------------------------------------------------------ downloads -->
   <section class="section" id="unduhan">
     <div class="wrap">
       <header class="sec-head">
         <p class="kicker" data-en="Downloads">Unduhan</p>
-        <h2 data-en="Watch on a plane, on the bus, without a signal.">Tonton di pesawat, di bus, tanpa sinyal.</h2>
+        <h2 data-en="Take your downloads with you.">Bawa tontonanmu, meski tanpa sinyal.</h2>
         <p class="sec-sub" data-en="One saved position per film and per episode, shared between streaming and downloads — if you stopped at minute five online, the downloaded copy opens at minute five.">
           Satu posisi tersimpan per film dan per episode yang dipakai bersama oleh streaming dan
           unduhan — kalau kamu berhenti di menit kelima saat streaming, versi unduhannya terbuka
@@ -304,7 +302,7 @@
       </header>
       <div class="cards cards-3">
         <article class="card card-quiet">
-          <h3 data-en="Real queue">Antrean sungguhan</h3>
+          <h3 data-en="Download queue">Antrean unduhan</h3>
           <p data-en="Progress notifications, pause and resume the whole queue, delete one item, retry a failed one.">
             Notifikasi progres, jeda dan lanjutkan seluruh antrean, hapus satu item, atau ulangi
             yang gagal.
@@ -312,8 +310,8 @@
         </article>
         <article class="card card-quiet">
           <h3 data-en="Play while downloading">Putar sambil mengunduh</h3>
-          <p data-en="Once the first segments are committed, the item is already playable while the rest finishes.">
-            Begitu bagian awal tersimpan, item sudah bisa diputar sementara sisanya masih diunduh.
+          <p data-en="Some downloads become playable once the first part is saved, while the rest continues downloading.">
+            Sebagian unduhan bisa diputar sebelum selesai, setelah bagian awal tersimpan.
           </p>
         </article>
         <article class="card card-quiet">
@@ -326,7 +324,6 @@
     </div>
   </section>
 
-  <!-- -------------------------------------------------------------- sources -->
   <section class="section section-alt" id="sumber">
     <div class="wrap">
       <header class="sec-head">
@@ -339,10 +336,10 @@
         </p>
       </header>
 
-      <ol class="flow">
+      <ol class="flow" role="list">
         <li>
           <b data-en="Repository manifest">Manifest repositori</b>
-          <span data-en="A repo.json you add, read from a plugin list.">Berkas repo.json yang kamu tambahkan, dibaca jadi daftar plugin.</span>
+          <span data-en="MoviRo reads the plugin list from the repo.json you add.">MoviRo membaca daftar plugin dari repo.json yang kamu tambahkan.</span>
         </li>
         <li>
           <b data-en="Verified bundle">Bundel terverifikasi</b>
@@ -369,26 +366,25 @@
     </div>
   </section>
 
-  <!-- ------------------------------------------------------------ why moviro -->
   <section class="section" id="keunggulan">
     <div class="wrap">
       <header class="sec-head">
         <p class="kicker" data-en="Why MoviRo">Keunggulan</p>
-        <h2 data-en="Small app, honest behaviour.">Aplikasi ringan, perilaku jujur.</h2>
+        <h2 data-en="What MoviRo offers and where it stops.">Keunggulan dan batasan MoviRo.</h2>
       </header>
       <div class="two-col">
         <div class="list-card">
           <h3 data-en="What you get">Yang kamu dapat</h3>
           <ul>
             <li data-en="No ads, no sign-up, no account, no analytics.">Tanpa iklan, tanpa daftar, tanpa akun, tanpa analitik.</li>
-            <li data-en="Favorites, history and positions never leave your device.">Favorit, riwayat, dan posisi tonton tidak pernah keluar dari perangkatmu.</li>
+            <li data-en="Favorites, history and watch progress are stored on your device.">Favorit, riwayat, dan posisi tonton disimpan di perangkat.</li>
             <li data-en="One player for streaming and downloads, with the same controls.">Satu player untuk streaming dan unduhan, dengan kontrol yang sama.</li>
-            <li data-en="Updates install over the old version — your library stays.">Pembaruan dipasang menimpa versi lama — pustakamu tetap ada.</li>
+            <li data-en="Compatible updates install without uninstalling first.">Pembaruan yang kompatibel bisa dipasang tanpa menghapus aplikasi terlebih dahulu.</li>
             <li data-en="The interface works fully in Indonesian and English.">Antarmuka berjalan penuh dalam bahasa Indonesia dan Inggris.</li>
           </ul>
         </div>
         <div class="list-card limits">
-          <h3 data-en="What it does not do">Yang tidak dilakukannya</h3>
+          <h3 data-en="Limitations">Batasan</h3>
           <ul>
             <li data-en="No DRM playback, and no Live downloads.">Tidak ada pemutaran DRM, dan Live tidak bisa diunduh.</li>
             <li data-en="DASH cannot be downloaded for offline use.">DASH tidak bisa diunduh untuk offline.</li>
@@ -401,121 +397,121 @@
     </div>
   </section>
 
-  <!-- --------------------------------------------------------------- install -->
   <section class="section section-alt" id="pasang">
-    <div class="wrap">
+    <div class="wrap install-layout">
       <header class="sec-head">
         <p class="kicker" data-en="Install">Pasang</p>
-        <h2 data-en="Three steps, about a minute.">Tiga langkah, sekitar satu menit.</h2>
+        <h2 data-en="Get started in three steps.">Mulai dengan tiga langkah.</h2>
+        <p class="sec-sub" data-en="Use the APK from the GitHub release and only add extension repositories you trust.">
+          Gunakan APK dari rilis GitHub dan tambahkan hanya repositori ekstensi yang kamu percaya.
+        </p>
       </header>
-      <ol class="steps">
-        <li>
-          <span class="step-n">1</span>
-          <div>
-            <b data-en="Download the APK">Unduh APK-nya</b>
-            <p data-en="The button always points to the newest release. Version and file size are read straight from the release.">
-              Tombol unduh selalu mengarah ke rilis terbaru. Versi dan ukuran berkas dibaca langsung
-              dari data rilis.
-            </p>
-          </div>
-        </li>
-        <li>
-          <span class="step-n">2</span>
-          <div>
-            <b data-en="Allow install from this source">Izinkan pemasangan dari sumber ini</b>
-            <p data-en="Android will ask once. Open the downloaded file and confirm.">
-              Android akan bertanya sekali. Buka berkas yang sudah diunduh lalu setujui.
-            </p>
-          </div>
-        </li>
-        <li>
-          <span class="step-n">3</span>
-          <div>
-            <b data-en="Pick a source in Settings">Pilih sumber di Pengaturan</b>
-            <p data-en="Sync the repository, enable an extension, then start browsing. Downloads only need storage permission when you export a file.">
-              Sinkronkan repositori, aktifkan ekstensi, lalu mulai jelajah. Izin penyimpanan hanya
-              diminta saat kamu mengekspor berkas unduhan.
-            </p>
-          </div>
-        </li>
-      </ol>
-      <p class="checksum">
-        <span data-en="Verifying the file?">Mau memverifikasi berkas?</span>
-        <a href="#" data-checksums rel="noopener" data-en="Download SHA256SUMS.txt">Unduh SHA256SUMS.txt</a>
-        <span class="muted" data-en="(available when the release publishes it)">(tersedia bila rilis menyertakannya)</span>
-      </p>
+      <div>
+        <ol class="steps" role="list">
+          <li>
+            <span class="step-n" aria-hidden="true">1</span>
+            <div>
+              <b data-en="Download the APK">Unduh APK</b>
+              <p data-en="If GitHub opens the release page, choose an APK that matches your device.">
+                Jika GitHub membuka halaman rilis, pilih APK yang cocok dengan perangkatmu.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="step-n" aria-hidden="true">2</span>
+            <div>
+              <b data-en="Open the downloaded file">Buka berkas yang diunduh</b>
+              <p data-en="If Android asks, allow installation from that source. You can turn the permission off again after installing.">
+                Jika Android meminta, izinkan pemasangan dari sumber tersebut. Izin bisa dimatikan kembali setelah aplikasi terpasang.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="step-n" aria-hidden="true">3</span>
+            <div>
+              <b data-en="Pick a source in Settings">Pilih sumber di Pengaturan</b>
+              <p data-en="Sync the repository, enable an extension, then start browsing its catalog.">
+                Sinkronkan repositori, aktifkan ekstensi, lalu jelajahi katalognya.
+              </p>
+            </div>
+          </li>
+        </ol>
+        <p class="checksum" data-checksum-row hidden>
+          <span data-en="Want to check the file?">Ingin memeriksa berkas?</span>
+          <a data-checksums data-en="Get SHA256SUMS.txt">Ambil SHA256SUMS.txt</a>
+        </p>
+      </div>
     </div>
   </section>
 
-  <!-- ------------------------------------------------------------------- faq -->
   <section class="section" id="faq">
-    <div class="wrap narrow">
+    <div class="wrap faq-layout">
       <header class="sec-head">
         <p class="kicker">FAQ</p>
         <h2 data-en="Frequent questions">Pertanyaan yang sering muncul</h2>
+        <p class="sec-sub" data-en="What to know before installing or updating MoviRo.">
+          Yang perlu diketahui sebelum memasang atau memperbarui MoviRo.
+        </p>
       </header>
-      <details>
-        <summary data-en="Is MoviRo free?">Apakah MoviRo gratis?</summary>
-        <p data-en="Yes. There is no purchase, no subscription, no ads and no account.">Ya. Tidak ada pembelian, langganan, iklan, atau akun.</p>
-      </details>
-      <details>
-        <summary data-en="Where does the content come from?">Dari mana kontennya berasal?</summary>
-        <p data-en="From CloudStream extensions you add yourself. MoviRo only reads what those extensions return and never hosts or stores any video.">
-          Dari ekstensi CloudStream yang kamu tambahkan sendiri. MoviRo hanya membaca apa yang
-          dikembalikan ekstensi dan tidak pernah menghosting atau menyimpan video apa pun.
-        </p>
-      </details>
-      <details>
-        <summary data-en="Why is the app not on Play Store?">Kenapa tidak ada di Play Store?</summary>
-        <p data-en="Installing browser-side extensions is not allowed by store policy, so MoviRo is distributed as an APK from its releases.">
-          Pemasangan ekstensi dari luar tidak diizinkan kebijakan toko aplikasi, jadi MoviRo
-          dibagikan sebagai APK lewat halaman rilis.
-        </p>
-      </details>
-      <details>
-        <summary data-en="Will updating erase my data?">Apakah update menghapus dataku?</summary>
-        <p data-en="No. New versions install over the old one with the same app id, so favorites, history and download settings are kept.">
-          Tidak. Versi baru dipasang menimpa yang lama dengan id aplikasi yang sama, jadi favorit,
-          riwayat, dan pengaturan unduhan tetap tersimpan.
-        </p>
-      </details>
-      <details>
-        <summary data-en="Does it support Picture-in-Picture?">Apakah mendukung Picture-in-Picture?</summary>
-        <p data-en="Yes, on Android 8.0 and newer: use the pop-up button next to the rotate button in the player.">
-          Ya, di Android 8.0 ke atas: pakai tombol pop-up di samping tombol rotate pada player.
-        </p>
-      </details>
-      <details>
-        <summary data-en="Which Android versions are supported?">Android versi apa yang didukung?</summary>
-        <p data-en="Android 7.0 (API 24) and newer, on phones and tablets. Latest target is Android 16 (API 36).">
-          Android 7.0 (API 24) ke atas, untuk ponsel dan tablet. Target terbaru Android 16 (API 36).
-        </p>
-      </details>
+      <div class="faq-items">
+        <details>
+          <summary data-en="Is MoviRo free?">Apakah MoviRo gratis?</summary>
+          <p data-en="Yes. There is no purchase, no subscription, no ads and no account.">Ya. Tidak ada pembelian, langganan, iklan, atau akun.</p>
+        </details>
+        <details>
+          <summary data-en="Where does the content come from?">Dari mana kontennya berasal?</summary>
+          <p data-en="Catalogs and streams come from the CloudStream extensions you add. MoviRo does not host videos. Files you download are stored on your device.">
+            Katalog dan tautan video berasal dari ekstensi CloudStream yang kamu tambahkan.
+            MoviRo tidak menghosting video. Berkas yang kamu unduh disimpan di perangkatmu.
+          </p>
+        </details>
+        <details>
+          <summary data-en="Where do I get the APK?">Di mana saya bisa mendapatkan APK?</summary>
+          <p data-en="MoviRo is distributed through GitHub Releases. Use the download button on this page to get the APK or open the release on GitHub.">
+            MoviRo dibagikan melalui GitHub Releases. Gunakan tombol unduh di halaman ini untuk mendapatkan APK atau membuka rilis di GitHub.
+          </p>
+        </details>
+        <details>
+          <summary data-en="Will updating erase my data?">Apakah pembaruan menghapus dataku?</summary>
+          <p data-en="A compatible update with the same app ID and signing key installs over the old version and keeps your local data. Uninstalling can erase that data.">
+            Pembaruan yang kompatibel dengan ID aplikasi dan kunci penandatanganan yang sama dapat dipasang di atas versi lama tanpa menghapus data lokal.
+            Menghapus aplikasi bisa menghapus data itu.
+          </p>
+        </details>
+        <details>
+          <summary data-en="Does it support Picture-in-Picture?">Apakah mendukung Picture-in-Picture?</summary>
+          <p data-en="Yes, on supported devices with Android 8.0 or newer. Use the pop-up button in the player.">
+            Ya, di perangkat yang mendukung fitur ini dengan Android 8.0 atau lebih baru. Gunakan tombol pop-up di pemutar.
+          </p>
+        </details>
+        <details>
+          <summary data-en="Which Android versions are supported?">Android versi apa yang didukung?</summary>
+          <p data-en="MoviRo requires Android 7.0 (API 24) or newer.">MoviRo membutuhkan Android 7.0 (API 24) atau lebih baru.</p>
+        </details>
+      </div>
     </div>
   </section>
 
-  <!-- ------------------------------------------------------------------ cta -->
   <section class="band" id="unduh">
-    <div class="wrap band-inner">
-      <div>
-        <h2 data-en="Ready to watch?">Siap menonton?</h2>
-        <p class="band-sub" data-en="Latest release:">Rilis terbaru:</p>
-        <p class="band-version">
-          <strong data-version>v1.0.0</strong>
-          <span class="muted" data-apk-size>APK ~20 MB</span>
-        </p>
-        <noscript>
-          <p class="muted" style="margin:10px 0 0;font-size:13.5px">
-            JavaScript tidak aktif — buka
-            <a href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" rel="noopener">halaman rilis</a>
-            untuk mengunduh APK terbaru.
+    <div class="wrap">
+      <div class="band-inner">
+        <div>
+          <p class="kicker">Android 7.0+</p>
+          <h2 data-en="Get MoviRo for Android.">Pasang MoviRo di Android.</h2>
+          <p class="band-release" role="status">
+            <span data-release-fallback data-en="Find available APKs on GitHub.">Lihat APK yang tersedia di GitHub.</span>
+            <strong class="mono" data-version hidden></strong>
+            <span data-apk-size hidden></span>
           </p>
-        </noscript>
+        </div>
+        <div class="band-actions">
+          <a class="btn btn-primary btn-lg" href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" data-download rel="noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
+            <span data-en="Download APK">Unduh APK</span>
+          </a>
+          <a class="release-link" href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" data-release-page rel="noreferrer" data-en="See all release assets" hidden>Lihat semua aset rilis</a>
+        </div>
       </div>
-      <a class="btn btn-primary btn-lg" href="#" data-download rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
-        <span data-en="Download APK">Unduh APK</span>
-      </a>
     </div>
   </section>
 
@@ -524,7 +520,7 @@
 <footer class="foot">
   <div class="wrap foot-inner">
     <div class="foot-brand">
-      <img src="assets/icon.png" alt="" width="28" height="28" />
+      <img src="assets/icon.png" alt="" width="28" height="28">
       <div>
         <strong>MoviRo</strong>
         <p class="muted" data-en="Android catalog &amp; player.">Katalog &amp; pemutar Android.</p>
@@ -537,7 +533,7 @@
     <p class="foot-credit">
       <span data-en="Made by">Dibuat oleh</span> <b>Rocky</b>
       <span class="sep">·</span>
-      <span>&copy; <span id="year">2025</span> MoviRo</span>
+      <span>&copy; <span id="year">2026</span> MoviRo</span>
     </p>
   </div>
 </footer>
@@ -549,11 +545,9 @@
   "name": "MoviRo",
   "applicationCategory": "EntertainmentApplication",
   "operatingSystem": "Android 7.0+",
-  "softwareVersion": "1.0.0",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "IDR" },
   "inLanguage": ["id", "en"]
 }
 </script>
-<script src="assets/app.js" defer></script>
 </body>
 </html>
