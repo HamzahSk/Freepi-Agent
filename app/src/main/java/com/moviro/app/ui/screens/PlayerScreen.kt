@@ -5,6 +5,7 @@ package com.moviro.app.ui.screens
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.WindowManager
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
@@ -88,15 +90,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import com.moviro.app.R
 import com.moviro.app.ui.components.OptionRow
 import com.moviro.app.ui.components.PlayerLoading
 import com.moviro.app.ui.player.PlayerRotation
 import com.moviro.app.ui.player.VideoResizeMode
+import com.moviro.app.ui.player.canEnterPip
+import com.moviro.app.ui.player.enterPlayerPip
+import com.moviro.app.ui.player.updatePlayerPipAspect
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaAccent
 import com.moviro.app.ui.theme.CinemaInk
@@ -123,11 +132,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())?.top ?: 0
     }
     val stableControlInsets = remember(activity, configuration) {
-        val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            activity?.windowManager?.currentWindowMetrics?.windowInsets
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bars = activity?.windowManager?.currentWindowMetrics?.windowInsets
                 ?.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars())
-        } else null
-        WindowInsets(bars?.left ?: 0, maxOf(entryStatusBarHeight, bars?.top ?: 0), bars?.right ?: 0, bars?.bottom ?: 0)
+            WindowInsets(bars?.left ?: 0, maxOf(entryStatusBarHeight, bars?.top ?: 0), bars?.right ?: 0, bars?.bottom ?: 0)
+        } else WindowInsets(top = entryStatusBarHeight)
     }
     val controlInsets = WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility).union(stableControlInsets)
     var controls by remember { mutableStateOf(com.moviro.app.ui.player.FullscreenControls()) }
@@ -138,46 +147,86 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     var showSubtitles by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
     var resizeNotice by remember { mutableStateOf(false) }
+    val pipAvailable = remember(activity) { canEnterPip(activity) }
+    var inPip by remember(activity) { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     LaunchedEffect(state.resizeMode, resizeNotice) { if (resizeNotice) { delay(1500); resizeNotice = false } }
 
-    BackHandler {
-        if (!controls.locked) { viewModel.saveProgress(force = true); onBack() }
+    val exitPlayer: () -> Unit = {
+        if (!inPip && activity?.isInPictureInPictureMode != true && !controls.locked) {
+            viewModel.saveProgress(force = true)
+            onBack()
+        }
+    }
+    BackHandler(onBack = exitPlayer)
+
+    val pipActivity = activity as? ComponentActivity
+    if (pipAvailable && pipActivity != null) DisposableEffect(pipActivity, viewModel) {
+        val modeListener = Consumer<PictureInPictureModeChangedInfo> { info ->
+            inPip = info.isInPictureInPictureMode
+            if (inPip) {
+                showEpisodes = false
+                showSpeed = false
+                showQuality = false
+                showSubtitles = false
+                showSources = false
+                scrubbing = false
+                resizeNotice = false
+                controls = controls.copy(visible = false)
+            } else {
+                controls = controls.interact()
+            }
+            viewModel.saveProgress(force = true)
+        }
+        val sizeListener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) = updatePlayerPipAspect(pipActivity, videoSize)
+        }
+        pipActivity.addOnPictureInPictureModeChangedListener(modeListener)
+        viewModel.player.addListener(sizeListener)
+        updatePlayerPipAspect(pipActivity, viewModel.player.videoSize)
+        onDispose {
+            viewModel.player.removeListener(sizeListener)
+            pipActivity.removeOnPictureInPictureModeChangedListener(modeListener)
+        }
     }
 
     DisposableEffect(activity) {
         val previousOrientation = activity?.requestedOrientation
         val window = activity?.window
         val previousCutout = if (android.os.Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
-        if (android.os.Build.VERSION.SDK_INT >= 28) window?.attributes = window?.attributes?.apply {
+        if (window != null && Build.VERSION.SDK_INT >= 28 && activity.isInPictureInPictureMode != true) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         fun immerse() {
+            if (activity?.isInPictureInPictureMode == true) return
             window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(WindowInsetsCompat.Type.systemBars())
         }
         val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused -> if (focused) immerse() }
         window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener(focusListener)
         immerse()
-        controller?.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (activity?.isInPictureInPictureMode != true) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.decorView?.viewTreeObserver?.removeOnWindowFocusChangeListener(focusListener)
-            if (android.os.Build.VERSION.SDK_INT >= 28 && previousCutout != null) window?.attributes = window?.attributes?.apply { layoutInDisplayCutoutMode = previousCutout }
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (activity?.isInPictureInPictureMode != true) {
+                if (window != null && Build.VERSION.SDK_INT >= 28 && previousCutout != null) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = previousCutout }
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
     }
 
-    LaunchedEffect(activity, configuration.orientation, controls.visible) {
+    LaunchedEffect(activity, configuration.orientation, controls.visible, inPip) {
+        if (inPip || activity?.isInPictureInPictureMode == true) return@LaunchedEffect
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
-    LaunchedEffect(controls.rotation) {
+    LaunchedEffect(activity, controls.rotation, inPip) {
+        if (inPip || activity?.isInPictureInPictureMode == true) return@LaunchedEffect
         activity?.requestedOrientation = when (controls.rotation) {
             com.moviro.app.ui.player.PlayerRotation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             com.moviro.app.ui.player.PlayerRotation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -198,6 +247,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             .background(Color.Black)
     ) {
         com.moviro.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
+        if (inPip) return@Box
         if (resizeNotice) Text(resizeLabel(state.resizeMode), color = CinemaText,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(CinemaControl, MaterialTheme.shapes.small).padding(Space.md))
 
@@ -272,7 +322,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
                 // Top gradient and title row.
                 Row(
                     modifier = Modifier
@@ -286,10 +336,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         .padding(horizontal = Space.sm, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = {
-                        viewModel.saveProgress(force = true)
-                        onBack()
-                    }) {
+                    IconButton(onClick = exitPlayer) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -326,36 +373,43 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         }
                         Icon(Icons.Filled.ScreenRotation, stringResource(R.string.player_rotation, stringResource(mode)), tint = CinemaText)
                     }
-                }
-                if (state.error == null) IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart)
-                    .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm).background(CinemaControl, CircleShape)) {
-                    Icon(Icons.Filled.Lock, stringResource(R.string.player_lock), tint = CinemaText)
+                    if (pipAvailable && pipActivity != null) IconButton(onClick = { enterPlayerPip(pipActivity, viewModel.player.videoSize) }) {
+                        Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip), tint = CinemaText)
+                    }
                 }
 
-                // Transport controls appear only once playback is ready for interaction.
-                if (state.resolved != null && !state.resolving && !state.buffering && state.error == null) Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(Space.md),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)),
                 ) {
-                    SeekRoundButton(backward = true) {
-                        controls = controls.interact(); viewModel.seekBy(-15_000)
+                    if (state.error == null) IconButton(onClick = { controls = controls.lock() }, modifier = Modifier.align(Alignment.CenterStart)
+                        .padding(Space.sm).background(CinemaControl, CircleShape)) {
+                        Icon(Icons.Filled.Lock, stringResource(R.string.player_lock), tint = CinemaText)
                     }
-                    LargeRoundButton(
-                        if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        stringResource(if (state.isPlaying) R.string.pause else R.string.play),
-                        size = 60.dp,
-                        background = Primary,
-                    ) { controls = controls.interact(); viewModel.togglePlay() }
-                    SeekRoundButton(backward = false) {
-                        controls = controls.interact(); viewModel.seekBy(15_000)
+                    // Transport controls appear only once playback is ready for interaction.
+                    if (state.resolved != null && !state.resolving && !state.buffering && state.error == null) Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(Space.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SeekRoundButton(backward = true) {
+                            controls = controls.interact(); viewModel.seekBy(-15_000)
+                        }
+                        LargeRoundButton(
+                            if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                            size = Space.target + Space.md,
+                            background = Primary,
+                        ) { controls = controls.interact(); viewModel.togglePlay() }
+                        SeekRoundButton(backward = false) {
+                            controls = controls.interact(); viewModel.seekBy(15_000)
+                        }
                     }
                 }
 
                 // Bottom controls.
                 Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
@@ -394,47 +448,35 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                         color = CinemaMuted,
                         style = MaterialTheme.typography.labelMedium,
                     )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                            if (!state.detail?.series?.seasons.isNullOrEmpty()) ControlIcon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes)) { showEpisodes = true }
-                            val resize = resizeLabel(state.resizeMode)
-                            ControlIcon(icon = Icons.Filled.AspectRatio, label = stringResource(R.string.player_resize, resize), value = resize, enabled = state.resolved != null) {
-                                viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
-                            }
-                            ControlIcon(
-                                icon = Icons.Filled.Speed,
-                                label = stringResource(R.string.player_speed),
-                                value = speedLabel(state.speed),
-                                enabled = state.resolved != null && !state.resolving,
-                            ) { showSpeed = true }
-                            ControlIcon(
-                                icon = Icons.Filled.Subtitles,
-                                label = stringResource(R.string.subtitle_audio),
-                                active = state.selectedSubtitleId != null,
-                                enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1) && !state.resolving,
-                            ) { showSubtitles = true }
-                            if (!state.offline || state.qualities.isNotEmpty()) ControlIcon(
-                                icon = Icons.Filled.HighQuality,
-                                label = stringResource(R.string.video_quality),
-                                value = state.selectedQualityHeight?.let { "${it}p" } ?: stringResource(R.string.automatic),
-                                enabled = (state.qualities.isNotEmpty() || state.candidates.isNotEmpty()) && !state.resolving,
-                            ) { showQuality = true }
-                            if (!state.offline) ControlIcon(
-                                icon = Icons.Filled.SwapHoriz,
-                                label = stringResource(R.string.stream_server),
-                                enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
-                            ) { showSources = true }
+                    PlayerBottomActions(onExit = exitPlayer) {
+                        if (!state.detail?.series?.seasons.isNullOrEmpty()) ControlIcon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes)) { showEpisodes = true }
+                        val resize = resizeLabel(state.resizeMode)
+                        ControlIcon(icon = Icons.Filled.AspectRatio, label = stringResource(R.string.player_resize, resize), value = resize, enabled = state.resolved != null) {
+                            viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
                         }
-                        IconButton(onClick = { viewModel.saveProgress(force = true); onBack() }) {
-                            Icon(
-                                Icons.Filled.FullscreenExit,
-                                contentDescription = stringResource(R.string.player_exit_fullscreen),
-                                tint = CinemaText,
-                            )
-                        }
+                        ControlIcon(
+                            icon = Icons.Filled.Speed,
+                            label = stringResource(R.string.player_speed),
+                            value = speedLabel(state.speed),
+                            enabled = state.resolved != null && !state.resolving,
+                        ) { showSpeed = true }
+                        ControlIcon(
+                            icon = Icons.Filled.Subtitles,
+                            label = stringResource(R.string.subtitle_audio),
+                            active = state.selectedSubtitleId != null,
+                            enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1) && !state.resolving,
+                        ) { showSubtitles = true }
+                        if (!state.offline || state.qualities.isNotEmpty()) ControlIcon(
+                            icon = Icons.Filled.HighQuality,
+                            label = stringResource(R.string.video_quality),
+                            value = state.selectedQualityHeight?.let { "${it}p" } ?: stringResource(R.string.automatic),
+                            enabled = (state.qualities.isNotEmpty() || state.candidates.isNotEmpty()) && !state.resolving,
+                        ) { showQuality = true }
+                        if (!state.offline) ControlIcon(
+                            icon = Icons.Filled.SwapHoriz,
+                            label = stringResource(R.string.stream_server),
+                            enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
+                        ) { showSources = true }
                     }
                 }
             }
@@ -446,6 +488,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             }
         }
     }
+
+    if (inPip) return
 
     if (showEpisodes) {
         val detail = state.detail
@@ -537,6 +581,21 @@ private fun LargeRoundButton(
 }
 
 @Composable
+internal fun PlayerBottomActions(onExit: () -> Unit, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState(), reverseScrolling = true),
+            verticalAlignment = Alignment.CenterVertically,
+            content = { actions() },
+        )
+        Spacer(Modifier.width(Space.xs))
+        IconButton(onClick = onExit) {
+            Icon(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), tint = CinemaText)
+        }
+    }
+}
+
+@Composable
 private fun ControlIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
@@ -602,10 +661,12 @@ private fun speedLabel(speed: Float): String {
 @Composable
 private fun KeepPlayerDialogImmersive() {
     val view = androidx.compose.ui.platform.LocalView.current
+    val activity = view.context.findActivity()
     val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
     DisposableEffect(window) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         fun hide() {
+            if (activity?.isInPictureInPictureMode == true) return
             controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(WindowInsetsCompat.Type.systemBars())
         }

@@ -1,11 +1,16 @@
 package com.moviro.app.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "watch_progress")
+@Entity(tableName = "watch_progress", indices = [Index("downloadId"), Index("seriesSlug")])
 data class WatchProgressEntity(
-    @PrimaryKey val slug: String,
+    @PrimaryKey val id: String,
+    val downloadId: String?,
+    val seriesSlug: String?,
+    val season: Int?,
+    val episode: Int?,
     val title: String,
     val poster: String?,
     val positionMs: Long,

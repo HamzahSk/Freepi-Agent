@@ -1,4 +1,4 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
 package com.moviro.app.ui.viewmodel
 
@@ -20,9 +20,14 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.local.WatchKey
+import com.moviro.app.data.local.watchKeyFromDetail
+import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,9 +113,9 @@ class PlayerViewModel(
     private var playAfterPrepare = true
     private var textGroups: List<Tracks.Group> = emptyList()
     private var lastSaveAt = 0L
+    private var stoppedForLifecycle = false
 
-    private var offlineTitle = ""
-    private var offlinePoster: String? = null
+    private var watchKey: WatchKey? = null
 
     init {
         player.addListener(object : Player.Listener {
@@ -142,7 +147,10 @@ class PlayerViewModel(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
-                if (!isPlaying) saveProgress()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) saveProgress(force = true)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -184,10 +192,9 @@ class PlayerViewModel(
             try {
                 val download = downloads.snapshot().firstOrNull { it.request.id == slug && downloads.canPlay(it) }
                     ?: error("Cached video data is not available")
-                val metadata = org.json.JSONObject(String(download.request.data))
-                offlineTitle = metadata.optString("title")
-                offlinePoster = metadata.optString("poster").takeIf { it.isNotBlank() }
-                val resume = repository.getProgress(slug)?.takeUnless { it.completed }?.positionMs ?: 0L
+                val metadata = org.json.JSONObject(String(download.request.data, Charsets.UTF_8))
+                val key = watchKeyFromDownloadMetadata(metadata, download.request.id)
+                val resume = readSavedProgress(key)?.takeUnless { it.completed }?.positionMs ?: 0L
                 val factory = DefaultMediaSourceFactory(downloads.offlineSourceFactory(slug))
                     .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
                         override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
@@ -197,11 +204,13 @@ class PlayerViewModel(
                             else super.getRetryDelayMsFor(info)
                     })
                 val item = download.request.toMediaItem()
-                _state.value = _state.value.copy(title = offlineTitle, loadingDetail = false, error = null,
+                _state.value = _state.value.copy(title = key.title, loadingDetail = false, error = null,
                     resolved = ResolvedStream("Offline", item.localConfiguration?.uri.toString(),
                         item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
                 resetSourceTracks()
-                resumeApplied = true
+                watchKey = key
+                resumeApplied = false
+                resumePositionMs = 0L
                 player.setMediaSource(factory.createMediaSource(item), resume)
                 player.prepare()
                 player.playWhenReady = playAfterPrepare
@@ -231,15 +240,10 @@ class PlayerViewModel(
         _state.value = _state.value.copy(loadingDetail = true, error = null)
         loadJob = viewModelScope.launch {
             try {
-                var detail = repository.detail(episodeSlug)
-                // A series hub (TVSeries) page lists no direct player sources;
-                // the playable content lives on the first episode page.
-                if (detail.sources.isEmpty()) {
-                    val firstSlug = detail.series?.firstSlug
-                    if (!firstSlug.isNullOrBlank()) {
-                        detail = repository.detail(if (firstSlug.startsWith("cs1:")) firstSlug else "/$firstSlug")
-                    }
-                }
+                val detail = repository.playableDetail(repository.detail(episodeSlug))
+                val key = watchKeyFromDetail(detail)
+                watchKey = key
+                lastSaveAt = 0L
                 _state.value = _state.value.copy(
                     loadingDetail = false,
                     detail = detail, title = detail.title,
@@ -247,18 +251,8 @@ class PlayerViewModel(
                 )
                 // Resolve the essential source while Room independently loads optional resume metadata.
                 resumePositionMs = 0L
-                val loadedDetail = detail
                 progressJob = viewModelScope.launch {
-                    try {
-                        val progress = repository.getProgress(loadedDetail.slug)
-                        resumePositionMs = progress?.takeIf { !it.completed }?.positionMs ?: 0L
-                        // A slow DB must not block playback. Apply a late resume only at the beginning.
-                        val duration = player.duration
-                        if (resumeApplied && player.currentPosition < 2_000 && resumePositionMs > 10_000 &&
-                            duration > 0 && resumePositionMs < duration - 10_000) player.seekTo(resumePositionMs)
-                    } catch (t: Throwable) {
-                        if (t is kotlinx.coroutines.CancellationException) throw t
-                    }
+                    resumePositionMs = readSavedProgress(key)?.takeUnless { it.completed }?.positionMs ?: 0L
                 }
                 if (detail.sources.isEmpty()) {
                     _state.value = _state.value.copy(
@@ -305,6 +299,7 @@ class PlayerViewModel(
             try {
                 val source = detail.sources[index].copy(excludedUrls = rejectedUrls.toSet(), candidate = candidate)
                 val resolved = repository.resolve(detail, source)
+                progressJob?.join()
                 if (!isActive) return@launch
                 _state.value = _state.value.copy(resolving = false, resolved = resolved,
                     candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
@@ -447,8 +442,8 @@ class PlayerViewModel(
     }
 
     fun saveProgress(force: Boolean = false) {
-        val detail = _state.value.detail
-        if (detail == null && offlineDownloads == null) return
+        val key = watchKey ?: return
+        if (!resumeApplied || stoppedForLifecycle) return
         val position = player.currentPosition
         val duration = if (player.duration > 0) player.duration else _state.value.durationMs
         if (duration <= 0) return
@@ -457,10 +452,37 @@ class PlayerViewModel(
         if (!force && now - lastSaveAt < 1_500) return
         lastSaveAt = now
         val safePosition = if (player.playbackState == Player.STATE_ENDED) duration else position
-        appScope.launch {
-            runCatching { if (detail != null) repository.saveProgress(detail, safePosition, duration)
-                else repository.saveProgress(slug, offlineTitle, offlinePoster, safePosition, duration) }
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            runCatching { repository.saveProgress(key, safePosition, duration, now) }
         }
+    }
+
+    private suspend fun readSavedProgress(key: WatchKey) = try {
+        repository.getProgress(key)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
+
+    fun pauseForLifecycle() {
+        if (stoppedForLifecycle) return
+        saveProgress(force = true)
+        stoppedForLifecycle = true
+        player.pause()
+    }
+
+    suspend fun syncProgressOnStart() {
+        if (!stoppedForLifecycle) return
+        val key = watchKey
+        val position = player.currentPosition
+        val saved = if (key != null && resumeApplied && !player.playWhenReady) readSavedProgress(key) else null
+        if (saved != null && saved.updatedAt > lastSaveAt && watchKey == key && resumeApplied &&
+            !player.playWhenReady && player.currentPosition == position) {
+            seekTo(saved.positionMs)
+            lastSaveAt = saved.updatedAt
+        }
+        stoppedForLifecycle = false
     }
 
     fun togglePlay() {
@@ -565,12 +587,13 @@ class PlayerViewModel(
     fun openEpisode(episodeSlug: String) {
         if (episodeSlug == _state.value.detail?.slug) return
         saveProgress(force = true)
+        watchKey = null
+        resumeApplied = false
         currentSlug = episodeSlug
         resolveJob?.cancel()
         player.stop()
         player.clearMediaItems()
         resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, false)
-        resumeApplied = false
         playAfterPrepare = true
         _state.value = PlayerUiState(started = true, speed = _state.value.speed, resizeMode = _state.value.resizeMode)
         load(0, episodeSlug)

@@ -19,17 +19,29 @@ interface WatchProgressDao {
     @Query("SELECT * FROM watch_progress WHERE completed = 1 ORDER BY updatedAt DESC")
     fun observeCompleted(): Flow<List<WatchProgressEntity>>
 
-    @Query("SELECT * FROM watch_progress WHERE slug = :slug LIMIT 1")
-    suspend fun get(slug: String): WatchProgressEntity?
+    @Query("SELECT * FROM watch_progress WHERE id = :id LIMIT 1")
+    suspend fun get(id: String): WatchProgressEntity?
 
-    @Query("SELECT * FROM watch_progress WHERE slug = :slug LIMIT 1")
-    fun observe(slug: String): Flow<WatchProgressEntity?>
+    @Query("SELECT * FROM watch_progress WHERE id = :id LIMIT 1")
+    fun observe(id: String): Flow<WatchProgressEntity?>
+
+    @Query("SELECT * FROM watch_progress WHERE id IN (:keys) OR downloadId IN (:keys) ORDER BY updatedAt DESC")
+    suspend fun findByAnyKey(keys: List<String>): List<WatchProgressEntity>
+
+    @Query("SELECT * FROM watch_progress WHERE id IN (:keys) OR downloadId IN (:keys) ORDER BY updatedAt DESC")
+    fun observeByAnyKey(keys: List<String>): Flow<List<WatchProgressEntity>>
+
+    @Query("""
+        SELECT * FROM watch_progress WHERE seriesSlug = :seriesSlug OR id = :seriesSlug
+        ORDER BY CASE WHEN seriesSlug = :seriesSlug THEN 0 ELSE 1 END, updatedAt DESC LIMIT 1
+    """)
+    fun observeLatestForSeries(seriesSlug: String): Flow<WatchProgressEntity?>
 
     @Upsert
     suspend fun upsert(entry: WatchProgressEntity)
 
-    @Query("DELETE FROM watch_progress WHERE slug = :slug")
-    suspend fun delete(slug: String)
+    @Query("DELETE FROM watch_progress WHERE id = :id")
+    suspend fun delete(id: String)
 
     @Query("DELETE FROM watch_progress")
     suspend fun clear()

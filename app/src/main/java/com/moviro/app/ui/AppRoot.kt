@@ -93,6 +93,7 @@ internal object Routes {
 }
 
 @Composable
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun AppRoot() {
     val navController = rememberNavController()
     val container = rememberContainer()
@@ -146,7 +147,7 @@ fun AppRoot() {
                     state = state,
                     continueWatching = continueWatching,
                     onMovieClick = { navController.navigateDetail(it.slug) },
-                    onResume = { navController.navigateDetail(it.slug) },
+                    onResume = { navController.navigateDetail(it.id) },
                     onBrowse = { path, title -> navController.navigateBrowse(path, title) },
                     onSearch = { navController.navigate(Routes.SEARCH) },
                     onRefresh = vm::refresh,
@@ -190,7 +191,7 @@ fun AppRoot() {
             }
 
             composable(Routes.DOWNLOADS) {
-                com.moviro.app.ui.screens.DownloadsScreen(container.downloads, onRetry = { navController.navigateDetail(it) }) {
+                com.moviro.app.ui.screens.DownloadsScreen(container.downloads, container.repository, onRetry = { navController.navigateDetail(it) }) {
                     navController.navigate("offline/${Uri.encode(it)}")
                 }
             }
@@ -261,6 +262,10 @@ fun AppRoot() {
                 val preparingDownload = false
                 val detailDownloads by container.downloads.downloads.collectAsStateWithLifecycleCompat()
                 val activePlayback by inlinePlayer.state.collectAsStateWithLifecycleCompat()
+                val playbackDetail = activePlayback.detail ?: state.detail
+                val playbackDownload = remember(playbackDetail, detailDownloads) {
+                    playbackDetail?.let { container.downloads.findForPlayback(it, detailDownloads) }
+                }
                 var downloadDetail by remember(slug) { mutableStateOf<com.moviro.app.data.model.MovieDetail?>(null) }
                 downloadDetail?.let { detail ->
                     com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository, container.playerHttpClient, container.downloads) { downloadDetail = null }
@@ -270,17 +275,19 @@ fun AppRoot() {
                     isFavorite = favorite,
                     onBack = { navController.popBackStack() },
                     downloading = preparingDownload,
-                    downloadAvailable = detailDownloads.any { it.request.id == (activePlayback.detail?.slug ?: slug) &&
-                        it.state in setOf(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, androidx.media3.exoplayer.offline.Download.STATE_QUEUED, androidx.media3.exoplayer.offline.Download.STATE_STOPPED) },
+                    downloadAvailable = playbackDownload?.state in setOf(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, androidx.media3.exoplayer.offline.Download.STATE_QUEUED, androidx.media3.exoplayer.offline.Download.STATE_STOPPED),
                     onWatchDownload = { detail ->
-                        val download = container.downloads.snapshot().firstOrNull { it.request.id == detail.slug }
-                        if (download != null && container.downloads.canPlay(download)) navController.navigate("offline/${Uri.encode(detail.slug)}")
+                        val download = container.downloads.findForPlayback(detail, container.downloads.snapshot())
+                        if (download != null && container.downloads.canPlay(download)) navController.navigate("offline/${Uri.encode(download.request.id)}")
                         else navController.navigate(Routes.DOWNLOADS)
                     },
                     fullscreen = detailFullscreen,
                     onExitFullscreen = { fullscreenSlug = null },
                     onPlay = { _, _ ->
-                        inlinePlayer.start()
+                        val resumeEpisode = state.progress?.takeIf {
+                            !activePlayback.started && it.seriesSlug == slug && !it.completed && it.positionMs > 5_000
+                        }
+                        if (resumeEpisode == null) inlinePlayer.start() else inlinePlayer.openEpisode(resumeEpisode.id)
                         fullscreenSlug = slug
                     },
                     onMovieClick = { navController.navigateDetail(it.slug) },

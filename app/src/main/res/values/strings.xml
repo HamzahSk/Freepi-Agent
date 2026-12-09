@@ -93,6 +93,7 @@
     <string name="favorite_empty_body">Tap the heart on any title to save it here.</string>
     <string name="watch_progress">%1$s / %2$s</string>
     <string name="last_watched">Last watched · %1$s / %2$s</string>
+    <string name="last_watched_episode">Last watched · %1$s · %2$s / %3$s</string>
     <string name="clear_progress">Clear watch progress</string>
     <string name="progress_unavailable">Watch progress is unavailable.</string>
     <string name="downloads_subtitle">Your collection, wherever you go.</string>
@@ -170,6 +171,7 @@
     <string name="player_open_fullscreen">Open fullscreen player</string>
     <string name="player_exit_fullscreen">Exit fullscreen</string>
     <string name="player_rotation">Rotate: %1$s</string>
+    <string name="player_pip">Pop-up player</string>
     <string name="rotation_landscape">Landscape</string>
     <string name="rotation_portrait">Portrait</string>
     <string name="resize_fit">Fit</string>

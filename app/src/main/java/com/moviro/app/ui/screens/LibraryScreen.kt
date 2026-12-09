@@ -18,7 +18,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.moviro.app.R
-import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.MovieCard
 import com.moviro.app.ui.components.ChipLabel
@@ -104,11 +103,10 @@ private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, 
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        items(entries, key = { it.slug }) { entry ->
+        items(entries, key = { it.id }) { entry ->
             val colors = MaterialTheme.colorScheme
             val progress = if (entry.durationMs > 0) (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f) else 0f
-            val episode = remember(entry.slug) { CsIdentity.parseSafe(entry.slug)?.takeIf { it.isEpisode } }
-            Surface(onClick = { onOpen(entry.slug) }, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
+            Surface(onClick = { onOpen(entry.id) }, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
                 Row(Modifier.fillMaxWidth().padding(Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(58.dp).aspectRatio(PosterRatio), contentAlignment = Alignment.Center) {
                         PosterImage(entry.poster, Modifier.matchParentSize())
@@ -116,7 +114,7 @@ private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, 
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        episode?.let { Text(stringResource(R.string.season_episode, it.season, it.episode), color = TextSecondary, style = MaterialTheme.typography.labelMedium) }
+                        if (entry.season != null && entry.episode != null) Text(stringResource(R.string.season_episode, entry.season, entry.episode), color = TextSecondary, style = MaterialTheme.typography.labelMedium)
                         if (entry.completed) StatusTag(stringResource(R.string.history_completed), colors.secondaryContainer, colors.onSecondaryContainer)
                         else {
                             Text(stringResource(R.string.watch_progress, formatMediaTime(entry.positionMs), formatMediaTime(entry.durationMs)),
@@ -124,7 +122,7 @@ private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, 
                             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest)
                         }
                     }
-                    IconButton(onClick = { onRemove(entry.slug) }) { Icon(Icons.Filled.RemoveCircleOutline, stringResource(R.string.remove), tint = TextSecondary) }
+                    IconButton(onClick = { onRemove(entry.id) }) { Icon(Icons.Filled.RemoveCircleOutline, stringResource(R.string.remove), tint = TextSecondary) }
                 }
             }
         }

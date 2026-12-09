@@ -42,7 +42,7 @@ class DesignPreviewTest {
         val card = MovieCard("preview", "Beyond the horizon", "https://fixture.test/movie", null, "8.4", "HD", null, listOf("Adventure", "Drama"), "2026")
         val cards = listOf(card, card.copy(slug = "next", title = "A quieter place"), card.copy(slug = "third", title = "The last light"))
         val home = HomeData(cards.take(2), cards, emptyList(), emptyList(), emptyList(), FilterCatalog(emptyList(), emptyList(), emptyList(), emptyList()), 0)
-        val progress = WatchProgressEntity(card.slug, card.title, null, 2_100_000, 6_120_000, false, 1)
+        val progress = WatchProgressEntity(card.slug, null, null, null, null, card.title, null, 2_100_000, 6_120_000, false, 1)
         val detail = MovieDetail(card.slug, card.title, card.url, null, null,
             "Two friends set out on a journey to discover the places, people and stories just beyond their everyday world.",
             "2026", "1h 42m", 6_120_000, "8.4", null, null, "HD", listOf("Indonesia"), card.genres,

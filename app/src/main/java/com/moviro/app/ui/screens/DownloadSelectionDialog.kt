@@ -1,4 +1,4 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 package com.moviro.app.ui.screens
 
 import android.content.pm.PackageManager
@@ -30,6 +30,7 @@ import com.moviro.app.ui.theme.Space
 fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, http: OkHttpClient, downloads: OfflineDownloads, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var playableDetail by remember(detail.slug) { mutableStateOf<MovieDetail?>(null) }
     val candidateSources = remember(detail.slug) { mutableMapOf<StreamCandidate, StreamSource>() }
     var candidates by remember(detail.slug) { mutableStateOf<List<StreamCandidate>>(emptyList()) }
     var server by remember(detail.slug) { mutableStateOf<String?>(null) }
@@ -45,10 +46,11 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     var pendingSubmit by remember { mutableStateOf(false) }
     val submit: () -> Unit = {
         val stream = choice?.stream
-        if (stream != null && !submitting) {
+        val playable = playableDetail
+        if (stream != null && playable != null && !submitting) {
             submitting = true
             scope.launch {
-                try { downloads.enqueue(detail, stream); onDismiss() }
+                try { downloads.enqueue(playable, stream); onDismiss() }
                 catch (e: CancellationException) { throw e }
                 catch (_: SecurityException) { error = R.string.download_storage_error }
                 catch (_: Exception) { error = R.string.download_enqueue_error }
@@ -75,10 +77,12 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     }
     LaunchedEffect(detail.slug) {
         try {
+            val playable = repository.playableDetail(detail)
+            playableDetail = playable
             val result = mutableListOf<StreamCandidate>()
-            detail.sources.forEach { source ->
+            playable.sources.forEach { source ->
                 try {
-                    val found = repository.streamCandidates(detail, source)
+                    val found = repository.streamCandidates(playable, source)
                     found.forEach { candidateSources[it] = source }
                     result += found
                 }
@@ -87,14 +91,17 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             }
             candidates = result.distinct()
             if (candidates.isEmpty()) error = R.string.download_no_server
-        } finally { loading = false }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = R.string.download_no_server }
+        finally { loading = false }
     }
     LaunchedEffect(selected) {
         val candidate = selected ?: return@LaunchedEffect
+        val playable = playableDetail ?: return@LaunchedEffect
         choices = emptyList(); choice = null; loading = true; error = null
         try {
             val source = candidateSources[candidate] ?: error("No stream source")
-            val resolved = repository.resolve(detail, source.copy(candidate = candidate))
+            val resolved = repository.resolve(playable, source.copy(candidate = candidate))
             choices = downloadChoices(http, resolved)
             choice = choices.firstOrNull()
             if (choice == null) error = R.string.download_bad_server

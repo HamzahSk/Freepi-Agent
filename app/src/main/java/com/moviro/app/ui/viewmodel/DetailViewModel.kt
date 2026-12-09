@@ -46,8 +46,9 @@ class DetailViewModel(
                 val detail = repository.detail(slug, forceRefresh)
                 _state.value = DetailUiState(loading = false, detail = detail, loadingProgress = true)
                 try {
-                    val progress = repository.getProgress(detail.slug)
-                    _state.value = _state.value.copy(progress = progress, loadingProgress = false)
+                    repository.observeProgress(detail).collect { progress ->
+                        _state.value = _state.value.copy(progress = progress, loadingProgress = false)
+                    }
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) throw t
                     _state.value = _state.value.copy(loadingProgress = false, progressError = R.string.progress_unavailable)
@@ -67,9 +68,9 @@ class DetailViewModel(
     }
 
     fun removeFromHistory() {
+        val progress = _state.value.progress ?: return
         viewModelScope.launch {
-            runCatching { repository.markUnwatched(slug) }
-            _state.value = _state.value.copy(progress = null)
+            runCatching { repository.markUnwatched(progress.id) }
         }
     }
 }

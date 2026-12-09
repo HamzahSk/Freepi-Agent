@@ -19,9 +19,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import com.moviro.app.MovieApp
+import com.moviro.app.data.local.watchKeyFromDetail
+import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
 import java.io.File
+import java.util.Locale
 
 @UnstableApi
 class OfflineDownloads(private val context: Context, private val http: OkHttpClient) {
@@ -93,6 +96,15 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
             active.values.filter { current -> downloads.value.none { it.request.id == current.request.id } }
     }
 
+    fun findForPlayback(detail: MovieDetail, entries: List<Download>): Download? {
+        val playableId = watchKeyFromDetail(detail).id
+        return entries.firstOrNull { download ->
+            val metadata = runCatching { JSONObject(String(download.request.data, Charsets.UTF_8)) }.getOrNull()
+            val id = metadata?.let { watchKeyFromDownloadMetadata(it, download.request.id).id } ?: download.request.id
+            id == playableId
+        }
+    }
+
     private fun refresh() {
         index.getDownloads().use { cursor ->
             val list = mutableListOf<Download>()
@@ -110,13 +122,13 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         require(stream.audioTracks.isEmpty()) { "Offline download of separate audio tracks is unavailable" }
         // Validate finite, non-DRM HLS even if enqueue is called outside the selection dialog.
         if (stream.mimeType != "video/mp4") require(downloadChoices(http, stream).size == 1) { "Choose one HLS variant first" }
-        val metadata = JSONObject().put("poster", detail.poster).put("slug", detail.slug).put("title", detail.title).put("headers", JSONObject(stream.headers))
-        val episode = detail.series?.let { info ->
-            if (info.currentEpisode != null) "S%02dE%02d".format(info.currentSeason ?: 1, info.currentEpisode) else ""
-        }.orEmpty()
-        metadata.put("quality", stream.label).put("episode", episode)
-        val request = DownloadRequest.Builder(detail.slug, Uri.parse(stream.url)).setMimeType(stream.mimeType).setData(metadata.toString().toByteArray()).build()
-        val previous = snapshot().firstOrNull { it.request.id == detail.slug }
+        val key = watchKeyFromDetail(detail)
+        val episode = key.episode?.let { String.format(Locale.ROOT, "S%02dE%02d", key.season, it) }.orEmpty()
+        val metadata = JSONObject().put("poster", key.poster).put("slug", key.id).put("title", key.title)
+            .put("headers", JSONObject(stream.headers)).put("quality", stream.label).put("episode", episode)
+            .put("seriesSlug", key.seriesSlug)
+        val request = DownloadRequest.Builder(key.id, Uri.parse(stream.url)).setMimeType(stream.mimeType).setData(metadata.toString().toByteArray()).build()
+        val previous = snapshot().firstOrNull { it.request.id == request.id }
         require(previous == null || previous.request.uri == request.uri) { "Delete the existing download before changing its server or quality" }
         DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, request, true)
     }

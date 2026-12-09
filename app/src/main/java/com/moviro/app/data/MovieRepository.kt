@@ -1,5 +1,6 @@
 package com.moviro.app.data
 
+import androidx.room.withTransaction
 import com.moviro.app.core.TtlCache
 import com.moviro.app.core.SingleFlight
 import com.moviro.app.data.cloudstream.CsPluginRuntime
@@ -9,7 +10,13 @@ import com.moviro.app.data.cloudstream.RepositoryInputError
 import com.moviro.app.data.cloudstream.RepositoryInputException
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.FavoriteEntity
+import com.moviro.app.data.local.WatchKey
 import com.moviro.app.data.local.WatchProgressEntity
+import com.moviro.app.data.local.groupContinueWatching
+import com.moviro.app.data.local.legacyProgress
+import com.moviro.app.data.local.lookupKeys
+import com.moviro.app.data.local.matchProgress
+import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.model.HomeData
 import com.moviro.app.data.model.FilterCatalog
 import com.moviro.app.data.model.ListPage
@@ -143,6 +150,11 @@ class MovieRepository(
         }
     }
 
+    suspend fun playableDetail(detail: MovieDetail): MovieDetail {
+        val playableId = watchKeyFromDetail(detail).id
+        return if (playableId == detail.slug) detail else this.detail(playableId)
+    }
+
     suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream =
         streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
             streamProvider.resolve(detail, source)
@@ -165,36 +177,55 @@ class MovieRepository(
 
     // ------------------------------------------------------------- library
 
-    fun continueWatching(): Flow<List<WatchProgressEntity>> = progressDao.observeContinueWatching()
+    fun continueWatching(): Flow<List<WatchProgressEntity>> = progressDao.observeContinueWatching().map(::groupContinueWatching)
     fun history(): Flow<List<WatchProgressEntity>> = progressDao.observeAll()
     fun completed(): Flow<List<WatchProgressEntity>> = progressDao.observeCompleted()
     fun favorites(): Flow<List<FavoriteEntity>> = favoriteDao.observeAll()
     fun isFavorite(slug: String): Flow<Boolean> = favoriteDao.observe(slug).map { it != null }
-    suspend fun getProgress(slug: String): WatchProgressEntity? = progressDao.get(slug)
-
-    suspend fun saveProgress(
-        detail: MovieDetail,
-        positionMs: Long,
-        durationMs: Long,
-    ) = saveProgress(detail.slug, detail.title, detail.poster, positionMs, durationMs)
-
-    suspend fun saveProgress(slug: String, title: String, poster: String?, positionMs: Long, durationMs: Long) {
-        if (positionMs < 0 || durationMs <= 0) return
-        val completed = durationMs > 0 && positionMs >= durationMs * 0.92
-        progressDao.upsert(
-            WatchProgressEntity(
-                slug = slug,
-                title = title,
-                poster = poster,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                completed = completed,
-                updatedAt = System.currentTimeMillis(),
-            )
-        )
+    suspend fun getProgress(key: WatchKey): WatchProgressEntity? = database.withTransaction {
+        key.matchProgress(progressDao.findByAnyKey(key.lookupKeys))
     }
 
-    suspend fun markUnwatched(slug: String) = progressDao.delete(slug)
+    fun observeProgress(key: WatchKey): Flow<WatchProgressEntity?> =
+        progressDao.observeByAnyKey(key.lookupKeys).map(key::matchProgress)
+
+    fun observeProgress(detail: MovieDetail): Flow<WatchProgressEntity?> =
+        if (detail.series != null && detail.series.currentEpisode == null) progressDao.observeLatestForSeries(detail.slug)
+        else progressDao.observe(watchKeyFromDetail(detail).id)
+
+    suspend fun saveProgress(
+        key: WatchKey,
+        positionMs: Long,
+        durationMs: Long,
+        updatedAt: Long = System.currentTimeMillis(),
+    ) {
+        if (positionMs < 0 || durationMs <= 0) return
+        database.withTransaction {
+            val existing = progressDao.get(key.id)
+            if (existing != null && existing.updatedAt > updatedAt) return@withTransaction
+            val legacy = if (key.downloadId != null && key.downloadId != key.id) {
+                key.legacyProgress(progressDao.findByAnyKey(key.lookupKeys))
+            } else null
+            progressDao.upsert(
+                WatchProgressEntity(
+                    id = key.id,
+                    downloadId = key.downloadId ?: existing?.downloadId,
+                    seriesSlug = key.seriesSlug ?: existing?.seriesSlug,
+                    season = key.season ?: existing?.season,
+                    episode = key.episode ?: existing?.episode,
+                    title = key.title.ifBlank { existing?.title ?: legacy?.title.orEmpty() },
+                    poster = key.poster ?: existing?.poster ?: legacy?.poster,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    completed = positionMs >= durationMs * 0.92,
+                    updatedAt = updatedAt,
+                )
+            )
+            legacy?.let { progressDao.delete(it.id) }
+        }
+    }
+
+    suspend fun markUnwatched(id: String) = progressDao.delete(id)
     suspend fun clearHistory() = progressDao.clear()
 
     suspend fun toggleFavorite(detail: MovieDetail): Boolean {

@@ -93,6 +93,7 @@
     <string name="favorite_empty_body">Ketuk ikon hati pada judul untuk menyimpannya di sini.</string>
     <string name="watch_progress">%1$s / %2$s</string>
     <string name="last_watched">Terakhir ditonton · %1$s / %2$s</string>
+    <string name="last_watched_episode">Terakhir ditonton · %1$s · %2$s / %3$s</string>
     <string name="clear_progress">Hapus progres tontonan</string>
     <string name="progress_unavailable">Progres tontonan tidak tersedia.</string>
     <string name="downloads_subtitle">Koleksimu, ke mana pun kamu pergi.</string>
@@ -170,6 +171,7 @@
     <string name="player_open_fullscreen">Buka pemutar layar penuh</string>
     <string name="player_exit_fullscreen">Keluar dari layar penuh</string>
     <string name="player_rotation">Rotasi: %1$s</string>
+    <string name="player_pip">Pemutar jendela mengambang</string>
     <string name="rotation_landscape">Lanskap</string>
     <string name="rotation_portrait">Potret</string>
     <string name="resize_fit">Sesuaikan</string>

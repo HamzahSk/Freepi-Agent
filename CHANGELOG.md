@@ -24,6 +24,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Picture-in-Picture button in the player on supported devices.
 - Sources & extensions page for managing multiple CloudStream repositories,
   syncing each repository independently, and choosing the active catalog.
 - `.github/workflows/release.yml`: tag-driven release pipeline that builds the
@@ -37,10 +38,18 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Player controls align to the bottom right in portrait and landscape and
+  scroll when space is limited.
 - Settings now summarizes repositories and sources; the previous repository
   and its verified registry are migrated automatically.
 - `app/build.gradle.kts` accepts `-PappVersionName` / `-PappVersionCode`, so CI
   stamps the version from the git tag while local builds keep the defaults.
+
+### Fixed
+
+- Films and individual episodes share watch progress between streaming and
+  downloads. Series details and the download list show the saved position,
+  and existing watch history is preserved.
 
 ## [1.0.0] - 2026-12-09
 

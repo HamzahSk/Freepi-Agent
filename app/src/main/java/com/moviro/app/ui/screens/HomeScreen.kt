@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moviro.app.R
-import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.HomeData
 import com.moviro.app.data.model.MovieCard
@@ -328,8 +327,7 @@ private fun ContinueShelf(entries: List<WatchProgressEntity>, onResume: (WatchPr
     Column {
         SectionHeader(stringResource(R.string.continue_watching))
         LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            items(entries, key = { it.slug }) { entry ->
-                val episode = remember(entry.slug) { CsIdentity.parseSafe(entry.slug)?.takeIf { it.isEpisode } }
+            items(entries, key = { it.id }) { entry ->
                 val progress = if (entry.durationMs > 0) (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f) else null
                 val shape = MaterialTheme.shapes.medium
                 Box(Modifier.width(212.dp).clip(shape).background(CinemaInk).clickable(role = Role.Button) { onResume(entry) }) {
@@ -337,7 +335,7 @@ private fun ContinueShelf(entries: List<WatchProgressEntity>, onResume: (WatchPr
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to CinemaInk.copy(alpha = 0.3f), 0.48f to CinemaInk.copy(alpha = 0.82f), 1f to CinemaInk)))
                     Column(Modifier.fillMaxWidth().heightIn(min = 128.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.Bottom)) {
                         Text(entry.title, style = MaterialTheme.typography.titleMedium, color = CinemaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        episode?.let { Text(stringResource(R.string.season_episode, it.season, it.episode), color = CinemaMuted, style = MaterialTheme.typography.labelSmall) }
+                        if (entry.season != null && entry.episode != null) Text(stringResource(R.string.season_episode, entry.season, entry.episode), color = CinemaMuted, style = MaterialTheme.typography.labelSmall)
                         if (progress != null) {
                             Text(stringResource(R.string.continue_percent, (progress * 100).toInt()), color = CinemaMuted, style = MaterialTheme.typography.labelSmall)
                             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(4.dp), color = CinemaText, trackColor = CinemaControl)

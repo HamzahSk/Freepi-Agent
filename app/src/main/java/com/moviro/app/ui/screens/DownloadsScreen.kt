@@ -1,4 +1,5 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.moviro.app.ui.screens
 
@@ -22,14 +23,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.exoplayer.offline.Download
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.json.JSONObject
 import com.moviro.app.R
-import com.moviro.app.data.cloudstream.CsIdentity
+import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.download.OfflineDownloads
+import com.moviro.app.data.local.WatchKey
+import com.moviro.app.data.local.WatchProgressEntity
+import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.ui.components.EmptyState
 import com.moviro.app.ui.components.IconWell
 import com.moviro.app.ui.components.PageHeading
@@ -38,6 +43,7 @@ import com.moviro.app.ui.components.StatusTag
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.util.formatMediaTime
 
 internal data class DownloadRow(
     val id: String,
@@ -50,10 +56,11 @@ internal data class DownloadRow(
     val quality: String? = null,
     val length: Long = -1,
     val episode: String? = null,
+    val watchKey: WatchKey? = null,
 )
 
 @Composable
-fun DownloadsScreen(store: OfflineDownloads, onRetry: (String) -> Unit, onPlay: (String) -> Unit) {
+fun DownloadsScreen(store: OfflineDownloads, repository: MovieRepository, onRetry: (String) -> Unit, onPlay: (String) -> Unit) {
     var rows by remember { mutableStateOf(emptyList<DownloadRow>()) }
     var paused by remember { mutableStateOf(store.manager.downloadsPaused) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -62,10 +69,11 @@ fun DownloadsScreen(store: OfflineDownloads, onRetry: (String) -> Unit, onPlay: 
             while (isActive) {
                 rows = store.snapshot().map { download ->
                     val metadata = runCatching { JSONObject(String(download.request.data, Charsets.UTF_8)) }.getOrNull()
-                    DownloadRow(download.request.id, metadata?.optString("title").orEmpty(), download.state,
+                    val key = watchKeyFromDownloadMetadata(metadata ?: JSONObject(), download.request.id)
+                    DownloadRow(download.request.id, key.title, download.state,
                         download.percentDownloaded, download.bytesDownloaded, store.canPlay(download),
-                        metadata?.optString("poster")?.takeIf(String::isNotBlank), metadata?.optString("quality"),
-                        download.contentLength, metadata?.optString("episode"))
+                        key.poster, metadata?.optString("quality"),
+                        download.contentLength, metadata?.optString("episode"), key)
                 }
                 paused = store.manager.downloadsPaused
                 delay(1_000)
@@ -73,7 +81,7 @@ fun DownloadsScreen(store: OfflineDownloads, onRetry: (String) -> Unit, onPlay: 
         }
     }
     DownloadList(rows, paused, onToggleQueue = { if (paused) store.resume() else store.pause() },
-        onPause = store::pause, onResume = store::resume, onRemove = store::remove, onRetry = onRetry, onPlay = onPlay)
+        onPause = store::pause, onResume = store::resume, onRemove = store::remove, onRetry = onRetry, onPlay = onPlay, repository = repository)
 }
 
 @Composable
@@ -86,6 +94,7 @@ internal fun DownloadList(
     onRemove: (String) -> Unit,
     onRetry: (String) -> Unit,
     onPlay: (String) -> Unit,
+    repository: MovieRepository? = null,
 ) {
     var removeId by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
@@ -103,8 +112,12 @@ internal fun DownloadList(
                     }
                 }
                 items(rows, key = { it.id }) { row ->
-                    DownloadTile(row, paused, onPause = { onPause(row.id) }, onResume = { onResume(row.id) },
-                        onDelete = { removeId = row.id }, onRetry = { onRetry(row.id) }, onPlay = { onPlay(row.id) })
+                    val key = row.watchKey
+                    val progress = if (key != null && repository != null) {
+                        remember(repository, key) { repository.observeProgress(key) }.collectAsStateWithLifecycle(initialValue = null).value
+                    } else null
+                    DownloadTile(row, paused, progress, onPause = { onPause(row.id) }, onResume = { onResume(row.id) },
+                        onDelete = { removeId = row.id }, onRetry = { onRetry(key?.id ?: row.id) }, onPlay = { onPlay(row.id) })
                 }
             }
         }
@@ -122,7 +135,7 @@ internal fun DownloadList(
 }
 
 @Composable
-private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit, onPlay: () -> Unit) {
+private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, progress: WatchProgressEntity?, onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit, onPlay: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val canPause = row.state == Download.STATE_DOWNLOADING || row.state == Download.STATE_QUEUED || row.state == Download.STATE_RESTARTING
     val pending = canPause || row.state == Download.STATE_STOPPED
@@ -149,8 +162,9 @@ private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, onPause: () -> 
     val formatContext = remember(context, config) { context.createConfigurationContext(config) }
     val downloaded = Formatter.formatShortFileSize(formatContext, row.bytes)
     val size = if (row.length > 0) stringResource(R.string.watch_progress, downloaded, Formatter.formatShortFileSize(formatContext, row.length)) else downloaded
-    val identity = remember(row.id) { CsIdentity.parseSafe(row.id)?.takeIf { it.isEpisode } }
-    val episode = identity?.let { stringResource(R.string.season_episode, it.season, it.episode) } ?: row.episode
+    val season = row.watchKey?.season
+    val episodeNumber = row.watchKey?.episode
+    val episode = if (season != null && episodeNumber != null) stringResource(R.string.season_episode, season, episodeNumber) else row.episode
     Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
@@ -164,6 +178,10 @@ private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, onPause: () -> 
                     StatusTag(stringResource(status), containerColor, contentColor)
                 }
             }
+            if (progress != null) Text(
+                stringResource(R.string.last_watched, formatMediaTime(progress.positionMs), formatMediaTime(progress.durationMs)),
+                color = TextSecondary, style = MaterialTheme.typography.bodyMedium,
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(size, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
                 if (row.percent >= 0 && pending) Text(stringResource(R.string.download_percent, row.percent.toInt().coerceIn(0, 100)),

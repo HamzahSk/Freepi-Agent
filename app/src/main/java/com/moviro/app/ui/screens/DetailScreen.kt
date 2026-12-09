@@ -153,7 +153,9 @@ fun DetailScreen(
                     Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                         Button(onClick = { onPlay(playbackDetail, playback.sourceIndex) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.target)) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
-                            val resume = playback.isPlaying || (state.progress?.takeUnless { it.completed }?.positionMs ?: 0) > 5_000
+                            val progress = state.progress
+                            val resume = playback.isPlaying || (progress != null && !progress.completed && progress.positionMs > 5_000 &&
+                                (!playback.started || progress.id == playbackDetail.slug))
                             Text(stringResource(if (resume) R.string.continue_watching else R.string.watch_now), Modifier.padding(start = Space.sm))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -168,7 +170,8 @@ fun DetailScreen(
                                 Text(stringResource(if (isFavorite) R.string.saved else R.string.favorite), Modifier.padding(start = Space.xs))
                             }
                             OutlinedButton(onClick = { onDownload?.invoke(playbackDetail, playback.sourceIndex) },
-                                enabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" && playbackDetail.sources.isNotEmpty(),
+                                enabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
+                                    (playbackDetail.sources.isNotEmpty() || playbackDetail.series?.firstSlug != null),
                                 modifier = Modifier.weight(1f).heightIn(min = Space.target), contentPadding = PaddingValues(Space.sm)) {
                                 Icon(Icons.Filled.Download, null, Modifier.size(Space.icon))
                                 Text(stringResource(R.string.download), Modifier.padding(start = Space.xs))
@@ -179,8 +182,13 @@ fun DetailScreen(
                             Text(stringResource(R.string.watch_download), Modifier.padding(start = Space.sm))
                         }
                         if (!detail.trailerUrl.isNullOrBlank()) TextButton(onClick = { runCatching { uri.openUri(detail.trailerUrl) } }) { Text(stringResource(R.string.watch_trailer)) }
-                        state.progress?.takeIf { !it.completed && it.positionMs > 5_000 }?.let { progress ->
-                            Text(stringResource(R.string.last_watched, formatMediaTime(progress.positionMs), formatMediaTime(progress.durationMs)), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                        state.progress?.takeIf { it.positionMs > 0 && (it.episode != null || !it.completed && it.positionMs > 5_000) }?.let { progress ->
+                            val position = formatMediaTime(progress.positionMs)
+                            val duration = formatMediaTime(progress.durationMs)
+                            val label = if (progress.season != null && progress.episode != null) {
+                                stringResource(R.string.last_watched_episode, stringResource(R.string.season_episode, progress.season, progress.episode), position, duration)
+                            } else stringResource(R.string.last_watched, position, duration)
+                            Text(label, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                             LinearProgressIndicator(progress = { (progress.positionMs.toFloat() / progress.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
                             TextButton(onClick = onRemoveHistory) { Text(stringResource(R.string.clear_progress)) }

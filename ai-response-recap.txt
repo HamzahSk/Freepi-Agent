@@ -1,24 +1,31 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: a3b3656ac9abd1f524cc2219e4c38585aeb17e3850638b62f3210823176bbac9
-Session ID: 01a25831-13e6-7200-87a1-4082faf71e18
-Resume tag: <codex: 01a25831-13e6-7200-87a1-4082faf71e18>
+Prompt hash: 08b7f90934741a4e069caee01a50e9dbb11c29ad43d8032a6bc626cddd52eabc
+Session ID: 01a2585e-7cb3-7d01-90b1-d88677e893ac
+Resume tag: <codex: 01a2585e-7cb3-7d01-90b1-d88677e893ac>
 Last status: completed
 
 Final Codex response:
-Halaman **Sumber & ekstensi** kini tersedia dari Pengaturan. Tombol **+ Tambah ekstensi** langsung membuka dialog verifikasi URL. Di halaman baru, pengguna bisa menyinkronkan repositori, menghapus repo nonbawaan, serta memfilter, mengaktifkan, dan memilih sumber katalog.
+PiP, kontrol kanan bawah, dan sinkronisasi progres streaming ↔ unduhan sudah diterapkan. **65 tes unit lulus**, dan APK debug serta APK instrumentasi berhasil dibangun dengan JDK 17 dan SDK 36.
 
-Repositori lama dimigrasikan otomatis. Setiap repo punya snapshot terpisah, sehingga kegagalan sinkronisasi satu repo tidak menghapus daftar repo lain. Untuk `internalName` yang sama, versi tertinggi menang; jika seri, repo yang lebih dulu terdaftar menang. Jika sumber aktif hilang atau dinonaktifkan, aplikasi memilih sumber tersedia pertama atau kembali ke `cs-unselected`.
-
-**File Diubah**
-- Data: `MovieApp.kt`, `MovieRepository.kt`, `SourceSelection.kt`, `ExtensionRepositories.kt:33`, `CsPluginStore.kt:27`, `CsRegistry.kt:11`, `CsPluginRuntime.kt:24`, `PluginManifest.kt`.
-- UI: `AppRoot.kt:89`, `SettingsScreen.kt:29`, `ExtensionsScreen.kt:63`, `ExtensionsViewModel.kt:39`, `HomeViewModel.kt`, `SectionCard.kt`, `SourceModels.kt`, `SourcePreference.kt`, `Tokens.kt`.
-- Terjemahan dan dokumentasi: `app/src/main/res/values/strings.xml`, `app/src/main/res/values-in/strings.xml`, `CHANGELOG.md:23`.
-- Tes: `ExtensionRepositoriesTest.kt`, `CsPluginMergeTest.kt`, `SourceSelectionTest.kt`, `CsPluginTest.kt`, `DesignPreviewTest.kt`.
+**Perubahan**
+- **PiP:** Tombol muncul tepat setelah Rotasi pada perangkat yang mendukung. Saat PiP aktif, overlay disembunyikan, orientasi tidak dipaksa, dan sesi pemutaran tetap sama. Kluster kontrol rata kanan bawah dan bisa digeser jika sempit. Berkas: `app/src/main/AndroidManifest.xml:30`, `PlayerPip.kt:12`, `PlayerScreen.kt:152`, `VideoSurface.kt:40`.
+- **Progres:** Streaming dan unduhan memakai slug film atau episode yang benar-benar diputar. ID unduhan menjadi kunci cadangan, bukan kunci utama. Migrasi Room 1 → 2 mempertahankan riwayat dan mengisi identitas episode yang dapat dikenali. Berkas: `WatchKeys.kt:17`, `Entities.kt:8`, `Daos.kt:11`, `AppDatabase.kt:22`, `MovieRepository.kt:185`, `OfflineDownloads.kt:115`, `PlayerViewModel.kt:444`.
+- **Tampilan riwayat:** Detail serial menampilkan episode terakhir, daftar unduhan menampilkan waktu tonton, dan Lanjut Menonton menampilkan satu entri per film atau serial tanpa menghapus episode lain dari riwayat. Berkas: `AppRoot.kt:193`, `DetailViewModel.kt:49`, `DetailScreen.kt:186`, `DownloadSelectionDialog.kt:30`, `DownloadsScreen.kt:63`, `HomeScreen.kt:325`, `LibraryScreen.kt:100`.
+- **Tes dan dokumentasi:** `WatchKeysTest.kt:14`, `WatchGroupingTest.kt:6`, `PlayerBottomActionsTest.kt:31`, `WatchHistoryMigrationTest.kt:26`, dan `DesignPreviewTest.kt:45`. Kedua locale memiliki 267 kunci yang sama; `app/src/main/res/values/strings.xml:174`, `app/src/main/res/values-in/strings.xml:174`, dan `CHANGELOG.md:23` diperbarui.
 
 **Verifikasi**
-- `:app:testDebugUnitTest`, `:app:assembleDebug`, dan `:app:assembleDebugAndroidTest`: `BUILD SUCCESSFUL in 1m 12s`. **58 tes JVM lulus**, tanpa kegagalan atau skip.
-- `git diff --check` lulus, 265 key string EN/ID identik, dan APK debug tetap ber-ID `com.moviro.app`.
+Tes terfokus: 11 lulus. Suite penuh: 65 lulus, tanpa kegagalan atau skip. Pemeriksaan SQLite mempertahankan riwayat dan favorit, dan manifest APK mengonfirmasi dukungan PiP. Cuplikan output Gradle asli:
 
-**Batas:** Maksimal 10 repositori dan 2.000 ekstensi unik. Tes UI dan pemuatan DEX dari repo pihak ketiga belum dijalankan di perangkat. Ekstensi berjalan di dalam proses aplikasi, jadi tambahkan hanya repo yang dipercaya.
+```text
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:assembleDebugAndroidTest
+> Task :app:lintDebug
+BUILD SUCCESSFUL in 1m
+```
+
+Lint berjalan tetapi belum bersih: `9 errors, 57 warnings, 2 hints`. Kesembilan error adalah opt-in Media3 yang masih tersisa; konfigurasi lint tidak memblokir build. Lihat `app/build/reports/lint-results-debug.txt:1`.
+
+**Belum Terverifikasi:** Tidak ada perangkat atau emulator yang terhubung. Tes instrumentasi dikompilasi tetapi tidak dijalankan, sehingga PiP, rotasi, migrasi Room di perangkat, dan resume streaming ↔ unduhan belum diuji langsung.
