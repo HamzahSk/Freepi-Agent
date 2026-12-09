@@ -1,6 +1,8 @@
 package com.moviro.app.data.network
 
 import android.content.Context
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -33,11 +35,18 @@ internal class NetworkPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("network", Context.MODE_PRIVATE)
     private val mutableState = MutableStateFlow(
         NetworkSettings(
-            dnsProvider = DnsProvider.fromStored(prefs.getString("dns_provider", null)),
-            userAgent = prefs.getString("user_agent", null)?.let(::normalizeUserAgent) ?: DEFAULT_USER_AGENT,
+            dnsProvider = DnsProvider.fromStored(readString("dns_provider")),
+            userAgent = readString("user_agent")?.let(::normalizeUserAgent) ?: DEFAULT_USER_AGENT,
         ),
     )
     val state = mutableState.asStateFlow()
+
+    private fun readString(key: String): String? = try {
+        prefs.getString(key, null)
+    } catch (error: ClassCastException) {
+        DiagnosticLog.record(DiagnosticArea.NETWORK_SETTINGS, error)
+        null
+    }
 
     fun save(settings: NetworkSettings) {
         val userAgent = normalizeUserAgent(settings.userAgent) ?: return

@@ -1,8 +1,9 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 package com.moviro.app
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import androidx.media3.common.C
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,6 +15,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.moviro.app.data.subtitle.DownloadedSubtitle
+import com.moviro.app.data.subtitle.OnlineSubtitleResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -155,6 +158,7 @@ class PlayerContinuityTest {
             // A manual audio override belongs to the old manifest and must not survive a server switch.
             compose.runOnUiThread {
                 vm.state.value.audioOptions.firstOrNull()?.let { vm.selectAudio(it.id) }
+                vm.selectSubtitle(null)
                 vm.selectSource(1)
             }
             compose.waitUntil(10_000) { resolves.get() == 2 && !vm.state.value.buffering && vm.state.value.resolved != null }
@@ -168,6 +172,23 @@ class PlayerContinuityTest {
                 })
                 assertTrue(vm.state.value.audioOptions.isNotEmpty())
                 assertNotNull(vm.state.value.selectedAudioId)
+                assertTrue(C.TRACK_TYPE_TEXT in vm.player.trackSelectionParameters.disabledTrackTypes)
+                assertTrue(vm.attachSubtitle(detail.slug, DownloadedSubtitle(
+                    OnlineSubtitleResult("fixture", "Online cue", "id"),
+                    "1\n00:00:06,000 --> 00:00:09,000\nCaption fixture.\n".encodeToByteArray(),
+                )))
+            }
+            compose.waitUntil(10_000) {
+                val updated = vm.state.value
+                !updated.buffering && updated.subtitleOptions.any { it.online && it.id == updated.selectedSubtitleId }
+            }
+            compose.runOnUiThread {
+                assertSame(originalPlayer, vm.player)
+                assertEquals(7_000L, vm.player.currentPosition)
+                assertFalse(vm.player.playWhenReady)
+                assertEquals(1, vm.player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.size)
+                assertTrue(vm.state.value.subtitleOptions.any { !it.online && it.label == "English" })
+                assertEquals(2, resolves.get())
             }
         } finally {
             compose.runOnUiThread { store.clear() }

@@ -1,5 +1,9 @@
 package com.moviro.app.data.cloudstream
 
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.data.remote.hasDnsProviderFailure
+
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.ParseException
 import kotlinx.coroutines.CancellationException
@@ -122,7 +126,8 @@ class CsPluginStore(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        cached.copy(error = error.javaClass.simpleName)
+        DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error)
+        cached.copy(error = error.javaClass.simpleName, dnsFailure = error.hasDnsProviderFailure())
     }
 
     private data class VerifiedRegistry(val json: String, val plugins: List<CsPlugin>)

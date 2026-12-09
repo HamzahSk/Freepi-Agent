@@ -93,8 +93,9 @@ class SearchViewModel internal constructor(
                 loading = false,
                 hasMore = page.hasMore,
             )
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             if (t is kotlinx.coroutines.CancellationException) throw t
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             _state.value = _state.value.copy(loading = false, error = t.userMessage())
         }
     }
@@ -113,8 +114,9 @@ class SearchViewModel internal constructor(
                     loadingMore = false,
                     hasMore = page.hasMore,
                 )
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 _state.value = _state.value.copy(
                     loadingMore = false,
                     error = t.userMessage(),

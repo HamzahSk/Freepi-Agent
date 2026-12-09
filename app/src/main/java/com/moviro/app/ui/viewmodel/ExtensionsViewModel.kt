@@ -4,6 +4,9 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moviro.app.R
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.data.remote.hasDnsProviderFailure
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.SourceSelection
 import com.moviro.app.data.cloudstream.CsPluginRuntime.Status
@@ -56,7 +59,8 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
 
     fun sync(force: Boolean = true) = runOperation(
         busyState = { copy(syncing = true) },
-        onError = { _state.update { it.copy(syncStatus = R.string.registry_failed) } },
+        onError = { error -> _state.update { it.copy(syncStatus =
+            if (error.hasDnsProviderFailure()) R.string.error_dns_lookup else R.string.registry_failed) } },
     ) { publish(repository.syncExtensions(force)) }
 
     fun clearCache() = runOperation(
@@ -137,12 +141,15 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
         val active = updated.entries.firstOrNull { it.plugin.id == selected }
         val sourceChanged = active != activeRegistration
         activeRegistration = active
-        repository.selectSource(selected)
+        if (updated.repositories.none { it.plugins == null && it.error != null } || selected != SourceSelection.UNSELECTED) {
+            repository.selectSource(selected)
+        }
         val status = when {
             updated.repositories.isEmpty() -> R.string.registry_unsynced
             updated.lastRefreshError == null -> R.string.registry_current
             updated.repositories.any { it.plugins != null && it.error == null } -> R.string.registry_partial
             updated.repositories.any { it.plugins != null } -> R.string.registry_cached
+            updated.repositories.any { it.dnsFailure } -> R.string.error_dns_lookup
             else -> R.string.registry_failed
         }
         _state.update {
@@ -173,6 +180,7 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error)
                 onError(error)
             } finally {
                 _state.update { it.copy(syncing = false, verifying = false, editing = false) }

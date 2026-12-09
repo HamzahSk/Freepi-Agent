@@ -14,8 +14,16 @@ import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.*
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import com.moviro.app.MovieApp
@@ -27,7 +35,7 @@ import java.io.File
 import java.util.Locale
 
 @UnstableApi
-class OfflineDownloads(private val context: Context, private val http: OkHttpClient) {
+class OfflineDownloads(private val context: Context, private val http: OkHttpClient, private val appScope: CoroutineScope) {
     private val privateContext = object : ContextWrapper(context) {
         override fun openOrCreateDatabase(name: String, mode: Int, factory: android.database.sqlite.SQLiteDatabase.CursorFactory?): android.database.sqlite.SQLiteDatabase =
             android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name), factory)
@@ -82,10 +90,16 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     val manager = DownloadManager(context, index, downloader).apply { maxParallelDownloads = 2 }
     private val _downloads = MutableStateFlow<List<Download>>(emptyList())
     val downloads = _downloads.asStateFlow()
+    private val _indexFailed = MutableStateFlow(false)
+    val indexFailed = _indexFailed.asStateFlow()
+    private var refreshJob: Job? = null
     init {
         manager.addListener(object : DownloadManager.Listener {
             override fun onInitialized(downloadManager: DownloadManager) = refresh()
-            override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) = refresh()
+            override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
+                finalException?.let { DiagnosticLog.record(DiagnosticArea.DOWNLOAD, it) }
+                refresh()
+            }
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) = refresh()
         })
     }
@@ -105,11 +119,23 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         }
     }
 
-    private fun refresh() {
-        index.getDownloads().use { cursor ->
-            val list = mutableListOf<Download>()
-            while (cursor.moveToNext()) list += cursor.download
-            _downloads.value = list
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = appScope.launch(Dispatchers.IO) {
+            try {
+                val list = index.getDownloads().use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.download) }
+                }
+                ensureActive()
+                _downloads.value = list
+                _indexFailed.value = false
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                DiagnosticLog.record(DiagnosticArea.DOWNLOAD, error)
+                _indexFailed.value = true
+            }
         }
     }
     suspend fun enqueue(detail: MovieDetail, stream: ResolvedStream) {

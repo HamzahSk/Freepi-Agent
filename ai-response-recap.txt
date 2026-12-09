@@ -1,19 +1,15 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 1e781efa9fb36455f02b244760f98a6c5cdf8caecc4bf0062b02460e13ccbb7e
-Session ID: 01a25a84-f709-7911-a1f9-f4405f04db10
-Resume tag: <codex: 01a25a84-f709-7911-a1f9-f4405f04db10>
+Prompt hash: a716573816996b6e55a9e3cfe84b17ff9ae9e47b1fdaab9f704829817c971ca7
+Session ID: 01a25b39-313e-7840-9a5b-744c4c2b48d4
+Resume tag: <codex: 01a25b39-313e-7840-9a5b-744c4c2b48d4>
 Last status: completed
 
 Final Codex response:
-Pengaturan MoviRo kini punya enam halaman terpisah: Tampilan, Ekstensi & Sumber, Streaming & Player, Unduhan & Penyimpanan, Jaringan, serta Kredit & Info. Pilihan tema, bahasa, dan jaringan yang sudah tersimpan tetap dipakai.
+- **DNS Cloudflare:** Tes mereproduksi `IllegalStateException` saat lookup pertama mencoba membaca daftar suffix OkHttp tanpa konteks Android. OkHttp kini diinisialisasi saat startup. Jika resolver gagal, pengguna bisa **Coba lagi** atau memilih **DNS sistem** tanpa mengubah User-Agent.
+- **Pemulihan dan log:** Kegagalan katalog, pemutaran, dan unduhan menampilkan pesan dan tindakan pemulihan. Log tersanitasi dirotasi di `Android/data/com.moviro.app/files/logs/`, dengan fallback ke `filesDir/logs`. Log tidak diunggah, dan crash fatal tetap ditangani Android.
+- **Subtitle:** Mode **Otomatis**, **Mati**, dan **Bahasa pilihan** tersedia. Pilihan manual, termasuk **Mati**, berlaku selama video atau episode yang sama.
+- **Subtitle online:** Adaptor Node dan integrasi Media3 sudah ditambahkan. Tombol pencarian hanya tampil untuk ekstensi terverifikasi yang mendukungnya. Integrasi live masih memerlukan layanan HTTPS dan ekstensi yang kompatibel; lihat `docs/SUBTITLE_SERVICE.md:1`.
 
-- Ekstensi bertanda `NSFW` disembunyikan dan diblokir sebelum diunduh atau dimuat secara bawaan. Jika sumber aktif terblokir, MoviRo memilih sumber lain yang diizinkan atau menampilkan keadaan tanpa sumber.
-- Pemutaran latar belakang bersifat opsional dan terpisah dari PiP. Preferensi kualitas dan codec memakai pilihan yang kompatibel jika pilihan utama tidak tersedia.
-- Halaman penyimpanan menampilkan `Download/moviro` dan bisa membersihkan cache katalog serta gambar tanpa menghapus ekstensi, riwayat, favorit, atau unduhan. Perubahan dicatat di `CHANGELOG.md:23`; `prompt.md` dan workflow tidak diubah.
-
-**Verifikasi**
-- 88 tes unit lulus. APK debug dan instrumentasi berhasil dibangun; identitas APK dikonfirmasi sebagai `com.moviro.app`.
-- Tidak ada perangkat atau emulator terhubung. Tes instrumentasi belum dijalankan, termasuk verifikasi pemutaran saat layar terkunci, tombol berhenti, dan PiP.
-- Lint masih melaporkan satu error lama di `app/src/main/java/com/moviro/app/ui/screens/PlayerScreen.kt:1`. Tes Node terhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak ada di checkout.
+**Verifikasi:** 100 tes unit Android dan 3 tes Node lulus. APK debug, APK instrumentasi, dan `lintDebug` berhasil. Tidak ada perangkat untuk memeriksa startup atau pemutaran langsung. Suite npm lama terblokir karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia. Perubahan dicatat di `CHANGELOG.md:23`; `prompt.md` dan workflow tidak diubah.

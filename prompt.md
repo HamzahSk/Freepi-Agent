@@ -1,96 +1,127 @@
-<codex>
+# Tugas Codex: Lengkapi subtitle online, perbaiki perpindahan DNS, dan pengelolaan cache MoviRo
 
-# Tugas: Cegah force close, perbaiki DNS Cloudflare, dan lengkapi subtitle MoviRo
+Implementasikan tugas ini sampai selesai di aplikasi Android MoviRo, bukan hanya
+membuat rencana. Baca `AGENTS.md` serta aturan direktori terkait terlebih dahulu.
+Audit kode terbaru dan perubahan lokal yang sudah ada; lanjutkan implementasinya
+tanpa menimpa pekerjaan lain atau membuat sistem paralel. Jangan mengubah
+`prompt.md`, penanda kontrol workflow, atau workflow CI untuk tugas ini.
 
-Implementasikan perubahan di aplikasi Android MoviRo, bukan sekadar membuat rencana.
-Baca `AGENTS.md` dan aturan di subdirektori terkait. Gunakan alur yang sudah ada di
-`MovieApp`, `NetworkHttp`, `NetworkSettingsScreen`, `PlaybackPreferences`,
-`PlaybackSettingsScreen`, `MovieRepository`, `PlayerViewModel`, dan `PlayerScreen`.
-Jangan ubah `prompt.md`, workflow CI, atau pengaturan lain yang tidak terkait.
+## 1. Subtitle selalu dapat diakses, termasuk untuk video unduhan
 
-## 1. Tangani error dan simpan log diagnostik
+- Tampilkan tombol/menu subtitle pada player streaming maupun player video
+  unduhan, meskipun video dan sumbernya sama sekali tidak menyediakan subtitle.
+  Aksi **Cari subtitle online** harus tetap dapat ditemukan dalam kondisi itu.
+  Makna “selalu tersedia” adalah akses ke menu dan pencarian, bukan jaminan
+  setiap judul memiliki hasil subtitle.
+- Pisahkan subtitle bawaan media, subtitle dari sumber/ekstensi, dan pencarian
+  online. Ketiadaan track dari sumber tidak boleh menyembunyikan pencarian atau
+  menjadikannya bergantung pada daftar track sumber yang tidak kosong.
+- Telusuri pembatasan saat ini di `MovieRepository.canSearchSubtitles`, pemilihan
+  provider subtitle, `SubtitleSearchSession`, `SubtitleSearchDialog`,
+  `PlayerViewModel`, `PlayerScreen`, dan `OnlineSubtitleMedia`. Pastikan pencarian
+  tidak mensyaratkan bahwa provider katalog yang sedang aktif juga menyediakan
+  subtitle. Gunakan kontrak subtitle umum dan ekstensi subtitle terverifikasi
+  yang tersedia, sesuai arsitektur proyek.
+- Untuk video unduhan, gunakan metadata tersimpan: judul, tahun, musim, episode,
+  dan identitas konten bila tersedia. Izinkan pengguna mengedit kueri, termasuk
+  ketika metadata tidak lengkap. Jangan meminta resolve stream sumber atau
+  memuat ulang katalog hanya untuk mencari subtitle bagi file lokal.
+- Mencari dan mengunduh subtitle online memerlukan koneksi. Tanpa koneksi,
+  tampilkan penjelasan serta tindakan coba lagi, dan biarkan video unduhan tetap
+  bisa diputar. Jangan menyatakan bahwa pencarian subtitle dapat bekerja offline.
+  Subtitle yang sudah tersimpan lokal tetap dapat dipakai tanpa koneksi.
+- Gunakan judul sebagai kueri awal, sertakan tahun/musim/episode jika tersedia,
+  dan sediakan filter bahasa dengan preferensi pengguna sebagai pilihan awal.
+  Tampilkan status memuat, hasil kosong, kegagalan, dan coba lagi dengan jelas.
+- Unduh subtitle hanya setelah hasil dipilih pengguna. Validasi HTTPS, format,
+  batas ukuran/waktu, serta keamanan ekstraksi jika menerima arsip. Gunakan alur
+  yang sudah ada; jangan menambahkan scraper atau parser situs di Android.
+- Saat subtitle diterapkan, pertahankan posisi video, status putar/jeda, kecepatan,
+  serta track audio dan subtitle sumber. Jangan mengulang video dari awal.
+  Kegagalan subtitle tidak boleh menggagalkan playback, termasuk playback lokal.
+- Pertahankan preferensi bahasa dan pilihan manual pengguna, termasuk **Mati**.
+  Batalkan pekerjaan lama saat judul/episode/sesi berganti; hasil terlambat tidak
+  boleh masuk ke konten lain atau mengaktifkan kembali subtitle yang dimatikan.
+- Audit integrasi yang sudah ada di `data/subtitle/`, `tools/subtitle-service/`,
+  `docs/SUBTITLE_SERVICE.md`, dan `subdl-toolkit.js` bila relevan. Logika situs tetap
+  berada di ekstensi/layanan luar APK. Jangan mengarang endpoint, hasil, kredensial,
+  atau jalur ekstensi tanpa verifikasi. Jika prasyarat layanan belum tersedia,
+  tampilkan status dan petunjuk konfigurasi yang jujur dari menu subtitle,
+  selesaikan bagian lain, dan laporkan blocker konkret. Jangan tampilkan tombol
+  pencarian seolah berfungsi lalu membiarkannya tidak melakukan apa pun.
 
-- Tangani kegagalan yang dapat dipulihkan di batas operasi, terutama saat aplikasi
-  mulai, membuka katalog, memutar video, mengunduh, atau memuat subtitle. Gunakan
-  error bertipe dan pesan UI yang sesuai. Tampilkan tindakan yang relevan, seperti
-  **Coba lagi** atau **Kembali**, tanpa membuat pengguna terjebak di status memuat.
-- Jangan menelan `CancellationException` atau memakai handler global untuk
-  menyembunyikan semua crash. Untuk error fatal, pencatatan hanya bersifat best
-  effort; pertahankan mekanisme crash Android dan jangan lanjutkan proses yang rusak.
-- Simpan log lokal di subfolder `logs` dari `getExternalFilesDir(null)`
-  (`Android/data/com.moviro.app/files/logs/`), dengan fallback ke `filesDir/logs`
-  jika penyimpanan eksternal app-specific tidak tersedia atau gagal ditulis.
-  Jangan meminta izin penyimpanan luas, mengubah `Download/moviro`, atau mengunggah log.
-- Catat waktu, komponen, jenis error, serta penyebab atau stack trace yang sudah
-  disanitasi. Jangan simpan token, cookie, header autentikasi, atau URL lengkap
-  yang bisa memuat rahasia. Tulis di luar main thread, batasi ukuran/jumlah file
-  melalui rotasi, dan pastikan kegagalan logger tidak memicu crash baru.
+## 2. Perbaiki bug saat berpindah DNS di Pengaturan Jaringan
 
-## 2. Perbaiki force close pada DNS Cloudflare
+- Reproduksi perpindahan berulang antara DNS sistem dan setiap resolver yang
+  didukung, termasuk Cloudflare, serta perpindahan cepat saat request berjalan.
+  Audit `NetworkPreferences`, `NetworkHttp`, wiring di `MovieApp`, dan
+  `NetworkSettingsScreen`. Temukan dan perbaiki akar masalah berdasarkan kode,
+  tes reproduksi, dan log/stack trace bila tersedia.
+- Pastikan pilihan tersimpan, label UI, resolver efektif, dan pemeriksaan koneksi
+  konsisten. Cegah hasil lookup/check lama menimpa status pilihan terbaru.
+  Periksa penggunaan ulang connection pool, koneksi HTTP/2, serta cache DNS/resolver
+  yang relevan agar request baru memakai kebijakan DNS terbaru tanpa restart app.
+- Tentukan penanganan request yang sedang berjalan secara aman; jangan memutus
+  player atau download aktif tanpa kebutuhan. Jangan hanya memperbarui label UI.
+- Resolver gagal dibuat, lookup gagal, koneksi terputus, dan perpindahan kembali
+  ke DNS sistem tidak boleh menyebabkan force close atau loading tanpa akhir.
+  Pengguna harus tetap bisa membuka pengaturan dan mengganti resolver lagi.
+- Bersihkan status error lama ketika tidak lagi relevan. Pertahankan User-Agent
+  dan preferensi lain, serta uji pilihan setelah aplikasi dibuka ulang.
+  Jangan fallback diam-diam ke DNS sistem, retry tanpa batas, melemahkan TLS,
+  atau mengubah `CloudflareKiller` sebagai pengganti perbaikan resolver DNS.
 
-- Telusuri penyebab force close di alur DNS-over-HTTPS Cloudflare: saat menyimpan
-  pilihan, melakukan lookup pertama, dan membuka ulang aplikasi dengan Cloudflare
-  tersimpan. Gunakan stack trace atau tes reproduksi. Perbaiki akar masalah, bukan
-  sekadar menyembunyikan error. Bedakan resolver DNS ini dari `CloudflareKiller`.
-- Jika resolver gagal dibuat atau lookup gagal, catat kegagalan yang relevan,
-  tampilkan pesan jaringan yang jelas, dan biarkan pengguna mencoba lagi atau
-  memilih **DNS sistem**. Halaman Pengaturan Jaringan harus tetap dapat dibuka.
-- Pertahankan DNS sistem sebagai bawaan, pilihan DNS lain, dan User-Agent yang
-  tersimpan. Jangan beralih ke DNS sistem diam-diam, mengulang request tanpa batas,
-  atau melemahkan HTTPS, TLS, maupun verifikasi ekstensi.
+## 3. Tambahkan pembersihan cache di Download & Storage
 
-## 3. Tambahkan pengaturan subtitle di Streaming & Player
+- Audit `StorageSettingsScreen`, `StorageSettingsViewModel`,
+  `MovieRepository.clearAppCache`, cache di data source/validasi stream, dan
+  image loader Coil yang benar-benar digunakan aplikasi.
+- Sediakan tindakan yang jelas untuk **Hapus cache stream**, **Hapus cache hasil
+  parsing stream**, dan **Hapus cache gambar**. Petakan setiap tindakan ke cache
+  nyata. Jelaskan cakupan masing-masing; bila cache stream dan hasil parsing
+  ternyata satu penyimpanan, jelaskan hubungan tersebut dan hindari kontrol
+  terpisah yang menyesatkan. Jangan membuat cache baru hanya untuk tombol hapus.
+- Cache stream mencakup data sementara playback bila ada; cache parsing mencakup
+  hasil resolve/validasi kandidat dan status kegagalan yang memang disimpan.
+  Setelah dibersihkan, permintaan berikutnya harus memuat/resolve ulang, sehingga
+  hasil gagal atau URL kedaluwarsa tidak terus digunakan.
+- Cache gambar mencakup memory/disk cache yang dikelola image loader serta state
+  kegagalan relevan. Gambar yang sebelumnya gagal dimuat harus dapat dicoba lagi
+  setelah cache dibersihkan, tanpa harus menghapus data aplikasi atau restart.
+  Jangan berasumsi Coil menyimpan respons gagal; telusuri juga state error pada UI
+  dan identitas request. Jangan membuat retry tanpa batas.
+- Tangani pekerjaan yang masih berjalan agar hasil dari generasi cache lama tidak
+  langsung mengisi ulang cache yang baru dibersihkan. Gunakan `TtlCache` dan
+  `SingleFlight` sesuai pola proyek, tanpa map cache ad-hoc.
+- Jangan hapus video unduhan, subtitle lokal milik unduhan, antrean download,
+  favorit, riwayat, preferensi, ekstensi terpasang, atau file di `Download/moviro`.
+  Jika cache playback sedang dipakai, gunakan lifecycle yang aman agar clear cache
+  tidak merusak pemutaran/download aktif atau file yang masih terbuka.
+- Kerjakan IO di luar main thread. Tampilkan konfirmasi cakupan, status proses,
+  hasil sukses/gagal, dan cegah eksekusi ganda. Pertahankan fungsi hapus cache
+  aplikasi yang sudah ada dengan cakupan yang konsisten.
 
-- Tambahkan bagian **Subtitle** dengan pilihan **Otomatis**, **Mati**, dan
-  **Bahasa pilihan**. Sediakan pemilih **Bahasa subtitle default**, setidaknya
-  Indonesia dan Inggris; simpan pilihan dengan kode bahasa yang stabil, bukan label UI.
-- Pertahankan perilaku lama dalam mode **Otomatis** sebagai bawaan. Dalam mode
-  **Bahasa pilihan**, utamakan track sumber yang cocok; jika tidak ada, kembali ke
-  perilaku **Otomatis** tanpa mengunduh apa pun. **Mati** tidak mengaktifkan subtitle
-  secara otomatis, tetapi pengguna tetap bisa memilih track di player.
-- Simpan pengaturan lewat `PlaybackPreferences` dan terapkan pada pemilihan track
-  teks Media3. Pilihan manual di player, termasuk **Mati**, mengalahkan preferensi
-  default selama sesi konten tersebut. Jangan reset pengaturan playback lain.
+## Kriteria selesai dan verifikasi
 
-## 4. Tambahkan pencarian subtitle online di player
-
-- Di menu subtitle player, pertahankan **Subtitle dari sumber**: track bawaan media
-  dan subtitle eksternal dari ekstensi beserta metadata dan header yang diperlukan.
-  Tambahkan aksi terpisah **Cari subtitle online** yang dapat dibuka saat video
-  diputar atau dijeda, meskipun sumber tidak menyediakan track subtitle.
-- Isi kueri awal dari judul, gunakan tahun dan musim/episode bila tersedia, dan
-  izinkan kueri diedit. Sediakan filter **Semua bahasa** dan pilihan bahasa yang
-  didukung, dengan preferensi bahasa subtitle sebagai pilihan awal bila tersedia.
-- Susun hasil dengan label yang konsisten: bahasa, judul atau nama rilis, dan
-  musim/episode jika ada. Tampilkan status memuat, hasil kosong, dan gagal dengan
-  aksi coba lagi. Batalkan pencarian lama saat kueri atau episode berganti; hasil
-  yang sudah tidak relevan tidak boleh mengubah track.
-- Gunakan `subdl-toolkit.js` untuk mencari judul, mengambil daftar subtitle per
-  bahasa, dan mengunduh hasil pilihan. Jalankan toolkit di layanan Node di luar
-  APK yang dipakai ekstensi CloudStream. Di Android, gunakan kontrak subtitle umum
-  lewat `MovieRepository`; jangan port scraper SubDL, parser HTML, Node, Playwright,
-  atau fallback proxy toolkit ke aplikasi. Tetap gunakan jalur ekstensi terverifikasi.
-- Unduh hanya setelah pengguna memilih hasil. Validasi HTTPS, tipe file, batas
-  waktu dan ukuran; jika toolkit menerima ZIP, batasi ukuran ekstraksi dan tolak
-  path yang tidak aman. Muat subtitle valid ke Media3 (minimal `.srt`) sebagai
-  track tambahan. Pertahankan posisi, status putar/jeda, dan track sumber. Jika
-  subtitle online gagal dimuat, beri pesan tanpa menggagalkan video atau subtitle sumber.
-- Jika file toolkit atau akses ke ekstensi/layanan yang dibutuhkan tidak tersedia
-  di checkout, selesaikan bagian yang tidak terblokir dan laporkan prasyarat yang
-  kurang. Jangan membuat hasil palsu, mengarang endpoint, atau mengaktifkan tombol
-  yang tidak dapat bekerja. Jangan jadikan Android sebagai scraper alternatif.
-
-## Kriteria selesai
-
-- Gunakan pola Compose dan token tema yang ada. Tambahkan semua string UI ke
-  `res/values/strings.xml` dan `res/values-in/strings.xml` dengan key yang sama;
-  pastikan tampilan tetap terbaca pada teks besar dan target sentuh minimal 48 dp.
-- Tambahkan tes regresi untuk Cloudflare gagal dibuat/lookup dan pilihan DNS sistem,
-  kegagalan, rotasi, dan sanitasi log, persistensi bahasa dan override manual, serta pencarian
-  sukses/gagal yang tidak menghilangkan subtitle sumber. Gunakan fixture atau fake
-  terkontrol, bukan bergantung pada layanan publik di unit test.
-- Jalankan tes yang relevan dan `./gradlew testDebugUnitTest assembleDebug` bila
-  Android SDK tersedia. Bila ada perangkat, cek startup dengan Cloudflare tersimpan,
-  log setelah error, dan pemilihan subtitle online tanpa mengulang video dari awal.
-  Laporkan akar masalah Cloudflare, lokasi log, hasil tes, dan apa yang belum bisa
-  diverifikasi. Catat perubahan yang terlihat pengguna di `[Unreleased]` pada `CHANGELOG.md`.
+- UI dan ViewModel hanya memakai `MovieRepository`. Pertahankan satu
+  `CsCatalogDataSource`, integritas ekstensi, format identitas tersimpan, serta
+  batas upstream bridge sesuai `AGENTS.md`.
+- Semua string baru tersedia dalam bahasa Inggris dan Indonesia dengan key yang
+  sama. Gunakan token tema, target sentuh minimal 48 dp, content description,
+  serta layout yang mendukung teks besar dan label Indonesia yang panjang.
+- Tambahkan tes regresi bermakna untuk menu subtitle tanpa track sumber, subtitle
+  online pada playback unduhan, kondisi offline tanpa mengganggu video lokal,
+  preservasi playback dan override manual, serta hasil pencarian usang.
+- Uji perpindahan DNS berulang/cepat, hasil lookup/check lama, kegagalan resolver,
+  kembali ke sistem, dan persistensi. Pakai fake/fixture terkontrol agar unit test
+  tidak bergantung pada resolver atau layanan subtitle publik.
+- Uji cakupan clear cache, resolve ulang setelah kegagalan, retry gambar, pekerjaan
+  cache yang masih berjalan, dan perlindungan file unduhan/data pengguna.
+- Jalankan tes relevan serta `./gradlew testDebugUnitTest assembleDebug
+  assembleDebugAndroidTest` bila JDK 17 dan Android SDK 36 tersedia. Instrumentation
+  build bukan bukti tes perangkat. Jika SDK tidak tersedia di Termux, laporkan
+  blocker tersebut dengan jelas; jangan mengaku build atau tes perangkat lulus.
+- Catat perubahan yang terlihat pengguna pada `[Unreleased]` di `CHANGELOG.md`.
+  Akhiri dengan ringkasan implementasi, akar masalah DNS, cakupan cache yang
+  dibersihkan, prasyarat subtitle online, hasil verifikasi, dan keterbatasan yang
+  belum dapat diuji. Jangan mengklaim tugas selesai bila integrasi masih terblokir.

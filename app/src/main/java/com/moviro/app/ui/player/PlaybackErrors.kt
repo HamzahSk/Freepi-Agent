@@ -5,10 +5,12 @@ import androidx.media3.common.PlaybackException
 import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.hasDnsProviderFailure
 
 @StringRes
 internal fun streamResolutionMessage(failure: Throwable, @StringRes playbackFailure: Int? = null): Int =
-    playbackFailure ?: if (failure is StreamResolutionException) R.string.player_stream_unavailable else failure.userMessage()
+    if (failure.hasDnsProviderFailure()) R.string.error_dns_lookup else
+        playbackFailure ?: if (failure is StreamResolutionException) R.string.player_stream_unavailable else failure.userMessage()
 
 @StringRes
 internal fun playbackErrorMessage(errorCode: Int, httpStatus: Int? = null): Int = when (errorCode) {

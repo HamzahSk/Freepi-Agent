@@ -31,6 +31,7 @@ const DEFAULT_USER_AGENT =
 const DEFAULT_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 const DEFAULT_MAX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+const DEFAULT_MAX_PAGE_BYTES = 4 * 1024 * 1024;
 const DEFAULT_SEARCH_LIMIT = 0;
 const MAX_SEARCH_QUERY = 160;
 const CHALLENGE_PATTERN = /<title>\s*(?:Just a moment|Attention Required|Access denied)|cf-chl-|_cf_chl_opt|id="challenge-error-text"/i;
@@ -771,7 +772,7 @@ async function fetchDirect(url, options = {}) {
       redirect: 'follow',
       signal: lease.signal,
     });
-    const body = await response.text();
+    const body = (await readBounded(response, options.maxPageBytes ?? DEFAULT_MAX_PAGE_BYTES)).toString('utf8');
 
     if (!response.ok) {
       const error = isChallenge(response, body)
@@ -838,7 +839,7 @@ async function fetchReaderHtml(url, options = {}) {
       redirect: 'follow',
       signal: lease.signal,
     });
-    const text = await response.text();
+    const text = (await readBounded(response, options.maxPageBytes ?? DEFAULT_MAX_PAGE_BYTES)).toString('utf8');
     if (!response.ok) {
       throw new SubdlError(`Jina Reader mengembalikan HTTP ${response.status}`, {
         code: 'SUBDL_READER_ERROR',
@@ -1061,7 +1062,7 @@ function parseZipEntries(buffer, options = {}) {
 
   let eocd = -1;
   for (let index = buf.length - 22; index >= Math.max(0, buf.length - 65_557); index -= 1) {
-    if (buf.readUInt32LE(index) === 0x06054b50) {
+    if (buf.readUInt32LE(index) === 0x06054b50 && index + 22 + buf.readUInt16LE(index + 20) === buf.length) {
       eocd = index;
       break;
     }
@@ -1069,13 +1070,18 @@ function parseZipEntries(buffer, options = {}) {
   if (eocd < 0) throw parseError('Struktur ZIP tidak ditemukan');
 
   const entriesCount = buf.readUInt16LE(eocd + 10);
+  const centralSize = buf.readUInt32LE(eocd + 12);
   const centralOffset = buf.readUInt32LE(eocd + 16);
+  const centralEnd = centralOffset + centralSize;
+  const maxEntries = positiveInteger(options.maxEntries, 1024, 'maxEntries', 1024);
+  if (entriesCount > maxEntries || centralEnd > eocd || buf.readUInt32LE(eocd + 4) !== 0 ||
+      buf.readUInt16LE(eocd + 8) !== entriesCount) throw parseError('Central directory ZIP di luar batas');
   const entries = [];
   let position = centralOffset;
   let totalUncompressed = 0;
 
   for (let index = 0; index < entriesCount; index += 1) {
-    if (position + 46 > buf.length || buf.readUInt32LE(position) !== 0x02014b50) {
+    if (position + 46 > centralEnd || buf.readUInt32LE(position) !== 0x02014b50) {
       throw parseError('Central directory ZIP rusak');
     }
     const flags = buf.readUInt16LE(position + 8);
@@ -1085,34 +1091,40 @@ function parseZipEntries(buffer, options = {}) {
     const nameLength = buf.readUInt16LE(position + 28);
     const extraLength = buf.readUInt16LE(position + 30);
     const commentLength = buf.readUInt16LE(position + 32);
+    const fileMode = buf.readUInt32LE(position + 38) >>> 16;
     const localOffset = buf.readUInt32LE(position + 42);
     const nameStart = position + 46;
 
-    if (nameStart + nameLength > buf.length) throw parseError('Nama entri ZIP melewati batas berkas');
-    const name = buf.subarray(nameStart, nameStart + nameLength).toString(flags & 0x800 ? 'utf8' : 'latin1');
+    if (nameStart + nameLength + extraLength + commentLength > centralEnd) throw parseError('Entri ZIP melewati batas berkas');
+    const rawName = buf.subarray(nameStart, nameStart + nameLength);
+    const name = rawName.toString(flags & 0x800 ? 'utf8' : 'latin1').replaceAll('\\', '/');
+    if (!name || name.startsWith('/') || /[:\x00-\x1f\x7f]/.test(name) ||
+        name.split('/').some((part) => part === '..' || part === '.') ||
+        (fileMode & 0xf000) === 0xa000 || (flags & 1) !== 0) throw parseError('Entri ZIP tidak aman');
     totalUncompressed += uncompressedSize;
     if (totalUncompressed > maxUncompressedBytes) {
       throw new SubdlError(`Isi ZIP melebihi batas ${maxUncompressedBytes} byte`, { code: 'SUBDL_TOO_LARGE' });
     }
 
-    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) {
+    if (localOffset + 30 > centralOffset || buf.readUInt32LE(localOffset) !== 0x04034b50) {
       throw parseError(`Local header ZIP tidak valid untuk ${name || 'entri'}`);
     }
     const localNameLength = buf.readUInt16LE(localOffset + 26);
     const localExtraLength = buf.readUInt16LE(localOffset + 28);
     const dataStart = localOffset + 30 + localNameLength + localExtraLength;
     const dataEnd = dataStart + compressedSize;
-    if (dataStart > buf.length || dataEnd > buf.length) {
+    if (dataEnd > centralOffset || !rawName.equals(buf.subarray(localOffset + 30, localOffset + 30 + localNameLength))) {
       throw parseError(`Data ZIP melewati batas berkas untuk ${name || 'entri'}`);
     }
 
     const raw = buf.subarray(dataStart, dataEnd);
     let data;
-    if (method === 0) data = Buffer.from(raw);
-    else if (method === 8) data = zlib.inflateRawSync(raw);
+    if (method === 0 && compressedSize === uncompressedSize) data = raw;
+    else if (method === 8) data = zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, uncompressedSize) });
     else {
       throw new SubdlError(`Metode kompresi ZIP ${method} tidak didukung`, { code: 'SUBDL_UNSUPPORTED_ZIP' });
     }
+    if (data.length !== uncompressedSize) throw parseError('Ukuran entri ZIP tidak sesuai');
 
     entries.push({
       name,
@@ -1130,7 +1142,7 @@ function parseZipEntries(buffer, options = {}) {
 /**
  * Baca isi ZIP subtitle (stored/deflate) tanpa dependency eksternal.
  * @param {Buffer|Uint8Array} buffer
- * @param {{ maxUncompressedBytes?: number }} [options]
+ * @param {{ maxUncompressedBytes?: number, maxEntries?: number }} [options]
  */
 export function readZipEntries(buffer, options = {}) {
   return parseZipEntries(buffer, options);
@@ -1164,6 +1176,34 @@ function fileNameFromDisposition(value) {
   return value.match(/filename="?([^";]+)"?/i)?.[1]?.trim() ?? null;
 }
 
+async function readBounded(response, maxBytes) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  const tooLarge = () => new SubdlError(`Respons melebihi batas ${maxBytes} byte`, { code: 'SUBDL_TOO_LARGE' });
+  if (declared > maxBytes) {
+    await response.body?.cancel?.();
+    throw tooLarge();
+  }
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size);
+}
+
 async function fetchBinary(url, options = {}) {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new TypeError('fetch tidak tersedia di runtime ini');
@@ -1190,6 +1230,7 @@ async function fetchBinary(url, options = {}) {
 
     const contentType = String(response.headers?.get?.('content-type') ?? '').toLowerCase();
     if (!response.ok) {
+      await response.body?.cancel?.();
       throw new SubdlError(`Unduhan subtitle mengembalikan HTTP ${response.status}`, {
         code: 'SUBDL_BAD_DOWNLOAD',
         status: response.status,
@@ -1203,16 +1244,7 @@ async function fetchBinary(url, options = {}) {
       });
     }
 
-    const contentLength = asNumber(response.headers?.get?.('content-length'));
-    if (contentLength && contentLength > maxBytes) {
-      await response.body?.cancel?.();
-      throw new SubdlError(`Berkas subtitle melebihi batas ${maxBytes} byte`, { code: 'SUBDL_TOO_LARGE' });
-    }
-
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > maxBytes) {
-      throw new SubdlError(`Berkas subtitle melebihi batas ${maxBytes} byte`, { code: 'SUBDL_TOO_LARGE' });
-    }
+    const buffer = await readBounded(response, maxBytes);
 
     return {
       buffer,

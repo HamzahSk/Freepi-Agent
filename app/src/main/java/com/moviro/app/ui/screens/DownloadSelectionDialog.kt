@@ -21,6 +21,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import com.moviro.app.R
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.download.*
 import com.moviro.app.data.model.*
@@ -40,6 +43,8 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     var loading by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
+    var catalogAttempt by remember(detail.slug) { mutableIntStateOf(0) }
+    var variantAttempt by remember(detail.slug) { mutableIntStateOf(0) }
     fun storageGranted() = ContextCompat.checkSelfPermission(context, DownloadPermissions.STORAGE) == PackageManager.PERMISSION_GRANTED
     var permissionMessage by remember { mutableStateOf<Int?>(null) }
     var notificationsAsked by remember { mutableStateOf(false) }
@@ -52,8 +57,14 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             scope.launch {
                 try { downloads.enqueue(playable, stream); onDismiss() }
                 catch (e: CancellationException) { throw e }
-                catch (_: SecurityException) { error = R.string.download_storage_error }
-                catch (_: Exception) { error = R.string.download_enqueue_error }
+                catch (failure: SecurityException) {
+                    DiagnosticLog.record(DiagnosticArea.DOWNLOAD, failure)
+                    error = R.string.download_storage_error
+                }
+                catch (failure: Exception) {
+                    DiagnosticLog.record(DiagnosticArea.DOWNLOAD, failure)
+                    error = downloadFailureMessage(failure, R.string.download_enqueue_error)
+                }
                 finally { submitting = false }
             }
         }
@@ -75,11 +86,14 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
         if (missing.isEmpty()) submit()
         else { pendingSubmit = true; permission.launch(missing.toTypedArray()) }
     }
-    LaunchedEffect(detail.slug) {
+    LaunchedEffect(detail.slug, catalogAttempt) {
+        loading = true
+        error = null
         try {
             val playable = repository.playableDetail(detail)
             playableDetail = playable
             val result = mutableListOf<StreamCandidate>()
+            var lastFailure: Exception? = null
             playable.sources.forEach { source ->
                 try {
                     val found = repository.streamCandidates(playable, source)
@@ -87,15 +101,19 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
                     result += found
                 }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* Other provider payloads may still resolve. */ }
+                catch (failure: Exception) { lastFailure = failure }
             }
             candidates = result.distinct()
-            if (candidates.isEmpty()) error = R.string.download_no_server
+            if (candidates.isEmpty()) error = lastFailure?.let { downloadFailureMessage(it, R.string.download_no_server) }
+                ?: R.string.download_no_server
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = R.string.download_no_server }
+        catch (failure: Exception) {
+            DiagnosticLog.record(DiagnosticArea.DOWNLOAD, failure)
+            error = downloadFailureMessage(failure, R.string.download_no_server)
+        }
         finally { loading = false }
     }
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, variantAttempt) {
         val candidate = selected ?: return@LaunchedEffect
         val playable = playableDetail ?: return@LaunchedEffect
         choices = emptyList(); choice = null; loading = true; error = null
@@ -106,7 +124,10 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
             choice = choices.firstOrNull()
             if (choice == null) error = R.string.download_bad_server
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = R.string.download_bad_server }
+        catch (failure: Exception) {
+            DiagnosticLog.record(DiagnosticArea.DOWNLOAD, failure)
+            error = downloadFailureMessage(failure, R.string.download_bad_server)
+        }
         finally { loading = false }
     }
     AlertDialog(onDismissRequest = { if (!submitting) onDismiss() }, title = { Text(stringResource(R.string.download_choose_title, detail.title), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, text = {
@@ -133,7 +154,16 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
                 })
             }
             Text(stringResource(R.string.download_destination), style = MaterialTheme.typography.bodySmall)
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            error?.let { message ->
+                Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                if (!loading && !submitting && permissionMessage == null) TextButton(onClick = {
+                    when {
+                        choice != null -> requestDownload()
+                        selected != null -> variantAttempt++
+                        else -> catalogAttempt++
+                    }
+                }, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.retry)) }
+            }
             permissionMessage?.let { message ->
                 Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { requestDownload() }) { Text(stringResource(if (message == R.string.download_notification_permission) R.string.resume else R.string.retry)) }
@@ -146,4 +176,9 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ht
     }, confirmButton = {
         Button(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(stringResource(if (submitting) R.string.download_prepare else R.string.download)) }
     }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+}
+
+private fun downloadFailureMessage(error: Exception, fallback: Int): Int = when (val message = error.userMessage()) {
+    R.string.error_network, R.string.error_dns_lookup, R.string.error_adult_extension_blocked -> message
+    else -> fallback
 }

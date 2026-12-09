@@ -9,7 +9,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.moviro.app.data.model.*
@@ -34,8 +34,10 @@ class CsCatalogDataSource(
     private val validator: StreamResponseValidator = StreamResponseValidator(),
 ) : CatalogDataSource, StreamProvider {
 
-    private suspend fun <T> call(block: suspend () -> T): T =
-        withContext(Dispatchers.IO) { withTimeout(90_000) { block() } }
+    private suspend fun <T : Any> call(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(90_000) { block() }
+            ?: throw NetworkUnavailableException("Extension operation timed out")
+    }
 
     private suspend fun provider(pluginId: String, name: String?): MainAPI {
         require(pluginId.matches(Regex("cs-[a-f0-9]{24}"))) { "Unknown extension plugin identity" }
@@ -453,8 +455,7 @@ class CsCatalogDataSource(
                 link.audioTracks.orEmpty().map { AudioTrack(it.url, it.headers.orEmpty()) },
                 synchronized(subtitles) { subtitles.toList() })
         }.distinct().also {
-            if (it.isEmpty()) throw StreamResolutionException("STREAM_EXTRACTION: extension returned no supported links" +
-                (extractionError?.let { " (${it.javaClass.simpleName})" } ?: ""))
+            if (it.isEmpty()) throw StreamResolutionException("STREAM_EXTRACTION: extension returned no supported links", extractionError)
         }
     }
 

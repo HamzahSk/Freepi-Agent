@@ -3,10 +3,13 @@ package com.moviro.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moviro.app.R
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.model.FilterCatalog
 import com.moviro.app.data.model.MovieCard
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,8 +55,10 @@ class BrowseViewModel(
             try {
                 val filters = repository.home().filters
                 _state.value = _state.value.copy(filters = filters, filtersLoading = false, filtersError = null)
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                ensureActive()
+                DiagnosticLog.record(DiagnosticArea.CATALOG, t)
                 _state.value = _state.value.copy(filtersLoading = false, filtersError = R.string.filter_unavailable)
             }
         }
@@ -89,6 +94,7 @@ class BrowseViewModel(
         pageJob = viewModelScope.launch {
             try {
                 val page = repository.list(path)
+                ensureActive()
                 nextUrl = page.nextPageUrl
                 _state.value = _state.value.copy(
                     items = page.items,
@@ -98,8 +104,9 @@ class BrowseViewModel(
                     empty = page.items.isEmpty(),
                     error = null,
                 )
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                ensureActive()
                 _state.value = _state.value.copy(
                     loading = false,
                     error = t.userMessage(),
@@ -117,6 +124,7 @@ class BrowseViewModel(
         pageJob = viewModelScope.launch {
             try {
                 val page = repository.list(url)
+                ensureActive()
                 nextUrl = page.nextPageUrl
                 val merged = (current.items + page.items).distinctBy { it.slug }
                 _state.value = _state.value.copy(
@@ -125,8 +133,9 @@ class BrowseViewModel(
                     loadingMore = false,
                     hasMore = page.hasMore,
                 )
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                ensureActive()
                 _state.value = _state.value.copy(
                     loadingMore = false,
                     error = t.userMessage(),

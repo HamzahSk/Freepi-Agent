@@ -107,6 +107,7 @@ fun HomeScreen(
         else -> HomeContent(
             data = state.data,
             refreshing = state.refreshing,
+            refreshError = state.error,
             continueWatching = continueWatching,
             onMovieClick = onMovieClick,
             onResume = onResume,
@@ -124,6 +125,7 @@ fun HomeScreen(
 private fun HomeContent(
     data: HomeData,
     refreshing: Boolean,
+    @androidx.annotation.StringRes refreshError: Int?,
     continueWatching: List<WatchProgressEntity>,
     onMovieClick: (MovieCard) -> Unit,
     onResume: (WatchProgressEntity) -> Unit,
@@ -152,6 +154,7 @@ private fun HomeContent(
                 sourceOptions = sourceOptions,
             )
         }
+        refreshError?.let { message -> item { ErrorState(message, onRefresh) } }
         if (data.featured.isNotEmpty()) item {
             val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.size.coerceAtMost(5) }
             val pagerScope = rememberCoroutineScope()
@@ -177,7 +180,7 @@ private fun HomeContent(
             }
         }
         if (continueWatching.isNotEmpty()) item { ContinueShelf(continueWatching, onResume) }
-        if (!hasCatalogTitles) item {
+        if (!hasCatalogTitles && refreshError == null) item {
             EmptyState(stringResource(R.string.home_empty_body), modifier = Modifier.heightIn(min = 214.dp),
                 title = stringResource(R.string.home_empty_title))
         }

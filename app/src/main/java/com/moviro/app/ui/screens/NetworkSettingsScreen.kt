@@ -22,13 +22,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +43,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.moviro.app.R
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.data.network.DEFAULT_USER_AGENT
 import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.network.MAX_USER_AGENT_LENGTH
@@ -48,10 +53,17 @@ import com.moviro.app.data.network.normalizeUserAgent
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.theme.Space
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun NetworkSettingsScreen(settings: NetworkSettings, onSave: (NetworkSettings) -> Unit, onBack: () -> Unit) {
+internal fun NetworkSettingsScreen(
+    settings: NetworkSettings,
+    dnsFailed: Boolean,
+    onSave: (NetworkSettings) -> Unit,
+    onCheckDns: suspend () -> Boolean,
+    onBack: () -> Unit,
+) {
     var provider by rememberSaveable(settings.dnsProvider) { mutableStateOf(settings.dnsProvider) }
     var userAgent by rememberSaveable(settings.userAgent) { mutableStateOf(settings.userAgent) }
     val normalizedAgent = normalizeUserAgent(userAgent)
@@ -60,6 +72,35 @@ internal fun NetworkSettingsScreen(settings: NetworkSettings, onSave: (NetworkSe
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val savedMessage = stringResource(R.string.network_saved)
+    var checkAttempt by remember(settings.dnsProvider) { mutableIntStateOf(0) }
+    var checking by remember(settings.dnsProvider) { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    val checkSucceeded = stringResource(R.string.network_dns_check_succeeded)
+
+    LaunchedEffect(settings.dnsProvider, checkAttempt) {
+        if (settings.dnsProvider == DnsProvider.SYSTEM && checkAttempt == 0) return@LaunchedEffect
+        checking = true
+        try {
+            val success = onCheckDns()
+            if (success && checkAttempt > 0) scope.launch { snackbar.showSnackbar(checkSucceeded) }
+        } finally {
+            checking = false
+        }
+    }
+
+    fun save(value: NetworkSettings) {
+        try {
+            onSave(value)
+            saveFailed = false
+            focus.clearFocus()
+            scope.launch { snackbar.showSnackbar(savedMessage) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            DiagnosticLog.record(DiagnosticArea.NETWORK_SETTINGS, error)
+            saveFailed = true
+        }
+    }
 
     Box(Modifier.fillMaxSize().imePadding()) {
         Column(
@@ -69,6 +110,17 @@ internal fun NetworkSettingsScreen(settings: NetworkSettings, onSave: (NetworkSe
             PageHeading(stringResource(R.string.network_settings), stringResource(R.string.network_scope), Icons.Filled.Wifi, onBack = onBack)
             SectionCard(Icons.Filled.Dns, stringResource(R.string.network_dns_title), stringResource(R.string.network_dns_body)) {
                 DnsProviderMenu(provider, onSelect = { provider = it })
+                if (checking) Text(stringResource(R.string.network_dns_checking))
+                if (dnsFailed) {
+                    Text(stringResource(if (settings.dnsProvider == DnsProvider.SYSTEM) R.string.error_network else R.string.error_dns_lookup),
+                        color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { checkAttempt++ }, enabled = !checking,
+                        modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.retry)) }
+                    if (settings.dnsProvider != DnsProvider.SYSTEM) {
+                        TextButton(onClick = { save(settings.copy(dnsProvider = DnsProvider.SYSTEM)) },
+                            modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.network_use_system_dns)) }
+                    }
+                }
             }
             SectionCard(Icons.Filled.Badge, stringResource(R.string.network_user_agent), stringResource(R.string.network_user_agent_body)) {
                 OutlinedTextField(
@@ -90,14 +142,9 @@ internal fun NetworkSettingsScreen(settings: NetworkSettings, onSave: (NetworkSe
                     modifier = Modifier.heightIn(min = Space.target),
                 ) { Text(stringResource(R.string.network_reset_user_agent)) }
             }
+            if (saveFailed) Text(stringResource(R.string.network_save_failed), color = MaterialTheme.colorScheme.error)
             Button(
-                onClick = {
-                    if (draft != null) {
-                        onSave(draft)
-                        focus.clearFocus()
-                        scope.launch { snackbar.showSnackbar(savedMessage) }
-                    }
-                },
+                onClick = { draft?.let(::save) },
                 enabled = draft != null && draft != settings,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
             ) { Text(stringResource(R.string.network_save)) }

@@ -154,14 +154,15 @@ fun AppRoot() {
                 val state by vm.state.collectAsStateWithLifecycleCompat()
                 val continueWatching by vm.continueWatching.collectAsStateWithLifecycleCompat()
                 LaunchedEffect(selectedSource, extensions.catalogRevision) { vm.sourceChanged(extensions.catalogRevision) }
+                val startupDnsError = extensions.activeSource == null && extensions.syncStatus == R.string.error_dns_lookup && !extensions.syncing
                 HomeScreen(
-                    state = state,
+                    state = if (startupDnsError) state.copy(loading = false, refreshing = false, data = null, error = R.string.error_dns_lookup) else state,
                     continueWatching = continueWatching,
                     onMovieClick = { navController.navigateDetail(it.slug) },
                     onResume = { navController.navigateDetail(it.id) },
                     onBrowse = { path, title -> navController.navigateBrowse(path, title) },
                     onSearch = { navController.navigate(Routes.SEARCH) },
-                    onRefresh = vm::refresh,
+                    onRefresh = { if (extensions.activeSource == null) extensionsViewModel.sync() else vm.refresh() },
                     sourceId = selectedSource,
                     sourceOptions = sourceOptions,
                     onSourceSelect = extensionsViewModel::selectSource,
@@ -241,7 +242,9 @@ fun AppRoot() {
 
             composable(Routes.NETWORK_SETTINGS) {
                 val network by container.network.state.collectAsStateWithLifecycleCompat()
-                NetworkSettingsScreen(network, container::saveNetworkSettings) { navController.popBackStack() }
+                val failure by container.dnsFailure.collectAsStateWithLifecycleCompat()
+                NetworkSettingsScreen(network, failure?.provider == network.dnsProvider, container::saveNetworkSettings,
+                    container::checkDns) { navController.popBackStack() }
             }
 
             composable(Routes.EXTENSIONS) {

@@ -2,14 +2,18 @@ package com.moviro.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.HomeData
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
@@ -28,6 +32,11 @@ class HomeViewModel(private val repository: MovieRepository) : ViewModel() {
 
     val continueWatching: StateFlow<List<WatchProgressEntity>> =
         repository.continueWatching()
+            .catch { error ->
+                if (error is CancellationException || error !is Exception) throw error
+                DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+                emit(emptyList())
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var loadJob: kotlinx.coroutines.Job? = null
@@ -59,12 +68,14 @@ class HomeViewModel(private val repository: MovieRepository) : ViewModel() {
                 val data = repository.home(forceRefresh)
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 _state.value = HomeUiState(loading = false, refreshing = false, data = data)
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 _state.value = _state.value.copy(
                     loading = false,
                     refreshing = false,
-                    error = t.userMessage(),
+                    error = error.userMessage(),
                 )
             }
         }

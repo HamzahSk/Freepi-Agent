@@ -4,6 +4,7 @@ data class CsRepositorySnapshot(
     val repository: ExtensionRepository,
     val plugins: List<CsPlugin>? = null,
     val error: String? = null,
+    val dnsFailure: Boolean = false,
 )
 
 data class CsRegisteredPlugin(val plugin: CsPlugin, val repository: ExtensionRepository)

@@ -1,0 +1,116 @@
+package com.moviro.app.core
+
+import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+internal enum class DiagnosticArea {
+    STARTUP, CATALOG, EXTENSIONS, STREAM, PLAYBACK, WATCH_PROGRESS, DOWNLOAD, SUBTITLE, NETWORK_SETTINGS, CRASH,
+    SYSTEM_DNS_CREATE, SYSTEM_DNS_LOOKUP, CLOUDFLARE_DNS_CREATE, CLOUDFLARE_DNS_LOOKUP, GOOGLE_DNS_CREATE, GOOGLE_DNS_LOOKUP,
+    ADGUARD_DNS_CREATE, ADGUARD_DNS_LOOKUP, QUAD9_DNS_CREATE, QUAD9_DNS_LOOKUP,
+}
+
+internal object DiagnosticLog {
+    @Volatile private var writer: DiagnosticWriter? = null
+
+    fun install(external: () -> File?, internalRoot: () -> File) {
+        runCatching {
+            val active = DiagnosticWriter(DiagnosticFiles(external, internalRoot))
+            writer = active
+            val androidHandler = Thread.getDefaultUncaughtExceptionHandler() ?: return
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    active.record(DiagnosticArea.CRASH, error, fatal = true)
+                } finally {
+                    androidHandler.uncaughtException(thread, error)
+                }
+            }
+        }
+    }
+
+    fun record(area: DiagnosticArea, error: Throwable) {
+        if (error !is CancellationException) writer?.record(area, error)
+    }
+}
+
+private class DiagnosticWriter(private val files: DiagnosticFiles) {
+    private val worker = ThreadPoolExecutor(
+        1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(64),
+        { task -> Thread(task, "moviro-diagnostics").apply { isDaemon = true } },
+    )
+
+    fun record(area: DiagnosticArea, error: Throwable, fatal: Boolean = false) {
+        runCatching {
+            val timestamp = Instant.now()
+            if (fatal) worker.queue.clear()
+            val pending = worker.submit { files.append(timestamp, area, error) }
+            if (fatal) {
+                try {
+                    pending.get(150, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
+        }
+    }
+}
+
+internal class DiagnosticFiles(
+    private val external: () -> File?,
+    private val internalRoot: () -> File,
+    private val maxBytes: Int = 128 * 1024,
+) {
+    @Synchronized
+    fun append(timestamp: Instant, area: DiagnosticArea, error: Throwable) {
+        val entry = format(timestamp, area, error).encodeToByteArray().let { bytes ->
+            if (bytes.size <= maxBytes) bytes else bytes.copyOfRange(0, maxBytes - 1) + '\n'.code.toByte()
+        }
+        if (!tryWrite(external, entry)) tryWrite(internalRoot, entry)
+    }
+
+    private fun tryWrite(root: () -> File?, entry: ByteArray): Boolean {
+        return try {
+            val folder = File(root() ?: return false, "logs")
+            write(folder, entry)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun write(folder: File, entry: ByteArray) {
+        if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) throw IOException("Log directory unavailable")
+        val log = File(folder, "moviro.log")
+        if (log.length() + entry.size > maxBytes) {
+            val previous = File(folder, "moviro.log.1")
+            val oldest = File(folder, "moviro.log.2")
+            if (oldest.exists() && !oldest.delete()) throw IOException("Log rotation unavailable")
+            if (previous.exists() && !previous.renameTo(oldest)) throw IOException("Log rotation unavailable")
+            if (!log.renameTo(previous)) throw IOException("Log rotation unavailable")
+        }
+        log.appendBytes(entry)
+    }
+
+    private fun format(timestamp: Instant, area: DiagnosticArea, error: Throwable): String = buildString {
+        append(timestamp).append(' ').append(area.name)
+        generateSequence(error) { it.cause }.take(4).forEachIndexed { depth, cause ->
+            append(if (depth == 0) ' ' else '\n').append(identifier(cause.javaClass.name))
+            cause.stackTrace.take(8).forEach { frame ->
+                append("\n  at ").append(identifier(frame.className)).append('.').append(identifier(frame.methodName))
+                if (frame.lineNumber > 0) append(':').append(frame.lineNumber)
+            }
+        }
+        append('\n')
+    }
+
+    private fun identifier(value: String): String =
+        if (value.length <= 180 && value.matches(IDENTIFIER)) value else "[redacted]"
+
+    private companion object {
+        val IDENTIFIER = Regex("[A-Za-z0-9_.$<>-]+")
+    }
+}

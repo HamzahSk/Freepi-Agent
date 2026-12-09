@@ -4,6 +4,7 @@ package com.moviro.app.ui.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -23,6 +24,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.FilteringMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import com.moviro.app.R
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.PlaybackSettings
@@ -34,7 +37,17 @@ import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.PlayerMetadata
+import com.moviro.app.data.remote.SubtitleOperationException
+import com.moviro.app.data.remote.hasDnsProviderFailure
 import com.moviro.app.data.scrape.StreamRequestHeaders
+import com.moviro.app.data.subtitle.DownloadedSubtitle
+import com.moviro.app.data.subtitle.OnlineSubtitleQuery
+import com.moviro.app.data.subtitle.SubtitleLanguage
+import com.moviro.app.ui.player.ManualSubtitle
+import com.moviro.app.ui.player.ONLINE_SUBTITLE_TRACK_ID
+import com.moviro.app.ui.player.mediaSource
+import com.moviro.app.ui.player.selectTextTrack
+import com.moviro.app.ui.player.validateForPlayback
 import com.moviro.app.ui.player.playbackErrorMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
 import com.moviro.app.ui.player.preferredTracks
@@ -44,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,7 +68,7 @@ import okhttp3.OkHttpClient
 
 data class VideoQuality(val label: String, val height: Int)
 
-data class SubtitleOption(val id: String, val label: String?, val trackNumber: Int = 1)
+data class SubtitleOption(val id: String, val label: String?, val trackNumber: Int = 1, val online: Boolean = false)
 
 data class PlayerUiState(
     val title: String = "",
@@ -77,6 +91,8 @@ data class PlayerUiState(
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
     val selectedSubtitleId: String? = null,
+    val onlineSubtitlesAvailable: Boolean = false,
+    @field:androidx.annotation.StringRes val subtitleNotice: Int? = null,
     @field:androidx.annotation.StringRes val audioWarning: Int? = null,
     val audioOptions: List<SubtitleOption> = emptyList(),
     val selectedAudioId: String? = null,
@@ -115,6 +131,10 @@ class PlayerViewModel(
     private var manualQuality = false
     private var manualVideoHeight: Int? = null
     private var manualAudio = false
+    private var manualSubtitle: ManualSubtitle? = null
+    private var onlineSubtitle: DownloadedSubtitle? = null
+    private data class SubtitleAttachment(val previous: DownloadedSubtitle?, val choice: ManualSubtitle?)
+    private var subtitleAttachment: SubtitleAttachment? = null
     private val desiredHeight get() = if (manualQuality) manualVideoHeight else streamDefaults.videoHeight
 
     private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offlineDownloads != null))
@@ -130,11 +150,16 @@ class PlayerViewModel(
     private var resumePositionMs: Long = 0L
     private var resumeApplied = false
     private var playAfterPrepare = true
-    private var textGroups: List<Tracks.Group> = emptyList()
     private var lastSaveAt = 0L
     private var stoppedForLifecycle = false
 
     private var watchKey: WatchKey? = null
+    private val subtitleSearch = SubtitleSearchSession(
+        viewModelScope, repository::searchSubtitles,
+        { content, result -> repository.downloadSubtitle(content, result).also { it.validateForPlayback() } },
+        ::attachSubtitle,
+    )
+    internal val onlineSubtitleSearch = subtitleSearch.state
 
     init {
         player.addListener(object : Player.Listener {
@@ -145,6 +170,18 @@ class PlayerViewModel(
                     ended = playbackState == Player.STATE_ENDED,
                 )
                 if (playbackState == Player.STATE_READY) {
+                    if (subtitleAttachment != null) {
+                        val available = player.currentTracks.groups.any { group ->
+                            group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any {
+                                group.isTrackSupported(it) && group.getTrackFormat(it).id == ONLINE_SUBTITLE_TRACK_ID
+                            }
+                        }
+                        if (!available) {
+                            DiagnosticLog.record(DiagnosticArea.SUBTITLE, SubtitleOperationException("Online subtitle track was not available in Media3"))
+                            if (restoreSubtitleSource()) return
+                        }
+                        subtitleAttachment = null
+                    }
                     if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
                         !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
                     ) {
@@ -183,8 +220,13 @@ class PlayerViewModel(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (restoreSubtitleSource()) {
+                    DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+                    return
+                }
+                DiagnosticLog.record(DiagnosticArea.PLAYBACK, error)
                 val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-                handlePlaybackFailure(playbackErrorMessage(error.errorCode, httpStatus))
+                handlePlaybackFailure(if (error.hasDnsProviderFailure()) R.string.error_dns_lookup else playbackErrorMessage(error.errorCode, httpStatus))
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -200,7 +242,7 @@ class PlayerViewModel(
         val current = _state.value
         val failed = current.resolved
         val source = current.detail?.sources?.getOrNull(current.sourceIndex)
-        if (playbackVisible.value && failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+        if (message != R.string.error_dns_lookup && playbackVisible.value && failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
             lastPlaybackFailure = message
             rejectedUrls += failed.url
             failed.candidateUrl?.let { rejectedUrls += it }
@@ -216,7 +258,9 @@ class PlayerViewModel(
 
     fun start() {
         if (_state.value.started) return
-        if (offlineDownloads == null) streamDefaults = playbackSettings()
+        val defaults = playbackSettings()
+        streamDefaults = if (offlineDownloads == null) defaults else
+            PlaybackSettings(subtitleMode = defaults.subtitleMode, subtitleLanguage = defaults.subtitleLanguage)
         _state.value = _state.value.copy(started = true)
         if (offlineDownloads != null) loadOffline() else load(_state.value.sourceIndex)
     }
@@ -237,8 +281,9 @@ class PlayerViewModel(
                         override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
                             if (downloads.snapshot().any { it.request.id == slug && it.state in setOf(
                                 androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING,
-                                androidx.media3.exoplayer.offline.Download.STATE_QUEUED) }) 1000L
-                            else super.getRetryDelayMsFor(info)
+                                androidx.media3.exoplayer.offline.Download.STATE_QUEUED) }) {
+                                if (info.errorCount <= 3) 1000L else C.TIME_UNSET
+                            } else super.getRetryDelayMsFor(info)
                     })
                 playbackVisible.first { it }
                 val item = download.request.toMediaItem().buildUpon()
@@ -253,9 +298,12 @@ class PlayerViewModel(
                 player.setMediaSource(factory.createMediaSource(item), resume)
                 player.prepare()
                 player.playWhenReady = playAfterPrepare && !stoppedForLifecycle
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(loadingDetail = false, buffering = false, error = R.string.download_missing)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                DiagnosticLog.record(DiagnosticArea.PLAYBACK, error)
+                _state.value = _state.value.copy(loadingDetail = false, buffering = false, resolved = null, error = R.string.download_missing)
             }
         }
     }
@@ -266,6 +314,7 @@ class PlayerViewModel(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selectTextTrack(Tracks.EMPTY, streamDefaults.subtitleMode, streamDefaults.subtitleLanguage, manualSubtitle).disabled)
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMinVideoSize(0, 0).build()
     }
@@ -274,13 +323,14 @@ class PlayerViewModel(
         _state.value = _state.value.copy(resizeMode = _state.value.resizeMode.next())
     }
 
-    private fun load(index: Int, episodeSlug: String = currentSlug) {
+    private fun load(index: Int, episodeSlug: String = currentSlug, forceRefresh: Boolean = false) {
         loadJob?.cancel()
         progressJob?.cancel()
         _state.value = _state.value.copy(loadingDetail = true, error = null)
         loadJob = viewModelScope.launch {
             try {
-                val detail = repository.playableDetail(repository.detail(episodeSlug))
+                val detail = repository.playableDetail(repository.detail(episodeSlug, forceRefresh))
+                ensureActive()
                 val key = watchKeyFromDetail(detail)
                 watchKey = key
                 lastSaveAt = 0L
@@ -302,12 +352,15 @@ class PlayerViewModel(
                 } else {
                     resolveAndPlay(index.coerceIn(0, detail.sources.lastIndex))
                 }
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                DiagnosticLog.record(DiagnosticArea.PLAYBACK, error)
                 _state.value = _state.value.copy(
                     loadingDetail = false,
                     buffering = false,
-                    error = t.userMessage(),
+                    error = error.userMessage(),
                 )
             }
         }
@@ -324,6 +377,7 @@ class PlayerViewModel(
         val retainCandidates = candidate != null || (preserveFallback && index == _state.value.sourceIndex)
         backgroundSession.release()
         resolveJob?.cancel()
+        rollbackSubtitleAttachment()
         resumeApplied = false
         player.pause()
         player.stop()
@@ -353,14 +407,17 @@ class PlayerViewModel(
                 playbackVisible.first { it }
                 if (!isActive) return@launch
                 _state.value = _state.value.copy(resolving = false, resolved = resolved,
+                    onlineSubtitlesAvailable = !resolved.isLive && repository.canSearchSubtitles(detail.slug),
                     candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
                 prepare(resolved)
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
+                ensureActive()
+                DiagnosticLog.record(DiagnosticArea.PLAYBACK, failure)
                 // A provider may expose several sources; a failed extractor must
                 // not stop playback when another source is still resolvable.
                 val next = index + 1
-                if (playbackVisible.value && failure !is AdultExtensionBlockedException &&
+                if (playbackVisible.value && failure !is AdultExtensionBlockedException && !failure.hasDnsProviderFailure() &&
                     detail.sources.getOrNull(next)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3
                 ) {
                     fallbackCount++
@@ -388,7 +445,7 @@ class PlayerViewModel(
         },
     ))
 
-    private fun prepare(resolved: ResolvedStream) {
+    private fun prepare(resolved: ResolvedStream, positionMs: Long = resumePositionMs, shouldPlay: Boolean = playAfterPrepare) {
         val externalSubtitles = resolved.subtitles.distinctBy { it.url }
             .filterNot { it.url == resolved.url || PlayerMetadata.isManifestUrl(it.url) }
         val subtitles = externalSubtitles.mapIndexed { index, track ->
@@ -418,13 +475,15 @@ class PlayerViewModel(
             val audioItem = MediaItem.Builder().setUri(track.url).setMimeType(track.mimeType).build()
             FilteringMediaSource(mediaSourceFactory(track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
         }
-        val mediaSource = if (audio.isEmpty()) primary else MergingMediaSource(primary, *audio.toTypedArray())
-        player.setMediaSource(mediaSource, resumePositionMs.coerceAtLeast(0))
+        val extras = audio + listOfNotNull(onlineSubtitle?.takeUnless { resolved.isLive }?.mediaSource())
+        val mediaSource = if (extras.isEmpty() && !_state.value.onlineSubtitlesAvailable) primary
+            else MergingMediaSource(primary, *extras.toTypedArray())
+        player.setMediaSource(mediaSource, positionMs.coerceAtLeast(0))
         player.prepare()
-        player.playWhenReady = playAfterPrepare && !stoppedForLifecycle
+        player.playWhenReady = shouldPlay && !stoppedForLifecycle
         _state.value = _state.value.copy(
             buffering = true,
-            positionMs = resumePositionMs,
+            positionMs = positionMs,
         )
     }
 
@@ -432,7 +491,7 @@ class PlayerViewModel(
         applyTrackPreferences(tracks)
         val qualities = LinkedHashMap<Int, VideoQuality>()
         val texts = ArrayList<SubtitleOption>()
-        tracks.groups.forEachIndexed { groupIndex, group ->
+        tracks.groups.forEach { group ->
             if (group.type == C.TRACK_TYPE_VIDEO) {
                 for (i in 0 until group.length) {
                     val format = group.getTrackFormat(i)
@@ -443,7 +502,6 @@ class PlayerViewModel(
                 }
             }
         }
-        textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
         val audio = ArrayList<SubtitleOption>()
         var selectedText: String? = null
         var selectedAudio: String? = null
@@ -451,7 +509,7 @@ class PlayerViewModel(
             if (group.type == C.TRACK_TYPE_TEXT || group.type == C.TRACK_TYPE_AUDIO) {
                 for (i in 0 until group.length) if (group.isTrackSupported(i)) {
                     val format = group.getTrackFormat(i)
-                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language, i + 1)
+                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language, i + 1, format.id == ONLINE_SUBTITLE_TRACK_ID)
                     if (group.type == C.TRACK_TYPE_TEXT) {
                         texts.add(option)
                         if (group.isTrackSelected(i)) selectedText = option.id
@@ -484,6 +542,9 @@ class PlayerViewModel(
             preferredTracks(tracks, C.TRACK_TYPE_AUDIO, mimeType = streamDefaults.audioCodec.mimeType)
                 ?.let(builder::setOverrideForType)
         }
+        val subtitles = selectTextTrack(tracks, streamDefaults.subtitleMode, streamDefaults.subtitleLanguage, manualSubtitle)
+        builder.clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles.disabled)
+        subtitles.override?.let(builder::setOverrideForType)
         val updated = builder.build()
         if (updated != current) player.trackSelectionParameters = updated
     }
@@ -525,7 +586,13 @@ class PlayerViewModel(
         lastSaveAt = now
         val safePosition = if (player.playbackState == Player.STATE_ENDED) duration else position
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            runCatching { repository.saveProgress(key, safePosition, duration, now) }
+            try {
+                repository.saveProgress(key, safePosition, duration, now)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+            }
         }
     }
 
@@ -533,7 +600,8 @@ class PlayerViewModel(
         repository.getProgress(key)
     } catch (cancellation: CancellationException) {
         throw cancellation
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
         null
     }
 
@@ -571,6 +639,7 @@ class PlayerViewModel(
     }
 
     private fun stopFromSession() {
+        subtitleSearch.close()
         resumeOnStart = false
         playAfterPrepare = false
         resolveJob?.cancel()
@@ -642,7 +711,7 @@ class PlayerViewModel(
 
     fun retry() {
         if (offlineDownloads != null) { playAfterPrepare = player.playWhenReady; loadOffline(); return }
-        if (_state.value.detail == null) load(_state.value.sourceIndex)
+        if (_state.value.detail?.sources.isNullOrEmpty()) load(_state.value.sourceIndex, forceRefresh = true)
         else {
             resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
             resolveAndPlay(_state.value.sourceIndex)
@@ -656,21 +725,93 @@ class PlayerViewModel(
     }
 
     fun selectSubtitle(id: String?) {
-        val builder = player.trackSelectionParameters.buildUpon()
-        if (id == null) {
-            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
-        } else {
-            val parts = id.split(":").mapNotNull { it.toIntOrNull() }
-            val group = parts.firstOrNull()?.let { player.currentTracks.groups.getOrNull(it) }
-            if (group != null && parts.size == 2 && group.type == C.TRACK_TYPE_TEXT &&
-                parts[1] in 0 until group.length && group.isTrackSupported(parts[1])) {
-                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1]))
-            }
+        manualSubtitle = if (id == null) ManualSubtitle.Off else {
+            val groupIndex = id.substringBefore(':').toIntOrNull() ?: return
+            val trackIndex = id.substringAfter(':').toIntOrNull() ?: return
+            val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return
+            if (group.type != C.TRACK_TYPE_TEXT || trackIndex !in 0 until group.length || !group.isTrackSupported(trackIndex)) return
+            val format = group.getTrackFormat(trackIndex)
+            if (format.id == ONLINE_SUBTITLE_TRACK_ID) ManualSubtitle.Online
+            else ManualSubtitle.Track(format, group.mediaTrackGroup.id, trackIndex)
         }
-        player.trackSelectionParameters = builder.build()
+        applyTrackPreferences(player.currentTracks)
         _state.value = _state.value.copy(selectedSubtitleId = id)
+    }
+
+    internal fun openSubtitleSearch() {
+        val current = _state.value
+        val detail = current.detail ?: return
+        if (!current.onlineSubtitlesAvailable || current.resolved == null) return
+        if (!repository.canSearchSubtitles(detail.slug)) {
+            _state.value = current.copy(onlineSubtitlesAvailable = false)
+            return
+        }
+        val series = detail.series
+        subtitleSearch.open(detail.slug, OnlineSubtitleQuery(
+            title = (series?.seriesTitle?.takeIf(String::isNotBlank) ?: detail.title).take(OnlineSubtitleQuery.MAX_TITLE_LENGTH),
+            year = detail.year?.toIntOrNull(), season = series?.currentSeason, episode = series?.currentEpisode,
+            languageCode = streamDefaults.subtitleLanguage?.code,
+        ))
+    }
+
+    internal fun editSubtitleQuery(title: String) = subtitleSearch.edit { it.copy(title = title.take(OnlineSubtitleQuery.MAX_TITLE_LENGTH)) }
+    internal fun filterSubtitles(language: SubtitleLanguage?) = subtitleSearch.edit { it.copy(languageCode = language?.code) }
+    internal fun searchSubtitles() = subtitleSearch.submit()
+    internal fun selectOnlineSubtitle(result: com.moviro.app.data.subtitle.OnlineSubtitleResult) = subtitleSearch.select(result)
+    internal fun closeSubtitleSearch() = subtitleSearch.close()
+    internal fun dismissSubtitleNotice() { _state.value = _state.value.copy(subtitleNotice = null) }
+
+    @VisibleForTesting
+    internal fun attachSubtitle(content: String, subtitle: DownloadedSubtitle): Boolean {
+        val current = _state.value
+        val resolved = current.resolved ?: return false
+        if (current.detail?.slug != content || current.resolving || current.error != null ||
+            resolved.isLive || player.currentMediaItem == null || subtitleAttachment != null) return false
+        val position = player.currentPosition
+        val keepPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+        val previousItem = player.currentMediaItem
+        val previous = SubtitleAttachment(onlineSubtitle, manualSubtitle)
+        return try {
+            onlineSubtitle = subtitle
+            manualSubtitle = ManualSubtitle.Online
+            subtitleAttachment = previous
+            prepare(resolved, position, keepPlaying)
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+            if (player.currentMediaItem !== previousItem) restoreSubtitleSource(position, keepPlaying, showNotice = false)
+            else rollbackSubtitleAttachment()
+            false
+        }
+    }
+
+    private fun rollbackSubtitleAttachment() {
+        val previous = subtitleAttachment ?: return
+        subtitleAttachment = null
+        onlineSubtitle = previous.previous
+        if (manualSubtitle == ManualSubtitle.Online) manualSubtitle = previous.choice
+    }
+
+    private fun restoreSubtitleSource(
+        position: Long = player.currentPosition,
+        shouldPlay: Boolean = player.playWhenReady,
+        showNotice: Boolean = true,
+    ): Boolean {
+        if (subtitleAttachment == null) return false
+        val resolved = _state.value.resolved ?: return false
+        rollbackSubtitleAttachment()
+        return try {
+            prepare(resolved, position, shouldPlay)
+            if (showNotice) _state.value = _state.value.copy(subtitleNotice = R.string.subtitle_load_failed)
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+            false
+        }
     }
 
     fun selectAudio(id: String) {
@@ -692,6 +833,10 @@ class PlayerViewModel(
         watchKey = null
         resumeApplied = false
         currentSlug = episodeSlug
+        subtitleSearch.close()
+        onlineSubtitle = null
+        manualSubtitle = null
+        subtitleAttachment = null
         resolveJob?.cancel()
         backgroundSession.release()
         player.stop()
@@ -709,6 +854,7 @@ class PlayerViewModel(
     override fun onCleared() {
         saveProgress(force = true)
         resolveJob?.cancel()
+        subtitleSearch.close()
         backgroundSession.release()
         player.release()
         super.onCleared()

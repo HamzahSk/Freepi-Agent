@@ -141,10 +141,10 @@ class StreamResponseValidator(
             }
             Attempt(status, mime)
         }
-    } catch (_: IOException) {
-        throw NetworkUnavailableException("STREAM_VALIDATION: media request failed")
-    } catch (_: IllegalArgumentException) {
-        throw StreamResolutionException("STREAM_VALIDATION: invalid request metadata")
+    } catch (error: IOException) {
+        throw NetworkUnavailableException("STREAM_VALIDATION: media request failed", error)
+    } catch (error: IllegalArgumentException) {
+        throw StreamResolutionException("STREAM_VALIDATION: invalid request metadata", error)
     }
 
     private fun parseRange(header: String?): ByteRange? {

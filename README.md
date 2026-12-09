@@ -87,6 +87,16 @@ offline queue/cache) is not automatically transferred. Public export paths remai
 under `Download/moviro`. For CI signing, set `ANDROID_KEY_ALIAS` explicitly if the
 keystore uses an alias other than the new default, `moviro`.
 
+## Diagnostics and subtitles
+
+Diagnostic logs are written locally to `Android/data/com.moviro.app/files/logs/`
+or to the app's internal `filesDir/logs` if app-specific external storage is
+unavailable. MoviRo keeps up to three 128 KiB files in each location. The logs
+omit exception messages, URLs, headers and credentials, and are not uploaded.
+
+For optional online subtitles via a verified CloudStream extension, see the
+[Node service and integration contract](docs/SUBTITLE_SERVICE.md).
+
 ## Build and verification
 
 JDK 17 and Android SDK 36 are required. The upstream CloudStream 4.8.0 library

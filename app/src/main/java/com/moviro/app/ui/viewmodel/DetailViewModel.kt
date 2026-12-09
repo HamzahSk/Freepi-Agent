@@ -2,15 +2,20 @@ package com.moviro.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.MovieDetail
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,6 +37,11 @@ class DetailViewModel(
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
 
     val isFavorite: StateFlow<Boolean> = repository.isFavorite(slug)
+        .catch { error ->
+            if (error is CancellationException || error !is Exception) throw error
+            DiagnosticLog.record(DiagnosticArea.CATALOG, error)
+            emit(false)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private var loadJob: kotlinx.coroutines.Job? = null
@@ -44,18 +54,23 @@ class DetailViewModel(
         loadJob = viewModelScope.launch {
             try {
                 val detail = repository.detail(slug, forceRefresh)
+                ensureActive()
                 _state.value = DetailUiState(loading = false, detail = detail, loadingProgress = true)
                 try {
                     repository.observeProgress(detail).collect { progress ->
                         _state.value = _state.value.copy(progress = progress, loadingProgress = false)
                     }
-                } catch (t: Throwable) {
-                    if (t is kotlinx.coroutines.CancellationException) throw t
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    ensureActive()
+                    DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
                     _state.value = _state.value.copy(loadingProgress = false, progressError = R.string.progress_unavailable)
                 }
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(loading = false, error = t.userMessage())
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                ensureActive()
+                DiagnosticLog.record(DiagnosticArea.CATALOG, error)
+                _state.value = _state.value.copy(loading = false, error = error.userMessage())
             }
         }
     }
@@ -63,14 +78,23 @@ class DetailViewModel(
     fun toggleFavorite() {
         val detail = _state.value.detail ?: return
         viewModelScope.launch {
-            runCatching { repository.toggleFavorite(detail) }
+            try { repository.toggleFavorite(detail) }
+            catch (error: Exception) {
+                if (error is CancellationException) throw error
+                DiagnosticLog.record(DiagnosticArea.CATALOG, error)
+            }
         }
     }
 
     fun removeFromHistory() {
         val progress = _state.value.progress ?: return
         viewModelScope.launch {
-            runCatching { repository.markUnwatched(progress.id) }
+            try { repository.markUnwatched(progress.id) }
+            catch (error: Exception) {
+                if (error is CancellationException) throw error
+                DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+                _state.value = _state.value.copy(progressError = R.string.progress_unavailable)
+            }
         }
     }
 }

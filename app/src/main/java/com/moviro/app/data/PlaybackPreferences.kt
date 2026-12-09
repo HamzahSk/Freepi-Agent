@@ -5,6 +5,7 @@ package com.moviro.app.data
 import android.content.Context
 import android.media.MediaCodecList
 import androidx.media3.common.MimeTypes
+import com.moviro.app.data.subtitle.SubtitleLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,12 +22,16 @@ enum class AudioCodec(val mimeType: String?) {
     AC3(MimeTypes.AUDIO_AC3), E_AC3(MimeTypes.AUDIO_E_AC3),
 }
 
+enum class SubtitleMode { AUTOMATIC, OFF, PREFERRED_LANGUAGE }
+
 data class PlaybackSettings(
     val autoPlayInline: Boolean = true,
     val backgroundPlayback: Boolean = false,
     val videoHeight: Int? = null,
     val videoCodec: VideoCodec = VideoCodec.AUTOMATIC,
     val audioCodec: AudioCodec = AudioCodec.AUTOMATIC,
+    val subtitleMode: SubtitleMode = SubtitleMode.AUTOMATIC,
+    val subtitleLanguage: SubtitleLanguage? = null,
 )
 
 class PlaybackPreferences(context: Context) {
@@ -41,6 +46,9 @@ class PlaybackPreferences(context: Context) {
                 ?: VideoCodec.AUTOMATIC,
             audioCodec = AudioCodec.entries.firstOrNull { it.name == preferences.getString("audio_codec", null) }
                 ?: AudioCodec.AUTOMATIC,
+            subtitleMode = SubtitleMode.entries.firstOrNull { it.name == preferences.getString("subtitle_mode", null) }
+                ?: SubtitleMode.AUTOMATIC,
+            subtitleLanguage = SubtitleLanguage.fromCode(preferences.getString("subtitle_language", null)),
         ),
     )
     val state = _state.asStateFlow()
@@ -71,6 +79,16 @@ class PlaybackPreferences(context: Context) {
     fun setAudioCodec(codec: AudioCodec) {
         preferences.edit().putString("audio_codec", codec.name).apply()
         _state.update { it.copy(audioCodec = codec) }
+    }
+
+    fun setSubtitleMode(mode: SubtitleMode) {
+        preferences.edit().putString("subtitle_mode", mode.name).apply()
+        _state.update { it.copy(subtitleMode = mode) }
+    }
+
+    fun setSubtitleLanguage(language: SubtitleLanguage?) {
+        preferences.edit().putString("subtitle_language", language?.code).apply()
+        _state.update { it.copy(subtitleLanguage = language) }
     }
 
     companion object {

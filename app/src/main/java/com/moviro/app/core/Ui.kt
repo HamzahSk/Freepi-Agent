@@ -6,14 +6,15 @@ import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
+import com.moviro.app.data.remote.hasDnsProviderFailure
+import java.io.IOException
 
 @StringRes
-fun Throwable.userMessage(): Int = when (this) {
-    is AdultExtensionBlockedException -> R.string.error_adult_extension_blocked
-    is AccessBlockedException -> R.string.error_blocked
-    is NetworkUnavailableException, is UnknownHostException, is SocketTimeoutException -> R.string.error_network
-    is SourceException, is IllegalStateException -> R.string.error_source
+fun Throwable.userMessage(): Int = when {
+    hasDnsProviderFailure() -> R.string.error_dns_lookup
+    this is AdultExtensionBlockedException -> R.string.error_adult_extension_blocked
+    this is AccessBlockedException -> R.string.error_blocked
+    this is NetworkUnavailableException || this is IOException -> R.string.error_network
+    this is SourceException || this is IllegalStateException -> R.string.error_source
     else -> R.string.error_unexpected
 }

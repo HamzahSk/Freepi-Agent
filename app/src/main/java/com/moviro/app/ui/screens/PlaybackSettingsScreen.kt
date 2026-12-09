@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,8 +15,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moviro.app.R
 import com.moviro.app.data.AudioCodec
 import com.moviro.app.data.PlaybackPreferences
+import com.moviro.app.data.SubtitleMode
 import com.moviro.app.data.VideoCodec
 import com.moviro.app.data.deviceDecoderMimeTypes
+import com.moviro.app.data.subtitle.SubtitleLanguage
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.theme.Space
 
@@ -41,12 +44,18 @@ fun PlaybackSettingsScreen(preferences: PlaybackPreferences, onBack: () -> Unit)
             SettingMenu(R.string.settings_audio_codec, settings.audioCodec.takeIf { it in audioCodecs } ?: AudioCodec.AUTOMATIC,
                 audioCodecs, preferences::setAudioCodec) { stringResource(it.label) }
         }
+        SectionCard(Icons.Filled.Subtitles, stringResource(R.string.subtitles), stringResource(R.string.settings_subtitle_body)) {
+            SettingMenu(R.string.settings_subtitle_mode, settings.subtitleMode, SubtitleMode.entries,
+                preferences::setSubtitleMode) { stringResource(it.label) }
+            SettingMenu(R.string.settings_subtitle_language, settings.subtitleLanguage, listOf(null) + SubtitleLanguage.entries,
+                preferences::setSubtitleLanguage) { stringResource(it?.label ?: R.string.settings_subtitle_no_language) }
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <Value> SettingMenu(
+internal fun <Value> SettingMenu(
     @StringRes title: Int, current: Value, options: List<Value>, onChange: (Value) -> Unit,
     label: @Composable (Value) -> String,
 ) {
@@ -70,6 +79,17 @@ private fun <Value> SettingMenu(
             }
         }
     }
+}
+
+internal val SubtitleLanguage.label: Int get() = when (this) {
+    SubtitleLanguage.INDONESIAN -> R.string.language_indonesian
+    SubtitleLanguage.ENGLISH -> R.string.language_english
+}
+
+private val SubtitleMode.label: Int get() = when (this) {
+    SubtitleMode.AUTOMATIC -> R.string.automatic
+    SubtitleMode.OFF -> R.string.off
+    SubtitleMode.PREFERRED_LANGUAGE -> R.string.settings_subtitle_preferred
 }
 
 private val VideoCodec.label: Int get() = when (this) {

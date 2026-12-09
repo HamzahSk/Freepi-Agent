@@ -30,6 +30,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.json.JSONObject
 import com.moviro.app.R
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
+import kotlinx.coroutines.CancellationException
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.download.OfflineDownloads
 import com.moviro.app.data.local.WatchKey
@@ -63,6 +66,19 @@ internal data class DownloadRow(
 fun DownloadsScreen(store: OfflineDownloads, repository: MovieRepository, onRetry: (String) -> Unit, onPlay: (String) -> Unit) {
     var rows by remember { mutableStateOf(emptyList<DownloadRow>()) }
     var paused by remember { mutableStateOf(store.manager.downloadsPaused) }
+    val indexFailed by store.indexFailed.collectAsStateWithLifecycle()
+    var actionFailed by remember { mutableStateOf(false) }
+    fun changeQueue(action: () -> Unit) {
+        try {
+            action()
+            actionFailed = false
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            DiagnosticLog.record(DiagnosticArea.DOWNLOAD, error)
+            actionFailed = true
+        }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(store, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -80,8 +96,19 @@ fun DownloadsScreen(store: OfflineDownloads, repository: MovieRepository, onRetr
             }
         }
     }
-    DownloadList(rows, paused, onToggleQueue = { if (paused) store.resume() else store.pause() },
-        onPause = store::pause, onResume = store::resume, onRemove = store::remove, onRetry = onRetry, onPlay = onPlay, repository = repository)
+    DownloadList(rows, paused, onToggleQueue = { changeQueue { if (paused) store.resume() else store.pause() } },
+        onPause = { id -> changeQueue { store.pause(id) } }, onResume = { id -> changeQueue { store.resume(id) } },
+        onRemove = { id -> changeQueue { store.remove(id) } }, onRetry = onRetry, onPlay = onPlay, repository = repository,
+        status = {
+            if (indexFailed || actionFailed) Column(Modifier.padding(horizontal = Space.gutter)) {
+                Text(stringResource(if (indexFailed) R.string.download_list_error else R.string.download_action_failed),
+                    color = MaterialTheme.colorScheme.error)
+                if (indexFailed) TextButton(onClick = store::refresh, modifier = Modifier.heightIn(min = Space.target)) {
+                    Text(stringResource(R.string.retry))
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -95,11 +122,13 @@ internal fun DownloadList(
     onRetry: (String) -> Unit,
     onPlay: (String) -> Unit,
     repository: MovieRepository? = null,
+    status: @Composable () -> Unit = {},
 ) {
     var removeId by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         PageHeading(stringResource(R.string.nav_downloads), stringResource(R.string.downloads_subtitle), Icons.Filled.Download,
             modifier = Modifier.padding(Space.gutter))
+        status()
         if (rows.isEmpty()) {
             EmptyState(stringResource(R.string.downloads_empty_body), title = stringResource(R.string.downloads_empty_title), icon = Icons.Filled.Download)
         } else {

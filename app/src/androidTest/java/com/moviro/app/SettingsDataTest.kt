@@ -12,6 +12,7 @@ import com.moviro.app.data.AudioCodec
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.SourceSelection
+import com.moviro.app.data.SubtitleMode
 import com.moviro.app.data.VideoCodec
 import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.cloudstream.CsPlugin
@@ -26,9 +27,15 @@ import com.moviro.app.data.model.HomeData
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.network.DnsProvider
+import com.moviro.app.data.network.NetworkHttp
+import com.moviro.app.data.network.NetworkPreferences
+import com.moviro.app.data.network.NetworkSettings
 import com.moviro.app.data.remote.AdultExtensionBlockedException
+import com.moviro.app.data.remote.DnsResolutionException
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
+import com.moviro.app.data.subtitle.SubtitleLanguage
 import com.moviro.app.ui.viewModelFactory
 import com.moviro.app.ui.viewmodel.ExtensionsViewModel
 import kotlinx.coroutines.Dispatchers
@@ -62,11 +69,33 @@ class SettingsDataTest {
         assertNull(preferences.state.value.videoHeight)
         assertEquals(VideoCodec.AUTOMATIC, preferences.state.value.videoCodec)
         assertEquals(AudioCodec.AUTOMATIC, preferences.state.value.audioCodec)
+        assertEquals(SubtitleMode.AUTOMATIC, preferences.state.value.subtitleMode)
+        assertNull(preferences.state.value.subtitleLanguage)
         preferences.setBackgroundPlayback(true)
         preferences.setVideoHeight(720)
         preferences.setVideoCodec(VideoCodec.HEVC)
         preferences.setAudioCodec(AudioCodec.AAC)
+        preferences.setSubtitleMode(SubtitleMode.PREFERRED_LANGUAGE)
+        preferences.setSubtitleLanguage(SubtitleLanguage.INDONESIAN)
+        assertEquals("id", context.getSharedPreferences("playback_preferences", Context.MODE_PRIVATE).getString("subtitle_language", null))
         assertEquals(preferences.state.value, PlaybackPreferences(context).state.value)
+    }
+
+    @Test fun storedCloudflareFirstLookupHasAndroidSuffixAssetsAndCanSwitchToSystem() = isolated { context ->
+        val saved = NetworkSettings(DnsProvider.CLOUDFLARE, "FixtureAgent/1.0")
+        NetworkPreferences(context).save(saved)
+        val restored = NetworkPreferences(context)
+        assertEquals(saved, restored.state.value)
+        val network = NetworkHttp({ restored.state.value })
+        val failure = withContext(Dispatchers.IO) {
+            assertThrows(DnsResolutionException::class.java) { network.client.dns.lookup("localhost") }
+        }
+        assertEquals("private hosts not resolved", failure.cause?.message)
+        restored.save(saved.copy(dnsProvider = DnsProvider.SYSTEM))
+        network.settingsChanged()
+        assertEquals("FixtureAgent/1.0", restored.state.value.userAgent)
+        assertNull(network.dnsFailure.value)
+        assertTrue(withContext(Dispatchers.IO) { network.client.dns.lookup("localhost").isNotEmpty() })
     }
 
     @Test fun adultPolicyBlocksFreshAndCachedBundlesAndReplacesTheActiveSource() = isolated { context ->

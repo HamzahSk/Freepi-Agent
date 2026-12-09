@@ -30,11 +30,25 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
   dari Picture-in-Picture. Atur kualitas dan preferensi codec saat streaming dimulai.
 - Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache katalog
   dan gambar tanpa menghapus data pustaka, ekstensi, atau unduhan.
+- Atur subtitle awal ke Otomatis, Mati, atau bahasa pilihan. Pilihan manual di
+  pemutar berlaku selama video atau episode yang sama.
+- Simpan log diagnostik lokal yang dibatasi ukurannya tanpa URL lengkap, token,
+  atau cookie. Log tidak diunggah.
+- Pemutar dapat mencari subtitle online jika penyedia CloudStream terverifikasi
+  mendukungnya. Fitur ini tidak tampil pada ekstensi tanpa integrasi tersebut.
 
 ### Changed
 
 - Pengaturan menjadi enam halaman tersendiri untuk tampilan, ekstensi dan sumber,
   streaming dan player, unduhan dan penyimpanan, jaringan, serta kredit dan info.
+
+### Fixed
+
+- Kegagalan inisialisasi atau lookup DNS-over-HTTPS tampil sebagai kesalahan
+  jaringan, bukan force close. Pengaturan Jaringan menyediakan pilihan coba lagi
+  dan beralih ke DNS sistem tanpa mengubah User-Agent.
+- Kegagalan katalog dan persiapan unduhan keluar dari status memuat dan bisa
+  dicoba lagi; kegagalan subtitle online tidak menggantikan subtitle sumber.
 
 ## [2.1.0] - 2026-12-09
 

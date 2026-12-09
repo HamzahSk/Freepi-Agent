@@ -1,4 +1,4 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
 package com.moviro.app.ui.screens
 
@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -233,7 +234,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             com.moviro.app.ui.player.PlayerRotation.Auto -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }
-    val busy = showSpeed || showQuality || showSubtitles || showSources || showEpisodes || scrubbing || state.resolving || state.buffering || state.error != null
+    val subtitleSearch by viewModel.onlineSubtitleSearch.collectAsStateWithLifecycle()
+    LaunchedEffect(inPip) { if (inPip) viewModel.closeSubtitleSearch() }
+    DisposableEffect(viewModel) { onDispose { viewModel.closeSubtitleSearch() } }
+    val busy = showSpeed || showQuality || showSubtitles || subtitleSearch != null || showSources || showEpisodes || scrubbing || state.resolving || state.buffering || state.error != null
     LaunchedEffect(controls.visible, controls.interaction, controls.locked, state.isPlaying, busy) {
         if (controls.visible) {
             delay(3_500)
@@ -289,21 +293,24 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     .padding(Space.lg),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
                     Text(
                         stringResource(R.string.player_unavailable),
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                     )
-                    Spacer(Modifier.height(8.dp))
                     Text(
                         stringResource(playbackError),
                         color = CinemaMuted,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ActionPill(text = stringResource(R.string.retry), icon = Icons.Filled.Refresh) {
                             viewModel.retry()
                         }
@@ -464,7 +471,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                             icon = Icons.Filled.Subtitles,
                             label = stringResource(R.string.subtitle_audio),
                             active = state.selectedSubtitleId != null,
-                            enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1) && !state.resolving,
+                            enabled = (state.subtitleOptions.isNotEmpty() || state.audioOptions.size > 1 || state.onlineSubtitlesAvailable) && !state.resolving,
                         ) { showSubtitles = true }
                         if (!state.offline || state.qualities.isNotEmpty()) ControlIcon(
                             icon = Icons.Filled.HighQuality,
@@ -526,12 +533,24 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
     }
 
     if (showSubtitles) PlaybackDialog(stringResource(R.string.subtitle_audio), onDismiss = { showSubtitles = false }) {
-        Text(stringResource(R.string.subtitles), style = MaterialTheme.typography.titleSmall)
+        val sourceTracks = state.subtitleOptions.filterNot { it.online }
+        Text(stringResource(R.string.subtitle_from_source), style = MaterialTheme.typography.titleSmall)
+        if (sourceTracks.isEmpty()) Text(stringResource(R.string.subtitle_no_source))
         Column(Modifier.selectableGroup()) {
             OptionRow(stringResource(R.string.off), state.selectedSubtitleId == null, { viewModel.selectSubtitle(null) })
-            state.subtitleOptions.forEach { option ->
+            sourceTracks.forEach { option ->
                 OptionRow(option.label ?: stringResource(R.string.track_number, option.trackNumber), option.id == state.selectedSubtitleId, { viewModel.selectSubtitle(option.id) })
             }
+            val onlineTracks = state.subtitleOptions.filter { it.online }
+            if (onlineTracks.isNotEmpty()) Text(stringResource(R.string.subtitle_online_track), style = MaterialTheme.typography.titleSmall)
+            onlineTracks.forEach { option ->
+                OptionRow(option.label ?: stringResource(R.string.track_number, option.trackNumber), option.id == state.selectedSubtitleId,
+                    { viewModel.selectSubtitle(option.id) })
+            }
+        }
+        if (state.onlineSubtitlesAvailable && state.error == null && !state.resolving) {
+            TextButton(onClick = { showSubtitles = false; viewModel.openSubtitleSearch() },
+                modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.subtitle_search_online)) }
         }
         if (state.audioOptions.size > 1) {
             Text(stringResource(R.string.audio), style = MaterialTheme.typography.titleSmall)
@@ -540,6 +559,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     OptionRow(option.label ?: stringResource(R.string.track_number, option.trackNumber), option.id == state.selectedAudioId, { viewModel.selectAudio(option.id) })
                 }
             }
+        }
+    }
+
+    subtitleSearch?.let { search ->
+        SubtitleSearchDialog(search, viewModel::editSubtitleQuery, viewModel::filterSubtitles,
+            viewModel::searchSubtitles, viewModel::selectOnlineSubtitle, viewModel::closeSubtitleSearch)
+    }
+
+    state.subtitleNotice?.let { notice ->
+        PlaybackDialog(stringResource(R.string.subtitles), onDismiss = viewModel::dismissSubtitleNotice) {
+            Text(stringResource(notice), color = MaterialTheme.colorScheme.error)
         }
     }
 
@@ -632,7 +662,7 @@ private fun <T> OptionDialog(title: String, options: List<Pair<T, String>>, sele
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(), state = list) {
             items(options) { (value, label) -> OptionRow(label, value == selected, { onSelect(value) }) }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } })
+    }, confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.close)) } })
 }
 
 @Composable
@@ -659,7 +689,7 @@ private fun speedLabel(speed: Float): String {
 
 /** Dialogs own a separate Window; activity flags alone do not cover track/speed sheets. */
 @Composable
-private fun KeepPlayerDialogImmersive() {
+internal fun KeepPlayerDialogImmersive() {
     val view = androidx.compose.ui.platform.LocalView.current
     val activity = view.context.findActivity()
     val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window

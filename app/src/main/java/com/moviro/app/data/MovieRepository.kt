@@ -1,8 +1,11 @@
 package com.moviro.app.data
 
 import androidx.room.withTransaction
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.TtlCache
 import com.moviro.app.core.SingleFlight
+import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.cloudstream.CsPluginRuntime
 import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.data.cloudstream.ExtensionRepository
@@ -24,10 +27,19 @@ import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.SubtitleOperationException
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.ScrapeLogger
 import com.moviro.app.data.scrape.ScrapeKind
+import com.moviro.app.data.subtitle.OnlineSubtitleQuery
+import com.moviro.app.data.subtitle.OnlineSubtitleResult
+import com.moviro.app.data.subtitle.OnlineSubtitles
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -47,7 +59,28 @@ class MovieRepository(
     private val identitySource: (String) -> String? = { null },
     private val pluginRuntime: CsPluginRuntime? = null,
     private val clearImageCache: () -> Unit = {},
+    subtitleHttp: OkHttpClient? = null,
 ) {
+    private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
+    private fun subtitleProvider(slug: String) = CsIdentity.parseSafe(slug)?.let { pluginRuntime?.subtitleProvider(it) }
+
+    internal fun canSearchSubtitles(slug: String): Boolean = onlineSubtitles != null && subtitleProvider(slug) != null
+
+    internal suspend fun searchSubtitles(slug: String, query: OnlineSubtitleQuery): List<OnlineSubtitleResult> {
+        val provider = subtitleProvider(slug) ?: throw SubtitleOperationException("No verified subtitle provider")
+        val subtitles = onlineSubtitles ?: throw SubtitleOperationException("Online subtitles unavailable")
+        return subtitles.search(provider, query).also {
+            if (subtitleProvider(slug) !== provider) throw SubtitleOperationException("Subtitle provider changed")
+        }
+    }
+
+    internal suspend fun downloadSubtitle(slug: String, result: OnlineSubtitleResult): com.moviro.app.data.subtitle.DownloadedSubtitle {
+        val provider = subtitleProvider(slug) ?: throw SubtitleOperationException("No verified subtitle provider")
+        val subtitles = onlineSubtitles ?: throw SubtitleOperationException("Online subtitles unavailable")
+        return subtitles.download(provider, result).also {
+            if (subtitleProvider(slug) !== provider) throw SubtitleOperationException("Subtitle provider changed")
+        }
+    }
 
     companion object {
         private const val TTL_HOME = 10 * 60_000L
@@ -169,16 +202,16 @@ class MovieRepository(
         return if (playableId == detail.slug) detail else this.detail(playableId)
     }
 
-    suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream {
+    suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = sourceOperation(DiagnosticArea.STREAM) {
         requireContentAllowed(source.sourceId)
-        return streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
+        streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
             streamProvider.resolve(detail, source)
         }.also { requireContentAllowed(source.sourceId) }
     }
 
-    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> {
+    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = sourceOperation(DiagnosticArea.STREAM) {
         requireContentAllowed(source.sourceId)
-        return streamProvider.candidates(detail, source).also { requireContentAllowed(source.sourceId) }
+        streamProvider.candidates(detail, source).also { requireContentAllowed(source.sourceId) }
     }
 
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
@@ -203,7 +236,23 @@ class MovieRepository(
 
     /** Source context is captured before suspension; no global/legacy fallback can replace it. */
     private suspend fun <T> fromCatalog(sourceId: String, block: suspend (CatalogDataSource) -> T): T =
-        block(sourceCatalog(sourceId)).also { requireContentAllowed(sourceId) }
+        sourceOperation(DiagnosticArea.CATALOG) { block(sourceCatalog(sourceId)).also { requireContentAllowed(sourceId) } }
+
+    private suspend inline fun <T> sourceOperation(area: DiagnosticArea, block: () -> T): T = try {
+        block()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        DiagnosticLog.record(area, error)
+        throw when (error) {
+            is SourceException -> error
+            is IOException -> NetworkUnavailableException(cause = error)
+            else -> SourceException("Source operation failed", error)
+        }
+    } catch (error: LinkageError) {
+        DiagnosticLog.record(area, error)
+        throw SourceException("Extension ABI is incompatible", error)
+    }
 
     // ------------------------------------------------------------- library
 
