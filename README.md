@@ -109,3 +109,32 @@ See [the UI/UX audit and verification](docs/UI_UX_AUDIT_2026-12-08.md) for desig
 ```sh
 adb exec-out run-as com.moviro.app cat files/moviro-visuals/id-dark-home.png > id-dark-home.png
 ```
+
+## Releases
+
+Releases are driven by version tags and published by
+`.github/workflows/release.yml`. A release always carries the changelog section,
+the APK and `SHA256SUMS.txt`.
+
+```sh
+# 1. write the section in CHANGELOG.md:  ## [1.1.0] - YYYY-MM-DD
+# 2. tag and push - the workflow builds, verifies and publishes
+git tag v1.1.0 && git push origin v1.1.0
+```
+
+The workflow stamps the version into the build (`-PappVersionName`,
+`-PappVersionCode`), then fails unless the APK declares `com.moviro.app` with
+exactly the tag's `versionName` and `versionCode`. Version mapping lives in the
+[CHANGELOG](CHANGELOG.md) (`vMAJOR.MINOR.PATCH` →
+`versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + ord`, `ord` = pre-release
+ordinal or `99` when stable).
+
+Re-running the workflow manually with an existing tag refreshes that release and
+replaces its assets, which is the way to fix bad notes or a failed upload without
+bumping the version. Pre-releases (`v1.2.0-beta.1`) are detected from the tag
+suffix; sign the build by setting the `ANDROID_KEYSTORE_*` secrets, otherwise it
+falls back to the debug key (the run warns about it).
+
+Helper scripts: `.github/scripts/version-from-tag.sh` (tag → version fields),
+`.github/scripts/release-notes.sh` (CHANGELOG section → release body) and
+`.github/scripts/publish-release.sh` (idempotent `gh release` create/update).

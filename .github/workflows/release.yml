@@ -1,0 +1,336 @@
+name: Release
+
+# Publishes a GitHub Release for MoviRo (com.moviro.app).
+#
+# Push a version tag to cut a release:
+#
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# What happens:
+#   1. the tag is parsed into versionName / versionCode (see
+#      .github/scripts/version-from-tag.sh and the Versioning table in
+#      CHANGELOG.md);
+#   2. the release APK is built with that version stamped in, then checked to
+#      declare com.moviro.app and the exact version/versionCode;
+#   3. release notes are generated from the matching CHANGELOG.md section
+#      (.github/scripts/release-notes.sh) plus APK size, sha256 and build data;
+#   4. the release is created (or refreshed) with the APK and SHA256SUMS.txt
+#      (.github/scripts/publish-release.sh).
+#
+# A missing CHANGELOG.md section, a wrong package id or a version mismatch fails
+# the run instead of publishing.
+#
+# Manual run: pick an existing tag to re-release it (assets are replaced, notes
+# are refreshed) - useful after fixing notes or a broken upload.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release (e.g. v1.0.0)"
+        required: true
+        type: string
+      abi:
+        description: "ABI target"
+        type: choice
+        options: [arm64-v8a, universal, armeabi-v7a, x86_64]
+        default: arm64-v8a
+      draft:
+        description: "Create as draft"
+        required: false
+        default: false
+        type: boolean
+      prerelease:
+        description: "Pre-release flag (auto = from the tag suffix)"
+        type: choice
+        options: [auto, "true", "false"]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  ANDROID_PACKAGE: com.moviro.app
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  ABI: ${{ github.event.inputs.abi || 'arm64-v8a' }}
+
+jobs:
+  build:
+    name: Build ${{ github.event.inputs.abi || 'arm64-v8a' }} APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      prerelease: ${{ steps.prerelease.outputs.value }}
+      apk_name: ${{ steps.apk.outputs.name }}
+      apk_size: ${{ steps.apk.outputs.size_mb }}
+      apk_sha256: ${{ steps.apk.outputs.sha256 }}
+
+    steps:
+      - name: Checkout the tagged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Ensure the tag exists
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::tag '${TAG}' not found. Create and push it first: git tag ${TAG} && git push origin ${TAG}"
+            exit 1
+          fi
+          echo "Releasing $(git rev-list -n1 "refs/tags/${TAG}") as ${TAG}"
+
+      - name: Resolve version from the tag
+        id: version
+        run: bash .github/scripts/version-from-tag.sh "$TAG" --github-output
+
+      - name: Resolve the pre-release flag
+        id: prerelease
+        env:
+          FROM_TAG: ${{ steps.version.outputs.prerelease }}
+          OVERRIDE: ${{ github.event.inputs.prerelease || 'auto' }}
+        run: |
+          set -euo pipefail
+          value="$FROM_TAG"
+          if [ "$OVERRIDE" != "auto" ]; then value="$OVERRIDE"; fi
+          case "$value" in true | false) ;; *) echo "::error::bad prerelease value '$value'"; exit 1 ;; esac
+          echo "value=$value" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$value"
+
+      - name: Check CHANGELOG has this version
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          bash .github/scripts/release-notes.sh \
+            --version "${{ steps.version.outputs.version }}" \
+            --version-code "${{ steps.version.outputs.version_code }}" \
+            --out build/release-notes-check.md
+          head -5 build/release-notes-check.md
+
+      - name: Use a JDK that exists on the runner
+        run: |
+          PIN="/usr/lib/jvm/temurin-17-jdk-amd64"
+          if [ ! -d "$PIN" ]; then
+            echo "::warning::$PIN missing, using JAVA_HOME instead"
+            sed -i '/org\.gradle\.java\.home/d' gradle.properties
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36"
+
+      - name: Decode release keystore (optional)
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/signing"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/signing/release.jks"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/signing/release.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+            echo "ANDROID_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}"
+            echo "ANDROID_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Warn when the build falls back to the debug key
+        run: |
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with the debug key and cannot update a build signed with the release key."
+          fi
+
+      - name: Build release APK
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease \
+            -Pabis="$ABI" \
+            -PappVersionName="${{ steps.version.outputs.version }}" \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}"
+
+      - name: Collect APK
+        id: apk
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          OUT=app/build/outputs/apk/release
+          echo "--- built files ---"
+          find "$OUT" -name '*.apk' -printf '%f  %s bytes\n' | sort
+
+          APK=$(find "$OUT" -name "*${ABI}*.apk" ! -name '*unsigned*' | head -1 || true)
+          if [ -z "$APK" ]; then
+            APK=$(find "$OUT" -name '*.apk' ! -name '*unsigned*' | head -1 || true)
+          fi
+          [ -n "$APK" ] || { echo "::error::no APK produced"; exit 1; }
+
+          mkdir -p dist
+          NAME="moviro-${VERSION}-${ABI}.apk"
+          cp "$APK" "dist/$NAME"
+
+          SIZE_MB=$(( $(stat -c%s "dist/$NAME") / 1024 / 1024 ))
+          {
+            echo "name=$NAME"
+            echo "size_mb=$SIZE_MB"
+            echo "sha256=$(sha256sum "dist/$NAME" | cut -d' ' -f1)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Verify package id, version and signature
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          APK="dist/${{ steps.apk.outputs.name }}"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          [ -n "$BT" ] || { echo "::error::no Android build-tools"; exit 1; }
+
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          echo "$BADGING" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
+
+          PKG=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          VNAME=$(printf '%s\n' "$BADGING" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")
+          VCODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionCode='\([^']*\)'.*/\1/p")
+
+          echo "package=$PKG versionName=$VNAME versionCode=$VCODE"
+          [ "$PKG" = "$ANDROID_PACKAGE" ] || { echo "::error::APK package '$PKG' != $ANDROID_PACKAGE"; exit 1; }
+          [ "$VNAME" = "$VERSION" ] || { echo "::error::APK versionName '$VNAME' != $VERSION"; exit 1; }
+          [ "$VCODE" = "$VERSION_CODE" ] || { echo "::error::APK versionCode '$VCODE' != $VERSION_CODE"; exit 1; }
+
+          "$BT/apksigner" verify --print-certs "$APK" | head -20
+          echo "signature and version metadata OK"
+
+      - name: Write checksums
+        run: |
+          set -euo pipefail
+          ( cd dist && sha256sum *.apk > SHA256SUMS.txt )
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: moviro-release-${{ steps.version.outputs.version }}-${{ env.ABI }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build summary
+        run: |
+          {
+            echo "### Build ready"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| tag | \`${{ steps.version.outputs.tag }}\` |"
+            echo "| version name | \`${{ steps.version.outputs.version }}\` |"
+            echo "| version code | \`${{ steps.version.outputs.version_code }}\` |"
+            echo "| pre-release | \`${{ steps.prerelease.outputs.value }}\` |"
+            echo "| abi | \`${{ env.ABI }}\` |"
+            echo "| file | \`${{ steps.apk.outputs.name }}\` |"
+            echo "| size | ${{ steps.apk.outputs.size_mb }} MB |"
+            echo "| sha256 | \`${{ steps.apk.outputs.sha256 }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: moviro-release-${{ needs.build.outputs.version }}-${{ env.ABI }}
+          path: dist
+
+      - name: Generate release notes from CHANGELOG
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+          APK_NAME: ${{ needs.build.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/release-notes.sh \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --version-code "$VERSION_CODE" \
+            --abi "$ABI" \
+            --apk "dist/$APK_NAME" \
+            --out release-notes.md
+          echo "--- notes preview ---"
+          sed -n '1,40p' release-notes.md
+
+      - name: Create or refresh the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          DRAFT: ${{ github.event.inputs.draft || 'false' }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/publish-release.sh \
+            --tag "$TAG" \
+            --title "MoviRo ${VERSION} (build ${VERSION_CODE})" \
+            --notes-file release-notes.md \
+            --assets dist \
+            --draft "$DRAFT" \
+            --prerelease "$PRERELEASE" | tee publish.log
+          url=$(grep -o 'https://[^ ]*releases/tag/[^ ]*' publish.log | tail -1 || true)
+          {
+            echo "### Release published"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| tag | \`${TAG}\` |"
+            echo "| version | \`${VERSION}\` (code \`${VERSION_CODE}\`) |"
+            echo "| pre-release | \`${PRERELEASE}\` |"
+            echo "| draft | \`${DRAFT}\` |"
+            echo "| asset | \`${{ needs.build.outputs.apk_name }}\` |"
+            echo "| sha256 | \`${{ needs.build.outputs.apk_sha256 }}\` |"
+            if [ -n "$url" ]; then echo "| release | $url |"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release notes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moviro-release-notes-${{ needs.build.outputs.version }}
+          path: |
+            release-notes.md
+            publish.log
+          if-no-files-found: warn
+          retention-days: 30

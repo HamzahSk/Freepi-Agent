@@ -9,12 +9,17 @@ android {
     namespace = "com.moviro.app"
     compileSdk = 36
 
+    // Release CI stamps the version from the git tag (v1.0.0 -> 1.0.0).
+    // Local builds fall back to the defaults below.
+    val appVersionName = (project.findProperty("appVersionName") as String?)?.takeUnless(String::isBlank) ?: "1.0.0"
+    val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+
     defaultConfig {
         applicationId = "com.moviro.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
