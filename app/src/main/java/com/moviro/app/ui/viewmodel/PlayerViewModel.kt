@@ -39,9 +39,11 @@ import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.PlayerMetadata
+import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SubtitleOperationException
 import com.moviro.app.data.remote.hasDnsProviderFailure
 import com.moviro.app.data.scrape.StreamRequestHeaders
+import com.moviro.app.data.scrape.preferredStreamFailure
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
 import com.moviro.app.data.subtitle.SubtitleSearchHit
@@ -51,7 +53,7 @@ import com.moviro.app.ui.player.SOURCE_SUBTITLE_TRACK_PREFIX
 import com.moviro.app.ui.player.mediaSource
 import com.moviro.app.ui.player.selectTextTrack
 import com.moviro.app.ui.player.validateForPlayback
-import com.moviro.app.ui.player.playbackErrorMessage
+import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
 import com.moviro.app.ui.player.preferredTracks
 import com.moviro.app.ui.player.streamResolutionMessage
@@ -151,6 +153,7 @@ class PlayerViewModel(
 
     private var currentSlug = slug
     private val rejectedUrls = mutableSetOf<String>()
+    private val resolutionFailures = mutableListOf<SourceException>()
     private var fallbackCount = 0
     private var lastPlaybackFailure: Int? = null
     private var resolveJob: Job? = null
@@ -190,7 +193,7 @@ class PlayerViewModel(
                             if (restoreSubtitleSource()) return
                         }
                         subtitleAttachment = null
-                        if (available && pending.save) saveOfflineSubtitle()
+                        if (available && pending.save && manualSubtitle == ManualSubtitle.Online) saveOfflineSubtitle()
                     }
                     if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
                         !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
@@ -236,7 +239,7 @@ class PlayerViewModel(
                 }
                 DiagnosticLog.record(DiagnosticArea.PLAYBACK, error)
                 val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-                handlePlaybackFailure(if (error.hasDnsProviderFailure()) R.string.error_dns_lookup else playbackErrorMessage(error.errorCode, httpStatus))
+                handlePlaybackFailure(error.playbackMessage(httpStatus))
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -252,7 +255,9 @@ class PlayerViewModel(
         val current = _state.value
         val failed = current.resolved
         val source = current.detail?.sources?.getOrNull(current.sourceIndex)
-        if (message != R.string.error_dns_lookup && playbackVisible.value && failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+        if (message !in setOf(R.string.error_dns_init, R.string.error_dns_lookup, R.string.error_network, R.string.error_tls) &&
+            playbackVisible.value && failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3
+        ) {
             lastPlaybackFailure = message
             rejectedUrls += failed.url
             failed.candidateUrl?.let { rejectedUrls += it }
@@ -375,6 +380,7 @@ class PlayerViewModel(
         if (index !in detail.sources.indices) return
         if (!preserveFallback) {
             rejectedUrls.clear()
+            resolutionFailures.clear()
             fallbackCount = 0
             lastPlaybackFailure = null
         }
@@ -418,22 +424,27 @@ class PlayerViewModel(
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 ensureActive()
-                DiagnosticLog.record(DiagnosticArea.PLAYBACK, failure)
                 // A provider may expose several sources; a failed extractor must
                 // not stop playback when another source is still resolvable.
                 val next = index + 1
                 if (playbackVisible.value && failure !is AdultExtensionBlockedException && !failure.hasDnsProviderFailure() &&
                     detail.sources.getOrNull(next)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3
                 ) {
+                    if (failure is SourceException) resolutionFailures += failure
+                    DiagnosticLog.record(DiagnosticArea.PLAYBACK, failure)
                     fallbackCount++
                     resolveAndPlay(next, preserveFallback = true)
                     return@launch
                 }
+                val reported = if (failure is SourceException && failure !is AdultExtensionBlockedException && resolutionFailures.isNotEmpty()) {
+                    preferredStreamFailure(resolutionFailures + failure)
+                } else failure
+                DiagnosticLog.record(DiagnosticArea.PLAYBACK, reported)
                 _state.value = _state.value.copy(
                     resolving = false,
                     buffering = false,
                     resolved = null,
-                    error = streamResolutionMessage(failure, lastPlaybackFailure),
+                    error = streamResolutionMessage(reported, lastPlaybackFailure),
                 )
             }
         }
@@ -733,9 +744,12 @@ class PlayerViewModel(
 
     fun retry() {
         if (offline) { playAfterPrepare = player.playWhenReady; loadOffline(); return }
+        repository.invalidateStreamResolution()
         if (_state.value.detail?.sources.isNullOrEmpty()) load(_state.value.sourceIndex, forceRefresh = true)
         else {
-            resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
+            if (player.currentMediaItem != null) {
+                resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
+            }
             resolveAndPlay(_state.value.sourceIndex)
         }
     }
@@ -769,10 +783,11 @@ class PlayerViewModel(
             title = (detail?.series?.seriesTitle?.takeIf(String::isNotBlank) ?: current.title).take(OnlineSubtitleQuery.MAX_TITLE_LENGTH),
             year = detail?.year?.toIntOrNull(), season = watchKey?.season, episode = watchKey?.episode,
         )
-        subtitleSearch.open(subtitleContentId(), query.copy(languageCode = streamDefaults.subtitleLanguage?.code))
+        val identity = download?.subtitleIdentity ?: detail?.slug ?: currentSlug
+        subtitleSearch.open(subtitleContentId(), query.copy(languageCode = streamDefaults.subtitleLanguage?.code), identity)
     }
 
-    private fun subtitleContentId() = offlinePlayback?.key?.id ?: _state.value.detail?.slug ?: currentSlug
+    private fun subtitleContentId() = offlinePlayback?.key?.let { it.downloadId ?: it.id } ?: _state.value.detail?.slug ?: currentSlug
 
     internal fun editSubtitleQuery(change: (OnlineSubtitleQuery) -> OnlineSubtitleQuery) = subtitleSearch.edit {
         val edited = change(it)

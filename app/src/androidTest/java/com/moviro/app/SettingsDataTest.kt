@@ -88,14 +88,14 @@ class SettingsDataTest {
         assertEquals(saved, restored.state.value)
         val network = NetworkHttp({ restored.state.value })
         val failure = withContext(Dispatchers.IO) {
-            assertThrows(DnsResolutionException::class.java) { network.client.dns.lookup("localhost") }
+            assertThrows(DnsResolutionException::class.java) { network.client.newBuilder().build().dns.lookup("localhost") }
         }
         assertEquals("private hosts not resolved", failure.cause?.message)
         restored.save(saved.copy(dnsProvider = DnsProvider.SYSTEM))
         network.settingsChanged()
         assertEquals("FixtureAgent/1.0", restored.state.value.userAgent)
         assertNull(network.dnsFailure.value)
-        assertTrue(withContext(Dispatchers.IO) { network.client.dns.lookup("localhost").isNotEmpty() })
+        assertTrue(withContext(Dispatchers.IO) { network.client.newBuilder().build().dns.lookup("localhost").isNotEmpty() })
     }
 
     @Test fun adultPolicyBlocksFreshAndCachedBundlesAndReplacesTheActiveSource() = isolated { context ->

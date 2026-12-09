@@ -3,9 +3,9 @@ package com.moviro.app.ui.viewmodel
 import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.userMessage
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SubtitleProviderUnavailableException
-import com.moviro.app.data.remote.hasDnsProviderFailure
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
 import com.moviro.app.data.subtitle.SubtitleSearchHit
@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 internal data class SubtitleSearchState(
     val content: String,
     val query: OnlineSubtitleQuery,
+    val identity: String = content,
     val results: List<SubtitleSearchHit> = emptyList(),
     val searching: Boolean = false,
     val searched: Boolean = false,
@@ -39,10 +40,10 @@ internal class SubtitleSearchSession(
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
 
-    fun open(content: String, query: OnlineSubtitleQuery) {
+    fun open(content: String, query: OnlineSubtitleQuery, identity: String = content) {
+        if (mutableState.value?.let { it.content == content && it.identity == identity } == true) return
         close()
-        mutableState.value = SubtitleSearchState(content, query)
-        submit()
+        mutableState.value = SubtitleSearchState(content, query, identity)
     }
 
     fun edit(change: (OnlineSubtitleQuery) -> OnlineSubtitleQuery) {
@@ -50,25 +51,28 @@ internal class SubtitleSearchSession(
         val edited = change(current.query)
         if (edited == current.query) return
         operation?.cancel()
-        mutableState.value = SubtitleSearchState(current.content, edited)
+        operation = null
+        mutableState.value = SubtitleSearchState(current.content, edited, current.identity)
     }
 
     fun submit() {
         val current = mutableState.value ?: return
         if (current.query.title.isBlank() || current.searching || current.downloadingId != null) return
         operation?.cancel()
-        val request = SubtitleSearchState(current.content, current.query, searching = true)
+        val request = SubtitleSearchState(current.content, current.query, current.identity, searching = true)
         mutableState.value = request
         operation = scope.launch {
             try {
-                val results = search(request.content, request.query)
+                val results = search(request.identity, request.query)
                 ensureActive()
+                if (mutableState.value !== request) return@launch
                 mutableState.value = request.copy(results = results, searching = false, searched = true)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ensureActive()
-                DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+                if (mutableState.value !== request) return@launch
+                recordFailure(error)
                 mutableState.value = request.copy(searching = false, searchError = error.messageFor(R.string.subtitle_search_failed))
             }
         }
@@ -83,13 +87,15 @@ internal class SubtitleSearchSession(
             try {
                 val subtitle = download(result)
                 ensureActive()
+                if (mutableState.value !== request) return@launch
                 if (attach(current.content, subtitle)) mutableState.value = null
                 else mutableState.value = request.copy(downloadingId = null, downloadError = R.string.subtitle_load_failed, failedDownload = result)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ensureActive()
-                DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+                if (mutableState.value !== request) return@launch
+                recordFailure(error)
                 mutableState.value = request.copy(downloadingId = null, failedDownload = result, downloadError =
                     error.messageFor(R.string.subtitle_load_failed))
             }
@@ -104,8 +110,16 @@ internal class SubtitleSearchSession(
 
     private fun Throwable.messageFor(default: Int): Int = when {
         this is SubtitleProviderUnavailableException -> R.string.subtitle_provider_unavailable
-        this is NetworkUnavailableException && !hasDnsProviderFailure() -> R.string.subtitle_network_required
-        hasDnsProviderFailure() -> R.string.error_dns_lookup
-        else -> default
+        else -> when (val message = userMessage()) {
+            R.string.error_network -> R.string.subtitle_network_required
+            R.string.error_source, R.string.error_unexpected -> default
+            else -> message
+        }
+    }
+
+    private fun recordFailure(error: Exception) {
+        if (error !is SubtitleProviderUnavailableException && !(error is NetworkUnavailableException && error.cause == null)) {
+            DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+        }
     }
 }

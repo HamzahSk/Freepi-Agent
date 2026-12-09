@@ -4,21 +4,68 @@ import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.NetworkTimeoutException
+import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.causes
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Test
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 class StreamResponseValidatorTest {
     private fun item(url: String) = StreamCandidate(
         "Server", "Test", url, 720, "video/mp4",
         mapOf("Referer" to "https://site.test/detail", "Origin" to "https://site.test", "Cookie" to "signed=value"),
     )
+
+    @Test fun `empty and malformed media links fail before an HTTP request`() = runBlocking {
+        val validator = StreamResponseValidator(OkHttpClient.Builder().addInterceptor { error("Unexpected request") }.build())
+        val empty = runCatching { validator.resolve(emptyList()) }.exceptionOrNull() as StreamResolutionException
+        assertEquals(StreamFailure.NO_LINKS, empty.reason)
+        listOf("https:////fixture.test/video", "https://fixture.test:bad/video", "javascript:fixture", "https://@fixture.test/").forEach { url ->
+            val failure = runCatching { validator.resolve(listOf(item(url))) }.exceptionOrNull() as StreamResolutionException
+            assertEquals(StreamFailure.INVALID_URL, failure.reason)
+        }
+    }
+
+    @Test fun `HTTP failures retain status codes without retrying denied or missing media`() = runBlocking {
+        MockWebServer().use { server ->
+            val validator = StreamResponseValidator()
+            for (status in listOf(401, 403, 404, 500, 503)) {
+                server.enqueue(MockResponse().setResponseCode(status))
+                val error = runCatching { validator.resolve(listOf(item(server.url("/media").toString()))) }.exceptionOrNull()
+                if (status in listOf(401, 403)) assertEquals(status, (error as AccessBlockedException).httpStatus)
+                else {
+                    assertEquals(StreamFailure.HTTP_STATUS, (error as StreamResolutionException).reason)
+                    assertEquals(status, error.httpStatus)
+                }
+            }
+            assertEquals(5, server.requestCount)
+        }
+    }
+
+    @Test fun `probes are bounded and retain a DNS failure across rejected candidates`() = runBlocking {
+        val result = UnknownHostException("Fixture resolution failure")
+        var attempts = 0
+        val validator = StreamResponseValidator(OkHttpClient.Builder().addInterceptor { chain ->
+            attempts++
+            if (attempts == 1) throw result
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(404).message("Not found").body("".toResponseBody()).build()
+        }.build())
+        val candidates = (1..MAX_STREAM_PROBES + 1).map { item("https://fixture.test/$it") }
+        val error = runCatching { validator.resolve(candidates) }.exceptionOrNull() as NetworkUnavailableException
+        assertTrue(error.causes().any { it === result })
+        assertEquals(MAX_STREAM_PROBES, attempts)
+        assertEquals(MAX_STREAM_PROBES - 1, error.causes().first { it.suppressed.isNotEmpty() }.suppressed.size)
+    }
 
     @Test fun `HTML candidate is rejected and next stream is validated with original headers`() = runBlocking {
         MockWebServer().use { server ->
@@ -70,7 +117,7 @@ class StreamResponseValidatorTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/x-mpegURL").setBody("{\"url\":\"movie.m3u8\"}"))
             val error = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/verify").toString()))) }.exceptionOrNull()
-            assertTrue(error is StreamResolutionException)
+            assertEquals(StreamFailure.UNSUPPORTED_MANIFEST, (error as StreamResolutionException).reason)
             assertEquals(1, server.requestCount)
         }
     }
@@ -79,7 +126,7 @@ class StreamResponseValidatorTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<MPD><Period><AdaptationSet><ContentProtection/><Representation/></AdaptationSet></Period></MPD>"))
             val error = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/movie.mpd").toString()))) }.exceptionOrNull()
-            assertTrue(error?.message.orEmpty().contains("DRM"))
+            assertEquals(StreamFailure.DRM, (error as StreamResolutionException).reason)
         }
     }
 
@@ -156,6 +203,19 @@ class StreamResponseValidatorTest {
         }
     }
 
+    @Test fun `manifest still partial after the plain probe fails closed`() = runBlocking {
+        MockWebServer().use { server ->
+            val prefix = "#EXTM3U\n#EXTINF:4,\nsegment.ts\n"
+            repeat(2) {
+                server.enqueue(MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${prefix.length - 1}/${prefix.length + 20}").setBody(prefix))
+            }
+            val error = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/manifest").toString()))) }.exceptionOrNull()
+            assertEquals(StreamFailure.UNSUPPORTED_MANIFEST, (error as StreamResolutionException).reason)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
     @Test fun `redirected DASH is recognized without replacing the extension entry URL`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/asset"))
@@ -179,7 +239,7 @@ class StreamResponseValidatorTest {
 
             val client = OkHttpClient.Builder().addInterceptor { throw SocketTimeoutException() }.build()
             val timeout = runCatching { StreamResponseValidator(client).resolve(candidates) }.exceptionOrNull()
-            assertTrue(timeout is NetworkUnavailableException)
+            assertTrue(timeout is NetworkTimeoutException)
         }
     }
 

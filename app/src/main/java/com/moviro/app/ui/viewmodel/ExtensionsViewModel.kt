@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
-import com.moviro.app.data.remote.hasDnsProviderFailure
+import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.SourceSelection
 import com.moviro.app.data.cloudstream.CsPluginRuntime.Status
@@ -59,8 +59,7 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
 
     fun sync(force: Boolean = true) = runOperation(
         busyState = { copy(syncing = true) },
-        onError = { error -> _state.update { it.copy(syncStatus =
-            if (error.hasDnsProviderFailure()) R.string.error_dns_lookup else R.string.registry_failed) } },
+        onError = { error -> _state.update { it.copy(syncStatus = error.registryMessage(R.string.registry_failed)) } },
     ) { publish(repository.syncExtensions(force)) }
 
     fun clearCache() = runOperation(
@@ -79,7 +78,8 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
     fun addRepository(url: String) = runOperation(
         busyState = { copy(verifying = true, addError = null) },
         onError = { error ->
-            _state.update { it.copy(addError = (error as? RepositoryInputException)?.reason?.label() ?: R.string.repo_add_failed) }
+            _state.update { it.copy(addError = (error as? RepositoryInputException)?.reason?.label()
+                ?: error.registryMessage(R.string.repo_add_failed)) }
         },
     ) {
         publish(repository.addExtensionRepository(url))
@@ -149,8 +149,7 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
             updated.lastRefreshError == null -> R.string.registry_current
             updated.repositories.any { it.plugins != null && it.error == null } -> R.string.registry_partial
             updated.repositories.any { it.plugins != null } -> R.string.registry_cached
-            updated.repositories.any { it.dnsFailure } -> R.string.error_dns_lookup
-            else -> R.string.registry_failed
+            else -> updated.lastRefreshError.registryMessage(R.string.registry_failed)
         }
         _state.update {
             it.copy(
@@ -187,6 +186,12 @@ class ExtensionsViewModel(private val repository: MovieRepository) : ViewModel()
             }
         }
     }
+}
+
+@StringRes
+private fun Throwable.registryMessage(@StringRes fallback: Int): Int = when (val message = userMessage()) {
+    R.string.error_source, R.string.error_unexpected -> fallback
+    else -> message
 }
 
 @StringRes

@@ -92,7 +92,7 @@ fun SearchScreen(
         Spacer(Modifier.height(8.dp))
 
         when {
-            state.loading -> MovieGridSkeleton(stringResource(R.string.search_loading))
+            state.loading && state.items.isEmpty() -> MovieGridSkeleton(stringResource(R.string.search_loading))
             state.error != null && state.items.isEmpty() -> ErrorState(state.error, onSubmit)
             state.query.trim().length < 2 -> SearchSuggestions(onPick = onQueryChange)
             state.searched && state.items.isEmpty() -> EmptyState(
@@ -103,9 +103,9 @@ fun SearchScreen(
                 onMovieClick = onMovieClick,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 footer = {
-                    state.error?.let { Text(stringResource(it), color = TextSecondary, modifier = Modifier.padding(Space.gutter)) }
+                    state.error?.let { CatalogRetryFooter(it, onSubmit) }
                     GridFooter(
-                        loadingMore = state.loadingMore,
+                        loadingMore = state.loadingMore || state.loading,
                         hasMore = state.hasMore,
                         onLoadMore = onLoadMore,
                     )

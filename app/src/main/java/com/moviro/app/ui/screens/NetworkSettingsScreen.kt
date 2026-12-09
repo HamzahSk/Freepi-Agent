@@ -48,11 +48,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.userMessage
 import com.moviro.app.data.network.DEFAULT_USER_AGENT
 import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.network.MAX_USER_AGENT_LENGTH
 import com.moviro.app.data.network.NetworkSettings
 import com.moviro.app.data.network.normalizeUserAgent
+import com.moviro.app.data.remote.DnsResolutionException
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.theme.Space
@@ -63,9 +65,9 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun NetworkSettingsScreen(
     settings: NetworkSettings,
-    dnsFailed: Boolean,
+    dnsFailure: DnsResolutionException?,
     onSave: (NetworkSettings) -> Unit,
-    onCheckDns: suspend (Long) -> Boolean?,
+    onCheckDns: suspend (Long) -> Result<Unit>?,
     onBack: () -> Unit,
 ) {
     var provider by rememberSaveable(settings.dnsProvider) { mutableStateOf(settings.dnsProvider) }
@@ -78,7 +80,7 @@ internal fun NetworkSettingsScreen(
     val savedMessage = stringResource(R.string.network_saved)
     var checkAttempt by remember(settings.dnsRevision) { mutableIntStateOf(0) }
     var checking by remember(settings.dnsRevision, checkAttempt) { mutableStateOf(true) }
-    var checkResult by remember(settings.dnsRevision, checkAttempt) { mutableStateOf<Boolean?>(null) }
+    var checkResult by remember(settings.dnsRevision, checkAttempt) { mutableStateOf<Result<Unit>?>(null) }
     var saveFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.dnsRevision, checkAttempt) {
@@ -111,11 +113,12 @@ internal fun NetworkSettingsScreen(
             SectionCard(Icons.Filled.Dns, stringResource(R.string.network_dns_title), stringResource(R.string.network_dns_body)) {
                 DnsProviderMenu(provider, onSelect = { provider = it })
                 Text(stringResource(R.string.network_dns_active, stringResource(settings.dnsProvider.label)))
-                val failed = checkResult == false || dnsFailed
+                val problem = checkResult?.exceptionOrNull()?.takeUnless { it is DnsResolutionException } ?: dnsFailure
+                val failed = problem != null
                 val status = when {
                     checking -> R.string.network_dns_checking
-                    failed -> if (settings.dnsProvider == DnsProvider.SYSTEM) R.string.error_network else R.string.error_dns_lookup
-                    checkResult == true -> R.string.network_dns_check_succeeded
+                    problem != null -> problem.userMessage()
+                    checkResult?.isSuccess == true -> R.string.network_dns_check_succeeded
                     else -> null
                 }
                 status?.let {

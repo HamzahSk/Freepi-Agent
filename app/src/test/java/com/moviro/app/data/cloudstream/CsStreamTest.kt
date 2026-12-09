@@ -20,6 +20,7 @@ import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.scrape.StreamResponseValidator
 import com.moviro.app.data.scrape.mp4Fixture
 import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.StreamFailure
 
 /**
  * End-to-end mapping of `loadLinks` -> candidates -> response validation.
@@ -244,7 +245,9 @@ class CsStreamTest {
         try {
             catalog(provider).resolve(detail(), source())
             fail("an empty loadLinks result must not resolve")
-        } catch (_: StreamResolutionException) { }
+        } catch (error: StreamResolutionException) {
+            assertEquals(StreamFailure.NO_LINKS, error.reason)
+        }
     }
 
     @Test fun resolutionDeadlineReportsNetworkFailureWithoutSwallowingCallerCancellation(): Unit = runBlocking {

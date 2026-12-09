@@ -1,5 +1,8 @@
 package com.moviro.app.core
 
+import com.moviro.app.data.remote.AccessBlockedException
+import com.moviro.app.data.remote.HttpResponseException
+import com.moviro.app.data.remote.StreamResolutionException
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.IOException
@@ -99,12 +102,28 @@ internal class DiagnosticFiles(
         append(timestamp).append(' ').append(area.name)
         generateSequence(error) { it.cause }.take(4).forEachIndexed { depth, cause ->
             append(if (depth == 0) ' ' else '\n').append(identifier(cause.javaClass.name))
+            appendDetails(cause)
             cause.stackTrace.take(8).forEach { frame ->
                 append("\n  at ").append(identifier(frame.className)).append('.').append(identifier(frame.methodName))
                 if (frame.lineNumber > 0) append(':').append(frame.lineNumber)
             }
+            cause.suppressed.take(7).forEach { rejected ->
+                append("\n  rejected ").append(identifier(rejected.javaClass.name))
+                appendDetails(rejected)
+            }
         }
         append('\n')
+    }
+
+    private fun StringBuilder.appendDetails(error: Throwable) {
+        if (error is StreamResolutionException) append(' ').append(error.reason.name)
+        val status = when (error) {
+            is StreamResolutionException -> error.httpStatus
+            is AccessBlockedException -> error.httpStatus
+            is HttpResponseException -> error.status
+            else -> null
+        }
+        if (status != null && status in 100..599) append(" HTTP ").append(status)
     }
 
     private fun identifier(value: String): String =

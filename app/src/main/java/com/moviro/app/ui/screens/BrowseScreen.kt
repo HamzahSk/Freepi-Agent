@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -120,7 +121,7 @@ fun BrowseScreen(
         Spacer(Modifier.height(6.dp))
 
         when {
-            state.loading -> MovieGridSkeleton(stringResource(R.string.browse_loading, title))
+            state.loading && state.items.isEmpty() -> MovieGridSkeleton(stringResource(R.string.browse_loading, title))
             state.error != null && state.items.isEmpty() -> ErrorState(state.error, onRetry)
             state.empty -> EmptyState(stringResource(R.string.browse_empty))
             visibleItems.isEmpty() && query.isNotBlank() -> Column {
@@ -132,15 +133,23 @@ fun BrowseScreen(
                 onMovieClick = onMovieClick,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 footer = {
-                    state.error?.let { Text(stringResource(it), color = TextSecondary, modifier = Modifier.padding(Space.gutter)) }
+                    state.error?.let { CatalogRetryFooter(it, onRetry) }
                     GridFooter(
-                        loadingMore = state.loadingMore,
+                        loadingMore = state.loadingMore || state.loading,
                         hasMore = state.hasMore,
                         onLoadMore = onLoadMore,
                     )
                 },
             )
         }
+    }
+}
+
+@Composable
+internal fun CatalogRetryFooter(message: Int, onRetry: () -> Unit) {
+    Column(Modifier.padding(horizontal = Space.gutter)) {
+        Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.retry)) }
     }
 }
 

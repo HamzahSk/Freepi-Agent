@@ -64,7 +64,7 @@ class BrowseViewModel(
         }
     }
 
-    fun loadFirst(path: String, title: String) {
+    fun loadFirst(path: String, title: String, forceRefresh: Boolean = false) {
         pageJob?.cancel()
         loadingJob = false
         if (path.isBlank()) {
@@ -81,19 +81,21 @@ class BrowseViewModel(
             )
             return
         }
+        val existing = _state.value.items.takeIf { path == _state.value.path }.orEmpty()
         _state.value = _state.value.copy(
             path = path,
             title = title,
             loading = true,
             loadingMore = false,
+            hasMore = false,
             error = null,
             empty = false,
-            items = emptyList(),
+            items = existing,
         )
         nextUrl = null
         pageJob = viewModelScope.launch {
             try {
-                val page = repository.list(path)
+                val page = repository.list(path, forceRefresh)
                 ensureActive()
                 nextUrl = page.nextPageUrl
                 _state.value = _state.value.copy(
@@ -146,5 +148,5 @@ class BrowseViewModel(
         }
     }
 
-    fun retry() = loadFirst(_state.value.path, _state.value.title)
+    fun retry() = loadFirst(_state.value.path, _state.value.title, forceRefresh = true)
 }

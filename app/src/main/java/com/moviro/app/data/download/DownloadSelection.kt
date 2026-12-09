@@ -10,52 +10,78 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.network.readResponse
+import com.moviro.app.data.remote.PlayerMetadata
+import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.StreamFailure
+import com.moviro.app.data.remote.error
+import com.moviro.app.data.remote.mediaHttpFailure
+import com.moviro.app.data.remote.transportFailure
+import com.moviro.app.data.scrape.preferredStreamFailure
+import com.moviro.app.data.scrape.requireMediaUrl
+import java.io.IOException
 
 /** Only manifest-declared variants are offered. No guessed/static resolution ladder. */
 data class DownloadChoice(val label: String, val stream: ResolvedStream, val bitrate: Int? = null)
 
+internal data class DownloadCandidate(val candidate: StreamCandidate, val source: StreamSource)
+
 @UnstableApi
 suspend fun downloadChoices(http: OkHttpClient, stream: ResolvedStream): List<DownloadChoice> = withContext(Dispatchers.IO) {
-    require(!stream.isLive && stream.audioTracks.isEmpty()) { "Live or separate audio downloads are unavailable" }
+    if (stream.isLive || stream.audioTracks.isNotEmpty()) throw StreamFailure.OFFLINE_FORMAT.error()
     if (stream.mimeType == "video/mp4") return@withContext listOf(DownloadChoice(stream.label, stream))
-    require(stream.mimeType.equals("application/x-mpegURL", true) || stream.mimeType == "application/vnd.apple.mpegurl") { "DASH/DRM offline is unavailable" }
-    fun parse(url: String): androidx.media3.exoplayer.hls.playlist.HlsPlaylist {
-        val request = Request.Builder().url(url).apply { stream.headers.forEach { (k,v) -> header(k,v) } }.build()
-        return http.newCall(request).execute().use { response ->
-            require(response.isSuccessful) { "Playlist unavailable" }
-            val bytes = response.body.byteStream().use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (output.size() <= 2 * 1024 * 1024) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    output.write(buffer, 0, n)
-                }
-                output.toByteArray()
+    if (!stream.mimeType.equals(PlayerMetadata.HLS, true) && stream.mimeType != "application/vnd.apple.mpegurl") {
+        throw StreamFailure.OFFLINE_FORMAT.error()
+    }
+    suspend fun parse(url: String): androidx.media3.exoplayer.hls.playlist.HlsPlaylist = try {
+        val request = Request.Builder().url(requireMediaUrl(url)).apply {
+            stream.headers.forEach { (name, value) -> header(name, value) }
+        }.build()
+        http.readResponse(request) { response ->
+            if (!response.isSuccessful) throw mediaHttpFailure(response.code)
+            if (response.code == 206) throw StreamFailure.UNSUPPORTED_MANIFEST.error()
+            val bytes = response.peekBody(2L * 1024 * 1024 + 1).bytes()
+            if (bytes.size > 2 * 1024 * 1024) throw StreamFailure.UNSUPPORTED_MANIFEST.error()
+            if (PlayerMetadata.isProtectedManifest(PlayerMetadata.HLS, bytes.decodeToString())) throw StreamFailure.DRM.error()
+            try {
+                HlsPlaylistParser().parse(Uri.parse(response.request.url.toString()), bytes.inputStream())
+            } catch (error: IOException) {
+                throw StreamFailure.UNSUPPORTED_MANIFEST.error(error)
+            } catch (error: IllegalArgumentException) {
+                throw StreamFailure.UNSUPPORTED_MANIFEST.error(error)
             }
-            require(bytes.size <= 2 * 1024 * 1024) { "Playlist too large" }
-            requireSupportedHlsEncryption(String(bytes))
-            HlsPlaylistParser().parse(Uri.parse(response.request.url.toString()), bytes.inputStream())
         }
+    } catch (error: IOException) {
+        throw requireNotNull(error.transportFailure())
+    } catch (error: IllegalArgumentException) {
+        throw StreamFailure.INVALID_URL.error(error)
     }
     fun checkVod(playlist: HlsMediaPlaylist) {
-        require(playlist.hasEndTag && playlist.protectionSchemes == null) { "Only finite HLS VOD without DRM can be downloaded" }
+        if (playlist.protectionSchemes != null) throw StreamFailure.DRM.error()
+        if (!playlist.hasEndTag) throw StreamFailure.OFFLINE_FORMAT.error()
     }
     when (val playlist = parse(stream.url)) {
         is HlsMediaPlaylist -> { checkVod(playlist); listOf(DownloadChoice(stream.label, stream)) }
         is HlsMultivariantPlaylist -> {
-            require(playlist.audios.isEmpty()) { "HLS with separate audio renditions is unavailable for offline export" }
-            require(playlist.variants.size <= 64) { "Too many HLS variants" }
-            playlist.variants.distinctBy { it.url }.map { variant ->
-                val media = parse(variant.url.toString()) as? HlsMediaPlaylist ?: error("Nested HLS master is unsupported")
-                checkVod(media)
-                val format = variant.format
-                val bitrate = format.averageBitrate.takeIf { it > 0 } ?: format.peakBitrate.takeIf { it > 0 }
-                DownloadChoice(if (format.height > 0) "${format.height}p" else bitrate?.let { "${it / 1000} kbps" } ?: "Original",
-                    stream.copy(url = variant.url.toString(), label = "${stream.provider} · " + if (format.height > 0) "${format.height}p" else "Original"), bitrate)
-            }
+            if (playlist.audios.isNotEmpty() || playlist.variants.size > 64) throw StreamFailure.OFFLINE_FORMAT.error()
+            val failures = mutableListOf<SourceException>()
+            playlist.variants.distinctBy { it.url }.mapNotNull { variant ->
+                try {
+                    val media = parse(variant.url.toString()) as? HlsMediaPlaylist ?: throw StreamFailure.UNSUPPORTED_MANIFEST.error()
+                    checkVod(media)
+                    val format = variant.format
+                    val bitrate = format.averageBitrate.takeIf { it > 0 } ?: format.peakBitrate.takeIf { it > 0 }
+                    val label = if (format.height > 0) "${format.height}p" else bitrate?.let { "${it / 1000} kbps" } ?: "Original"
+                    DownloadChoice(label, stream.copy(url = variant.url.toString(), label = "${stream.provider} · $label"), bitrate)
+                } catch (error: SourceException) {
+                    failures += error
+                    null
+                }
+            }.ifEmpty { throw preferredStreamFailure(failures) }
         }
-        else -> error("Unsupported playlist")
+        else -> throw StreamFailure.UNSUPPORTED_MANIFEST.error()
     }
 }
 
@@ -69,9 +95,5 @@ object DownloadNames {
 
 /** Restrict local exports to clear segments or ordinary AES-128 keys. */
 internal fun requireSupportedHlsEncryption(text: String) {
-    text.lineSequence().filter { it.startsWith("#EXT-X-KEY:") || it.startsWith("#EXT-X-SESSION-KEY:") }.forEach { line ->
-        val method = Regex("(?:[:,])METHOD=([^,]+)").find(line)?.groupValues?.get(1)
-        val format = Regex("(?:[:,])KEYFORMAT=\"([^\"]+)\"").find(line)?.groupValues?.get(1)
-        require(method in setOf("NONE", "AES-128") && (format == null || format == "identity")) { "Offline DRM or unsupported HLS encryption" }
-    }
+    require(!PlayerMetadata.isProtectedManifest(PlayerMetadata.HLS, text)) { "Offline DRM or unsupported HLS encryption" }
 }

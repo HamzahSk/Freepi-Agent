@@ -1,17 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: a99e2fbfe539a5bca05b3d5a8a07faa1fa4fbea29c1b4a9bebf2d1e27ff3bb9f
-Session ID: 01a25b79-aa75-7b41-98dc-181ac9b3496d
-Resume tag: <codex: 01a25b79-aa75-7b41-98dc-181ac9b3496d>
+Prompt hash: 76485dbbf25483a414e18be59a6e0c0fd818560cf5926b8bb162467b4600dd28
+Session ID: 01a25c80-12ed-7591-9029-2df586870de1
+Resume tag: <codex: 01a25c80-12ed-7591-9029-2df586870de1>
 Last status: completed
 
 Final Codex response:
-Perubahan Android sudah diterapkan. **Subtitle online belum bisa diverifikasi end-to-end** karena checkout ini tidak menyertakan layanan HTTPS yang sudah berjalan atau ekstensi `.cs3` kompatibel. Menu menampilkan petunjuk konfigurasi; detailnya ada di `docs/SUBTITLE_SERVICE.md:8`.
+**Perbaikan**
+- **DNS:** `evictAll()` tidak lagi dipanggil dari thread UI. Permintaan baru memakai DNS terbaru tanpa memutus pemutaran atau unduhan aktif; hasil pemeriksaan lama tidak menimpa status terbaru.
+- **Stream, player, dan unduhan:** Tautan kosong atau rusak, penolakan HTTP, timeout, manifest tidak valid, dan DRM kini dibedakan. Jumlah kandidat yang dicoba dibatasi; **Coba lagi** menjalankan resolusi baru.
+- **Katalog:** Kegagalan koneksi dan DNS dibedakan dari kegagalan verifikasi sertifikat TLS. Cache yang masih valid dipertahankan. Registry bawaan merespons via HTTPS dan tiga bundel sampel cocok dengan ukuran serta SHA-256 yang tercatat, tetapi log tidak mengidentifikasi endpoint yang gagal TLS.
+- **Subtitle:** Pencarian hanya berjalan setelah pengguna memilih **Cari**. Hasil usang dibatalkan, dan video serta subtitle tersimpan tetap bisa diputar offline. Pencarian online masih memerlukan ekstensi kompatibel yang tidak disertakan dalam checkout; lihat `docs/SUBTITLE_SERVICE.md:1`.
 
-- **Subtitle:** Menu tersedia untuk streaming dan unduhan, meski tidak ada trek bawaan. Kueri dan filter bahasa bisa diedit tanpa membuka ulang katalog sumber. Subtitle yang berhasil dipasang pada unduhan bisa dipakai lagi secara offline.
-- **DNS:** Tes mereproduksi akar masalahnya: `evictAll()` hanya menutup koneksi idle, sehingga permintaan baru masih bisa memakai koneksi HTTP/2 aktif dari resolver lama. Kini setiap pergantian DNS memakai pool baru, mengabaikan hasil pemeriksaan usang, dan tidak membatalkan permintaan aktif.
-- **Cache:** Satu tindakan untuk stream dan parsing membuat permintaan berikutnya mencari dan memvalidasi ulang tautan. Cache gambar Coil dibersihkan dari memori dan disk, lalu poster yang gagal dicoba lagi. Hapus semua cache juga membersihkan katalog, tanpa menyentuh unduhan, subtitle tersimpan, pustaka, preferensi, atau ekstensi.
-- **Verifikasi:** 106 tes unit dan 3 tes adaptor subtitle lulus. APK debug dan instrumentasi berhasil dibangun; `lintDebug` melaporkan 0 error. Tes perangkat tidak dijalankan karena tidak ada perangkat atau emulator terhubung. Tes integrasi ekstensi terblokir karena `app/src/test/resources/extensions/REVISION` tidak tersedia.
-
-Perubahan dicatat di `CHANGELOG.md:23`. `prompt.md`, penanda kontrol, dan workflow CI tidak diubah.
+**Verifikasi**
+- **120 tes unit Android dan 3 tes adaptor subtitle lulus.** `testDebugUnitTest`, `assembleDebug`, dan `assembleDebugAndroidTest` berhasil; paket APK debug terverifikasi sebagai `com.moviro.app`.
+- Tes instrumentasi belum dijalankan karena tidak ada perangkat. Tes integrasi ekstensi Node terblokir karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia. Rincian diagnosis ada di `docs/LOG_REGRESSION_2026-12-09.md:1`.

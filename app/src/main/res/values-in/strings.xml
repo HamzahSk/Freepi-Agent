@@ -25,6 +25,16 @@
     <string name="something_wrong">Terjadi masalah</string>
     <string name="error_blocked">Sumber ini sementara memblokir permintaan. Coba sumber lain.</string>
     <string name="error_network">Periksa koneksi internet lalu coba lagi.</string>
+    <string name="error_network_timeout">Waktu koneksi habis. Coba lagi.</string>
+    <string name="error_tls">Koneksi aman tidak dapat diverifikasi. Periksa tanggal dan waktu perangkat atau hubungi pengelola sumber atau repositori.</string>
+    <string name="error_http">Server tidak dapat menyediakan data yang diminta. Coba lagi atau pilih sumber lain.</string>
+    <string name="error_dns_init">Penyedia DNS yang dipilih gagal dimulai. Coba lagi atau pilih DNS sistem di Pengaturan Jaringan.</string>
+    <string name="error_stream_denied">Server menolak akses ke video ini. Coba lagi untuk mendapatkan tautan baru atau pilih server lain.</string>
+    <string name="error_stream_no_links">Ekstensi tidak memberikan tautan yang dapat diputar. Coba lagi atau pilih sumber lain.</string>
+    <string name="error_stream_link">Ekstensi memberikan tautan video yang tidak valid. Coba server lain.</string>
+    <string name="error_stream_manifest">Daftar putar video tidak lengkap atau tidak didukung. Coba server lain.</string>
+    <string name="error_stream_drm">Video ini memerlukan DRM, yang tidak didukung MoviRo. Coba server lain.</string>
+    <string name="error_stream_offline_format">Format video ini tidak dapat disimpan offline. Coba server atau kualitas lain.</string>
     <string name="error_dns_lookup">Penyedia DNS yang dipilih tidak dapat menemukan alamat. Coba lagi atau pilih DNS sistem di Pengaturan Jaringan.</string>
     <string name="error_source">Sumber ini tidak tersedia. Coba sumber lain atau sinkronkan daftar di Pengaturan.</string>
     <string name="error_unexpected">Silakan coba lagi sebentar lagi.</string>

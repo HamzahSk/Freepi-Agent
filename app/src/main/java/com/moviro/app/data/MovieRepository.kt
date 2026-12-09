@@ -13,6 +13,8 @@ import com.moviro.app.data.cloudstream.ExtensionRepository
 import com.moviro.app.data.cloudstream.RepositoryInputError
 import com.moviro.app.data.cloudstream.RepositoryInputException
 import com.moviro.app.data.download.OfflinePlayback
+import com.moviro.app.data.download.DownloadCandidate
+import com.moviro.app.data.download.DownloadChoice
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchKey
@@ -30,20 +32,26 @@ import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.NetworkTimeoutException
 import com.moviro.app.data.remote.SourceException
-import com.moviro.app.data.remote.SubtitleOperationException
 import com.moviro.app.data.remote.SubtitleProviderUnavailableException
+import com.moviro.app.data.remote.StreamFailure
+import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.error
+import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.ScrapeLogger
 import com.moviro.app.data.scrape.ScrapeKind
+import com.moviro.app.data.scrape.MAX_STREAM_PROBES
+import com.moviro.app.data.scrape.firstUsableStream
+import com.moviro.app.data.scrape.preferredStreamFailure
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleProvider
 import com.moviro.app.data.subtitle.OnlineSubtitles
 import com.moviro.app.data.subtitle.SubtitleSearchHit
 import kotlinx.coroutines.CancellationException
-import java.io.IOException
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -77,6 +85,8 @@ class MovieRepository(
     private val findSubtitleProvider: suspend (String) -> OnlineSubtitleProvider? = { slug ->
         pluginRuntime?.subtitleProvider(CsIdentity.parseSafe(slug))
     },
+    private val findDownloadChoices: suspend (ResolvedStream) -> List<DownloadChoice> = { throw StreamFailure.OFFLINE_FORMAT.error() },
+    private val enqueueDownload: suspend (MovieDetail, ResolvedStream) -> Unit = { _, _ -> throw SourceException("Download queue unavailable") },
 ) {
     private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
 
@@ -84,7 +94,7 @@ class MovieRepository(
         val subtitles = onlineSubtitles ?: throw SubtitleProviderUnavailableException()
         val provider = withTimeoutOrNull(15_000L) {
             findSubtitleProvider(slug) ?: throw SubtitleProviderUnavailableException()
-        } ?: throw SubtitleOperationException("Subtitle extension discovery timed out")
+        } ?: throw NetworkTimeoutException()
         requireActive(provider)
         subtitles.search(provider, query).map { SubtitleSearchHit(it, provider) }.also { requireActive(provider) }
     }
@@ -99,9 +109,9 @@ class MovieRepository(
         if (pluginRuntime?.isSubtitleProviderActive(provider) == false) throw SubtitleProviderUnavailableException()
     }
 
-    private suspend fun <T> subtitleNetworkOperation(block: suspend () -> T): T {
+    private suspend fun <T> subtitleNetworkOperation(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         if (!hasNetwork()) throw NetworkUnavailableException()
-        return try {
+        try {
             block()
         } catch (error: CancellationException) {
             throw error
@@ -114,6 +124,34 @@ class MovieRepository(
     internal suspend fun prepareDownload(id: String): OfflinePlayback = offlinePlayback(id)
 
     internal suspend fun saveDownloadSubtitle(playback: OfflinePlayback, subtitle: DownloadedSubtitle) = playback.saveSubtitle(subtitle)
+
+    internal suspend fun downloadCandidates(detail: MovieDetail): List<DownloadCandidate> = sourceOperation(DiagnosticArea.DOWNLOAD) {
+        val failures = mutableListOf<SourceException>()
+        detail.sources.take(MAX_STREAM_PROBES).flatMap { source ->
+            try {
+                withTimeoutOrNull(12_000L) {
+                    streamCandidates(detail, source).map { DownloadCandidate(it, source) }
+                } ?: throw NetworkTimeoutException()
+            } catch (error: SourceException) {
+                failures += error
+                emptyList()
+            }
+        }.distinctBy { it.candidate }.ifEmpty { throw preferredStreamFailure(failures) }
+    }
+
+    internal suspend fun downloadChoices(detail: MovieDetail, candidates: List<DownloadCandidate>): List<DownloadChoice> =
+        sourceOperation(DiagnosticArea.DOWNLOAD) {
+            withTimeoutOrNull(90_000L) {
+                firstUsableStream(candidates) { entry ->
+                    val stream = resolve(detail, entry.source.copy(candidate = entry.candidate))
+                    findDownloadChoices(stream).ifEmpty { throw StreamFailure.OFFLINE_FORMAT.error() }
+                }
+            } ?: throw NetworkTimeoutException()
+        }
+
+    internal suspend fun queueDownload(detail: MovieDetail, stream: ResolvedStream) = enqueueDownload(detail, stream)
+
+    internal fun invalidateStreamResolution() = streamGeneration.advance()
 
     companion object {
         private const val TTL_HOME = 10 * 60_000L
@@ -163,7 +201,7 @@ class MovieRepository(
         error.reason
     }
 
-    suspend fun syncExtensions(force: Boolean) = requireNotNull(pluginRuntime).syncRegistry(force).also { clearCaches() }
+    suspend fun syncExtensions(force: Boolean) = requireNotNull(pluginRuntime).syncRegistry(force, ::clearCaches)
 
     suspend fun addExtensionRepository(url: String) = requireNotNull(pluginRuntime).addRepository(url).also { clearCaches() }
 
@@ -183,7 +221,7 @@ class MovieRepository(
             emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
             FilterCatalog(emptyList(), emptyList(), emptyList(), emptyList()), 0L,
         )
-        requireContentAllowed(source)
+        requireCatalogContentAllowed(source, forceRefresh)
         val key = CatalogKey(generation, "home:$source")
         if (!forceRefresh) homeCache.get(key)?.let { cacheHit(ScrapeKind.HOME); return it }
         return homeFlight.run(key to forceRefresh) {
@@ -198,7 +236,7 @@ class MovieRepository(
     suspend fun list(pathOrUrl: String, forceRefresh: Boolean = false): ListPage {
         val generation = catalogGeneration.current
         val source = identitySource(pathOrUrl) ?: selectedSourceId
-        requireContentAllowed(source)
+        requireCatalogContentAllowed(source, forceRefresh)
         val key = CatalogKey(generation, "$source:$pathOrUrl")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
@@ -213,7 +251,7 @@ class MovieRepository(
         val generation = catalogGeneration.current
         val source = selectedSourceId
         if (source == SourceSelection.UNSELECTED) return ListPage(emptyList(), 1, 1)
-        requireContentAllowed(source)
+        requireCatalogContentAllowed(source, forceRefresh)
         val normalized = query.trim()
         val key = CatalogKey(generation, "$source:search:$normalized")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
@@ -228,7 +266,7 @@ class MovieRepository(
     suspend fun detail(slugOrUrl: String, forceRefresh: Boolean = false): MovieDetail {
         val generation = catalogGeneration.current
         val source = identitySource(slugOrUrl) ?: selectedSourceId
-        requireContentAllowed(source)
+        requireCatalogContentAllowed(source, forceRefresh)
         val url = slugOrUrl
         val key = CatalogKey(generation, "$source:$url")
         if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return it }
@@ -264,7 +302,7 @@ class MovieRepository(
         cacheClearLock.withLock {
             when (scope) {
                 AppCacheScope.ALL -> { clearCaches(); clearImageCache() }
-                AppCacheScope.STREAM -> streamGeneration.advance()
+                AppCacheScope.STREAM -> invalidateStreamResolution()
                 AppCacheScope.IMAGES -> clearImageCache()
             }
         }
@@ -285,6 +323,12 @@ class MovieRepository(
         }
     }
 
+    private suspend fun requireCatalogContentAllowed(sourceId: String, forceRefresh: Boolean) =
+        sourceOperation(DiagnosticArea.CATALOG) {
+            if (forceRefresh) pluginRuntime?.retryUnavailableRegistry(sourceId)
+            requireContentAllowed(sourceId)
+        }
+
     /** Source context is captured before suspension; no global/legacy fallback can replace it. */
     private suspend fun <T> fromCatalog(sourceId: String, block: suspend (CatalogDataSource) -> T): T =
         sourceOperation(DiagnosticArea.CATALOG) { block(sourceCatalog(sourceId)).also { requireContentAllowed(sourceId) } }
@@ -295,11 +339,8 @@ class MovieRepository(
         throw error
     } catch (error: Exception) {
         DiagnosticLog.record(area, error)
-        throw when (error) {
-            is SourceException -> error
-            is IOException -> NetworkUnavailableException(cause = error)
-            else -> SourceException("Source operation failed", error)
-        }
+        throw if (error is StreamResolutionException) error else
+            error.transportFailure() ?: error as? SourceException ?: SourceException("Source operation failed", error)
     } catch (error: LinkageError) {
         DiagnosticLog.record(area, error)
         throw SourceException("Extension ABI is incompatible", error)

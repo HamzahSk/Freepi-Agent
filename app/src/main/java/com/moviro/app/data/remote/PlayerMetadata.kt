@@ -12,6 +12,9 @@ internal object PlayerMetadata {
     private const val MOOV = 0x6D6F6F76
     private const val MOOF = 0x6D6F6F66
     private const val MDAT = 0x6D646174
+    private val sampleAes = Regex("METHOD=SAMPLE-AES", RegexOption.IGNORE_CASE)
+    private val hlsKeyMethod = Regex("(?:[:,])METHOD=([^,]+)")
+    private val hlsKeyFormat = Regex("(?:[:,])KEYFORMAT=\"([^\"]+)\"")
 
     fun isManifestUrl(url: String): Boolean = runCatching {
         URI(url).path.substringAfterLast('.').lowercase() in setOf("m3u8", "mpd")
@@ -37,7 +40,14 @@ internal object PlayerMetadata {
 
     fun isProtectedManifest(mime: String, body: String): Boolean = when (mime) {
         DASH -> body.contains("ContentProtection", ignoreCase = true)
-        HLS -> Regex("METHOD=SAMPLE-AES", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        HLS -> sampleAes.containsMatchIn(body) || body.lineSequence().filter {
+            it.startsWith("#EXT-X-KEY:") || it.startsWith("#EXT-X-SESSION-KEY:")
+        }
+            .any { line ->
+                val method = hlsKeyMethod.find(line)?.groupValues?.get(1)
+                val format = hlsKeyFormat.find(line)?.groupValues?.get(1)
+                method !in setOf("NONE", "AES-128") || (format != null && format != "identity")
+            }
         else -> false
     }
 

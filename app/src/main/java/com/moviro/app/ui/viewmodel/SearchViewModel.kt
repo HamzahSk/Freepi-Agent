@@ -26,8 +26,9 @@ data class SearchUiState(
 class SearchViewModel internal constructor(
     private val searchCatalog: suspend (String) -> com.moviro.app.data.model.ListPage,
     private val listCatalog: suspend (String) -> com.moviro.app.data.model.ListPage,
+    private val retryCatalog: suspend (String) -> com.moviro.app.data.model.ListPage = searchCatalog,
 ) : ViewModel() {
-    constructor(repository: MovieRepository) : this({ repository.search(it) }, { repository.list(it) })
+    constructor(repository: MovieRepository) : this({ repository.search(it) }, { repository.list(it) }, { repository.search(it, forceRefresh = true) })
 
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -75,17 +76,18 @@ class SearchViewModel internal constructor(
     fun submit() {
         val query = _state.value.query
         if (query.trim().length >= 2) {
+            val forceRefresh = _state.value.error != null
             debounceJob?.cancel()
             moreJob?.cancel()
-            debounceJob = viewModelScope.launch { runSearch(query) }
+            debounceJob = viewModelScope.launch { runSearch(query, forceRefresh) }
         }
     }
 
-    private suspend fun runSearch(query: String) {
+    private suspend fun runSearch(query: String, forceRefresh: Boolean = false) {
         _state.value = _state.value.copy(loading = true, loadingMore = false, error = null, searched = true)
         nextUrl = null
         try {
-            val page = searchCatalog(query)
+            val page = if (forceRefresh) retryCatalog(query) else searchCatalog(query)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             nextUrl = page.nextPageUrl
             _state.value = _state.value.copy(

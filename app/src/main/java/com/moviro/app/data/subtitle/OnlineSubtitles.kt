@@ -1,26 +1,22 @@
 package com.moviro.app.data.subtitle
 
-import com.moviro.app.core.DiagnosticArea
-import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.network.withNetworkOptions
+import com.moviro.app.data.remote.HttpResponseException
+import com.moviro.app.data.remote.NetworkTimeoutException
+import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SubtitleOperationException
+import com.moviro.app.data.remote.transportFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
-import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 internal data class DownloadedSubtitle(val result: OnlineSubtitleResult, val bytes: ByteArray)
 
@@ -55,44 +51,27 @@ internal class OnlineSubtitles(http: OkHttpClient) {
 
     private suspend fun <T : Any> operation(block: suspend () -> T): T = try {
         withContext(Dispatchers.IO) { withTimeoutOrNull(25_000) { block() } }
-            ?: throw SubtitleOperationException("Subtitle operation timed out")
+            ?: throw NetworkTimeoutException()
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
-        throw if (error is SubtitleOperationException) error else SubtitleOperationException("Subtitle operation failed", error)
+        throw error.transportFailure() ?: error as? SourceException ?: SubtitleOperationException("Subtitle operation failed", error)
     } catch (error: LinkageError) {
-        DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
         throw SubtitleOperationException("Subtitle extension is incompatible", error)
     }
 
-    private suspend fun fetch(request: Request): ByteArray = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request)
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, error: IOException) = continuation.resumeWithException(error)
-
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    val bytes = response.use {
-                        if (!it.isSuccessful) throw SubtitleOperationException("Subtitle download failed")
-                        val body = it.body
-                        val mime = body.contentType()?.let { type -> "${type.type}/${type.subtype}" }
-                        if (mime !in SUBRIP_TYPES &&
-                            !(mime in GENERIC_TYPES && request.url.encodedPath.endsWith(".srt", ignoreCase = true))) {
-                            throw SubtitleOperationException("Unsupported subtitle MIME type")
-                        }
-                        if (body.contentLength() > MAX_SUBTITLE_BYTES || body.source().request(MAX_SUBTITLE_BYTES + 1L)) {
-                            throw SubtitleOperationException("Subtitle exceeds size limit")
-                        }
-                        body.source().readByteArray()
-                    }
-                    continuation.resume(bytes)
-                } catch (error: Exception) {
-                    continuation.resumeWithException(error)
-                }
-            }
-        })
+    private suspend fun fetch(request: Request): ByteArray = client.readResponse(request) { response ->
+        if (response.code in 300..399) throw SubtitleOperationException("Subtitle redirects are not allowed")
+        if (!response.isSuccessful) throw HttpResponseException(response.code)
+        val body = response.body
+        val mime = body.contentType()?.let { type -> "${type.type}/${type.subtype}" }
+        if (mime !in SUBRIP_TYPES && !(mime in GENERIC_TYPES && request.url.encodedPath.endsWith(".srt", ignoreCase = true))) {
+            throw SubtitleOperationException("Unsupported subtitle MIME type")
+        }
+        if (body.contentLength() > MAX_SUBTITLE_BYTES || body.source().request(MAX_SUBTITLE_BYTES + 1L)) {
+            throw SubtitleOperationException("Subtitle exceeds size limit")
+        }
+        body.source().readByteArray()
     }
 
     private companion object {

@@ -3,9 +3,16 @@ package com.moviro.app.data.network
 import com.moviro.app.data.remote.DnsResolutionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.Callback
@@ -29,10 +36,84 @@ import java.net.UnknownHostException
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class NetworkHttpTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `checks are dispatched and typed failures can be retried after rapid changes`() = runTest {
+        var settings = NetworkSettings()
+        val loopback = InetAddress.getLoopbackAddress()
+        var created = 0
+        var lookups = 0
+        val refused = UnknownHostException("Fixture lookup failed")
+        val network = NetworkHttp({ settings }, Dns { listOf(loopback) }, StandardTestDispatcher(testScheduler)) { _, _ ->
+            if (created++ == 0) throw IllegalStateException("Fixture resolver creation failed")
+            Dns { if (lookups++ == 0) throw refused else listOf(loopback) }
+        }
+        listOf(DnsProvider.CLOUDFLARE, DnsProvider.SYSTEM, DnsProvider.CLOUDFLARE).forEach { provider ->
+            settings = settings.copy(dnsProvider = provider, dnsRevision = settings.dnsRevision + 1)
+            network.settingsChanged()
+            network.client.newBuilder().build()
+        }
+        assertEquals(0, created)
+        assertEquals(0, lookups)
+
+        val first = async(start = CoroutineStart.UNDISPATCHED) { network.checkDns("fixture.test", settings.dnsRevision) }
+        assertEquals(0, created)
+        runCurrent()
+        val init = first.await()?.exceptionOrNull() as DnsResolutionException
+        assertTrue(init.initializing)
+        assertEquals(3L, init.revision)
+        assertSame(init, network.dnsFailure.value)
+        val lookup = network.checkDns("fixture.test", 3)?.exceptionOrNull() as DnsResolutionException
+        assertFalse(lookup.initializing)
+        assertSame(refused, lookup.cause)
+        assertSame(lookup, network.dnsFailure.value)
+        assertEquals(Unit, network.checkDns("fixture.test", 3)?.getOrThrow())
+        assertNull(network.dnsFailure.value)
+
+        settings = settings.copy(dnsProvider = DnsProvider.SYSTEM, dnsRevision = 4)
+        network.settingsChanged()
+        assertEquals(Unit, network.checkDns("fixture.test", 4)?.getOrThrow())
+        assertEquals(2, created)
+        assertEquals(2, lookups)
+    }
+
+    @Test fun `switching policy leaves idle TLS sockets to OkHttp and probes off the caller thread`() = runBlocking {
+        val caller = Thread.currentThread()
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("fixture.test").build()
+        val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        var settings = NetworkSettings()
+        val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { worker ->
+            val network = NetworkHttp({ settings }, Dns { listOf(loopback) }, worker) { _, _ ->
+                assertTrue(Thread.currentThread() !== caller)
+                Dns {
+                    assertTrue(Thread.currentThread() !== caller)
+                    listOf(loopback)
+                }
+            }
+            val media = network.client.withNetworkOptions { sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager) }
+            MockWebServer().use { server ->
+                server.useHttps(serverTls.sslSocketFactory(), false)
+                server.enqueue(MockResponse().setBody("media"))
+                val request = Request.Builder().url(server.url("/").newBuilder().host("fixture.test").build()).build()
+                val old = media.newBuilder().build()
+                withContext(Dispatchers.IO) { old.newCall(request).execute().use { assertEquals("media", it.body.string()) } }
+                assertEquals(1, old.connectionPool.idleConnectionCount())
+                settings = settings.copy(dnsProvider = DnsProvider.CLOUDFLARE, dnsRevision = 1)
+                network.settingsChanged()
+                assertEquals(1, old.connectionPool.idleConnectionCount())
+                assertTrue(old.connectionPool !== media.newBuilder().build().connectionPool)
+                assertEquals(Unit, network.checkDns("fixture.test", 1)?.getOrThrow())
+                withContext(Dispatchers.IO) { old.connectionPool.evictAll() }
+            }
+        }
+    }
+
     @Test fun `new requests cannot reuse an active HTTP2 connection from a previous DNS policy`() {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("fixture.test").build()
         val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
@@ -48,15 +129,23 @@ class NetworkHttpTest {
         MockWebServer().use { server ->
             server.useHttps(serverTls.sslSocketFactory(), false)
             server.enqueue(MockResponse().setBody("fixture".repeat(10_000)))
-            server.enqueue(MockResponse())
+            server.enqueue(MockResponse().setBody("download".repeat(10_000)))
             val request = Request.Builder().url(server.url("/media").newBuilder().host("fixture.test").build()).build()
             client.newCall(request).execute().use { active ->
-                assertEquals(Protocol.HTTP_2, active.protocol)
-                settings = settings.copy(dnsProvider = DnsProvider.GOOGLE)
-                network.settingsChanged()
-                val error = assertThrows(DnsResolutionException::class.java) { client.newCall(request).execute().close() }
-                assertEquals(DnsProvider.GOOGLE, error.provider)
-                assertEquals("fixture".repeat(10_000), active.body.string())
+                val download = request.newBuilder().url(request.url.newBuilder().encodedPath("/download").build()).build()
+                client.newCall(download).execute().use { copying ->
+                    assertEquals(Protocol.HTTP_2, active.protocol)
+                    assertEquals(Protocol.HTTP_2, copying.protocol)
+                    listOf(DnsProvider.QUAD9, DnsProvider.SYSTEM, DnsProvider.CLOUDFLARE, DnsProvider.GOOGLE).forEach { provider ->
+                        settings = settings.copy(dnsProvider = provider, dnsRevision = settings.dnsRevision + 1)
+                        network.settingsChanged()
+                    }
+                    val error = assertThrows(DnsResolutionException::class.java) { client.newCall(request).execute().close() }
+                    assertEquals(DnsProvider.GOOGLE, error.provider)
+                    assertEquals("fixture".repeat(10_000), active.body.string())
+                    assertEquals("download".repeat(10_000), copying.body.string())
+                    assertEquals(2, server.requestCount)
+                }
             }
         }
     }
@@ -139,9 +228,9 @@ class NetworkHttpTest {
         try {
             withTimeout(5_000) { checkStarted.await(); lookupStarted.await() }
             settings.set(NetworkSettings(DnsProvider.SYSTEM, dnsRevision = 1))
-            assertEquals(true, network.checkDns("check.test", 1))
+            assertEquals(Unit, network.checkDns("check.test", 1)?.getOrThrow())
             settings.set(NetworkSettings(DnsProvider.CLOUDFLARE, dnsRevision = 2))
-            assertEquals(true, network.checkDns("check.test", 2))
+            assertEquals(Unit, network.checkDns("check.test", 2)?.getOrThrow())
         } finally {
             release.countDown()
         }

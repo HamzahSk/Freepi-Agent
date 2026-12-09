@@ -1,5 +1,7 @@
 package com.moviro.app.core
 
+import com.moviro.app.data.remote.StreamFailure
+import com.moviro.app.data.remote.StreamResolutionException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +45,18 @@ class DiagnosticLogTest {
         assertTrue(log.contains("STARTUP"))
         assertTrue(log.contains("DOWNLOAD"))
         DiagnosticFiles({ throw SecurityException() }, { external }).append(timestamp, DiagnosticArea.CRASH, IOException())
+    }
+
+    @Test fun `stream diagnostics include bounded reasons and status instead of exception messages`() {
+        val external = temp.newFolder("external")
+        val secret = "https://fixture.test/media?token=fixture-secret"
+        val failure = StreamResolutionException(secret, reason = StreamFailure.HTTP_STATUS, httpStatus = 404)
+        failure.addSuppressed(StreamResolutionException(secret, reason = StreamFailure.UNSUPPORTED_MANIFEST))
+        DiagnosticFiles({ external }, { error("No fallback expected") }).append(timestamp, DiagnosticArea.STREAM, failure)
+        val log = File(external, "logs/moviro.log").readText()
+        assertTrue(log.contains("HTTP_STATUS HTTP 404"))
+        assertTrue(log.contains("UNSUPPORTED_MANIFEST"))
+        assertFalse(log.contains(secret))
     }
 
     @Test fun `rotation keeps the latest entry and at most three size bounded files`() {

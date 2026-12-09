@@ -68,7 +68,7 @@ class DesignPreviewTest {
                 RemoteSourceOption("a", "Nusantara", repository = builtIn.displayAddress),
                 RemoteSourceOption("b", "Cinema", repository = custom.displayAddress),
             ),
-            repositories = listOf(CsRepositorySnapshot(builtIn, emptyList()), CsRepositorySnapshot(custom, error = "Fixture")),
+            repositories = listOf(CsRepositorySnapshot(builtIn, emptyList()), CsRepositorySnapshot(custom, error = com.moviro.app.data.remote.SourceException("Fixture"))),
             syncStatus = R.string.registry_partial,
         )
         compose.runOnUiThread { compose.activity.setContent {

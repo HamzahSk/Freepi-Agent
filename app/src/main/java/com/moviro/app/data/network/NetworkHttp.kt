@@ -4,9 +4,11 @@ import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.data.remote.DnsResolutionException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -23,9 +25,11 @@ import okhttp3.Request
 import okhttp3.WebSocketListener
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlin.coroutines.coroutineContext
 
 internal class DefaultUserAgent(
     private val userAgent: () -> String = { DEFAULT_USER_AGENT },
@@ -43,12 +47,13 @@ internal class DefaultUserAgent(
 internal class NetworkHttp(
     private val settings: () -> NetworkSettings,
     private val systemDns: Dns = Dns.SYSTEM,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val resolverFor: (DnsProvider, OkHttpClient) -> Dns = ::createResolver,
 ) {
     private val userAgent = DefaultUserAgent { settings().userAgent }
     private val failure = MutableStateFlow<DnsResolutionException?>(null)
     val dnsFailure = failure.asStateFlow()
-    private val checkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val checkScope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Any()
     private var activePolicy: Policy? = null
     private val template = OkHttpClient.Builder()
@@ -66,75 +71,87 @@ internal class NetworkHttp(
         Policy(current).also {
             activePolicy = it
             failure.value = null
-            previous?.client?.connectionPool?.evictAll()
         }
     }
 
-    suspend fun checkDns(host: String, revision: Long): Boolean? {
+    suspend fun checkDns(host: String, revision: Long): Result<Unit>? {
         val checked = policy()
         if (checked.selection.dnsRevision != revision) return null
-        val previousFailure = failure.value
-        val success = withTimeoutOrNull(12_000L) {
+        val operation = checked.beginLookup()
+        val result = withTimeoutOrNull(12_000L) {
             suspendCancellableCoroutine { continuation ->
                 val work = checkScope.launch {
-                    val available = try {
-                        runInterruptible { checked.lookup(host, publish = false) }
-                        true
-                    } catch (_: UnknownHostException) {
-                        false
+                    try {
+                        runInterruptible { checked.resolve(host) }
+                        continuation.resume(Result.success(Unit))
+                    } catch (error: DnsResolutionException) {
+                        continuation.resume(Result.failure(error))
+                    } catch (error: CancellationException) {
+                        continuation.cancel(error)
                     }
-                    continuation.resume(available)
                 }
                 continuation.invokeOnCancellation { work.cancel() }
             }
-        }
-        return synchronized(lock) {
-            if (policy() !== checked) return@synchronized null
-            if (success == true && previousFailure?.revision == revision) failure.compareAndSet(previousFailure, null)
-            success ?: false
-        }
+        } ?: Result.failure(checked.dnsError(false, SocketTimeoutException("DNS check timed out")))
+        coroutineContext.ensureActive()
+        if (!checked.completeLookup(operation, result.exceptionOrNull() as? DnsResolutionException)) return null
+        return result
     }
 
     private inner class Policy(val selection: NetworkSettings) {
         private val provider = selection.dnsProvider
+        private var startedLookup = 0L
+        private var completedLookup = 0L
         private val resolver by lazy {
             if (provider == DnsProvider.SYSTEM) systemDns else resolverFor(provider,
                 template.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool()).dns(systemDns)
                     .callTimeout(10, TimeUnit.SECONDS).followRedirects(false).build())
         }
-        val client: OkHttpClient = template.newBuilder().connectionPool(ConnectionPool())
-            .dns { hostname -> lookup(hostname, publish = true) }.build()
+        val client: OkHttpClient = template.newBuilder().connectionPool(ConnectionPool()).dns(::lookup).build()
 
         fun matches(settings: NetworkSettings) = provider == settings.dnsProvider && selection.dnsRevision == settings.dnsRevision
 
-        fun lookup(hostname: String, publish: Boolean): List<InetAddress> {
-            val dns = attempt(initializing = true, publish) { resolver }
-            val addresses = attempt(initializing = false, publish) {
-                dns.lookup(hostname).ifEmpty { throw UnknownHostException("No DNS addresses") }
+        fun beginLookup(): Long = synchronized(lock) { ++startedLookup }
+
+        fun completeLookup(operation: Long, error: DnsResolutionException?): Boolean = synchronized(lock) {
+            if (activePolicy !== this || !matches(settings()) || operation < completedLookup) return@synchronized false
+            completedLookup = operation
+            failure.value = error
+            if (error != null) {
+                val stage = if (error.initializing) "CREATE" else "LOOKUP"
+                DiagnosticLog.record(DiagnosticArea.valueOf("${provider.name}_DNS_$stage"), error)
             }
-            if (publish) synchronized(lock) {
-                if (activePolicy === this && matches(settings())) failure.value = null
-            }
-            return addresses
+            true
         }
 
-        private inline fun <T> attempt(initializing: Boolean, publish: Boolean, action: () -> T): T = try {
+        private fun lookup(hostname: String): List<InetAddress> {
+            val operation = beginLookup()
+            return try {
+                resolve(hostname).also { completeLookup(operation, null) }
+            } catch (error: DnsResolutionException) {
+                completeLookup(operation, error)
+                throw error
+            }
+        }
+
+        fun resolve(hostname: String): List<InetAddress> {
+            val dns = attempt(initializing = true) { resolver }
+            return attempt(initializing = false) {
+                dns.lookup(hostname).ifEmpty { throw UnknownHostException("No DNS addresses") }
+            }
+        }
+
+        fun dnsError(initializing: Boolean, cause: Throwable) =
+            DnsResolutionException(provider, initializing, selection.dnsRevision, cause)
+
+        private inline fun <T> attempt(initializing: Boolean, action: () -> T): T = try {
             action()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            throw report(initializing, publish, error)
+            throw dnsError(initializing, error)
         } catch (error: LinkageError) {
-            throw report(initializing, publish, error)
-        }
-
-        private fun report(initializing: Boolean, publish: Boolean, error: Throwable): DnsResolutionException {
-            val reported = DnsResolutionException(provider, initializing, selection.dnsRevision, error)
-            DiagnosticLog.record(DiagnosticArea.valueOf("${provider.name}_DNS_${if (initializing) "CREATE" else "LOOKUP"}"), reported)
-            if (publish) synchronized(lock) {
-                if (activePolicy === this && matches(settings())) failure.value = reported
-            }
-            return reported
+            throw dnsError(initializing, error)
         }
     }
 }

@@ -2,9 +2,12 @@ package com.moviro.app.data.cloudstream
 
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
-import com.moviro.app.data.remote.hasDnsProviderFailure
+import com.moviro.app.data.network.readResponse
+import com.moviro.app.data.remote.HttpResponseException
+import com.moviro.app.data.remote.NetworkTimeoutException
+import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.transportFailure
 
-import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.ParseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,11 +52,16 @@ class CsPluginStore(
         private val BUNDLE_NAME = Regex("[a-f0-9]{64}\\.cs3")
     }
 
-    val lastRefreshError: String? get() = current?.lastRefreshError
+    val lastRefreshError: SourceException? get() = current?.lastRefreshError
+    internal val knownRegistrations: List<CsRegisteredPlugin> get() = current?.entries.orEmpty()
     private val legacySnapshot get() = File(directory, "plugins.json")
     private val legacyMarker get() = File(directory, "repository.txt")
 
     internal suspend fun registryForRuntime(): CsRegistry = current ?: refresh()
+
+    internal suspend fun retryUnavailableRegistry(id: String): CsRegistry? = current?.takeIf { registry ->
+        registry.entries.none { it.plugin.id == id } && registry.repositories.any { it.plugins == null && it.error != null }
+    }?.let { refresh(force = true) }
 
     internal suspend fun cachedRegistryForRuntime(): CsRegistry = withContext(Dispatchers.IO) {
         CsRegistry(cachedRepositories(repositories()))
@@ -78,6 +86,7 @@ class CsPluginStore(
                     }
                 }.awaitAll()
             }
+            coroutineContext.ensureActive()
             publish(refreshed)
         }
     }
@@ -128,13 +137,15 @@ class CsPluginStore(
 
     private suspend fun refresh(cached: CsRepositorySnapshot): CsRepositorySnapshot = try {
         val verified = fetchRegistry(cached.repository)
+        coroutineContext.ensureActive()
         writeSnapshot(cached.repository, verified.json)
         CsRepositorySnapshot(cached.repository, verified.plugins)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error)
-        cached.copy(error = error.javaClass.simpleName, dnsFailure = error.hasDnsProviderFailure())
+        val failure = error.transportFailure() ?: error as? SourceException ?: SourceException("Registry refresh failed", error)
+        DiagnosticLog.record(DiagnosticArea.EXTENSIONS, failure)
+        cached.copy(error = failure)
     }
 
     private data class VerifiedRegistry(val json: String, val plugins: List<CsPlugin>)
@@ -152,11 +163,11 @@ class CsPluginStore(
                 repeat(list.length()) { index -> combined.put(list.getJSONObject(index)) }
             }
             VerifiedRegistry(combined.toString(), parse(combined))
-        } ?: throw NetworkUnavailableException("Extension repository request timed out")
+        } ?: throw NetworkTimeoutException()
     } catch (error: CancellationException) {
         throw error
     } catch (error: IOException) {
-        throw NetworkUnavailableException("Cannot reach extension repository", error)
+        throw requireNotNull(error.transportFailure())
     } catch (error: IllegalArgumentException) {
         throw ParseException("Invalid extension repository manifest", error)
     } catch (error: org.json.JSONException) {
@@ -272,24 +283,13 @@ class CsPluginStore(
 
     private suspend fun fetch(url: String, limit: Long): ByteArray {
         coroutineContext.ensureActive()
-        val call = http.newCall(Request.Builder().url(https(url)).build())
-        val response = kotlinx.coroutines.suspendCancellableCoroutine<okhttp3.Response> { continuation ->
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: okhttp3.Call, e: IOException) { if (continuation.isActive) continuation.resumeWith(Result.failure(e)) }
-                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                    continuation.resume(response) { _, value, _ -> value.close() }
-                }
-            })
-        }
-        response.use {
-            if (!response.isSuccessful) throw IOException("Plugin HTTP ${response.code}")
+        return http.readResponse(Request.Builder().url(https(url)).build()) { response ->
+            if (!response.isSuccessful) throw HttpResponseException(response.code)
             require(response.request.url.isHttps)
             require(response.body.contentLength() <= limit)
             val bytes = response.body.byteStream().use { it.readBounded((limit + 1).toInt()) }
-            coroutineContext.ensureActive()
             require(bytes.size <= limit) { "Plugin response too large" }
-            return bytes
+            bytes
         }
     }
 }

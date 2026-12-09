@@ -4,6 +4,7 @@ package com.moviro.app.data.download
 
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.source.MediaSource
+import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.local.WatchKey
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
@@ -16,7 +17,10 @@ class OfflinePlayback internal constructor(
     val subtitleQuery: OnlineSubtitleQuery,
     internal val savedSubtitle: DownloadedSubtitle? = null,
     internal val saveSubtitle: suspend (DownloadedSubtitle) -> Unit = {},
-)
+) {
+    internal val subtitleIdentity: String get() = if (CsIdentity.parseSafe(key.id) != null) key.id
+        else key.seriesSlug?.takeIf { CsIdentity.parseSafe(it) != null } ?: key.id
+}
 
 internal fun offlineSubtitleQuery(metadata: JSONObject, key: WatchKey) = OnlineSubtitleQuery(
     title = (metadata.optString("seriesTitle", "").takeUnless { metadata.isNull("seriesTitle") || it.isBlank() }

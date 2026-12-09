@@ -309,6 +309,8 @@ class PlayerContinuityTest {
             }
             compose.onNodeWithContentDescription("Subtitles & audio").performScrollTo().assertIsEnabled().performClick()
             compose.onNodeWithText("Search online subtitles").assertIsDisplayed().performClick()
+            assertNull(vm.onlineSubtitleSearch.value?.searchError)
+            compose.runOnUiThread { vm.searchSubtitles() }
             compose.waitUntil(5_000) { vm.onlineSubtitleSearch.value?.searchError == R.string.subtitle_network_required }
             assertNull(searched.get())
             assertNull(vm.state.value.error)
@@ -332,6 +334,7 @@ class PlayerContinuityTest {
             compose.runOnUiThread { vm.selectSubtitle(null) }
             holdFile.complete(Unit)
             compose.runOnUiThread { vm.openSubtitleSearch() }
+            compose.runOnUiThread { vm.searchSubtitles() }
             compose.waitUntil(5_000) { vm.onlineSubtitleSearch.value?.results?.size == 1 }
             compose.runOnUiThread {
                 assertTrue(C.TRACK_TYPE_TEXT in vm.player.trackSelectionParameters.disabledTrackTypes)

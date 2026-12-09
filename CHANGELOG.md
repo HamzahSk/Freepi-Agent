@@ -49,11 +49,17 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 ### Fixed
 
 - Pergantian DNS menerapkan resolver dan pool koneksi baru untuk permintaan
-  berikutnya. Pemeriksaan lama tidak menimpa status pilihan terbaru; pemutaran
-  dan unduhan aktif tidak dihentikan. Coba lagi atau kembali ke DNS sistem tanpa
-  mengubah User-Agent.
-- Kegagalan katalog dan persiapan unduhan keluar dari status memuat dan bisa
-  dicoba lagi; kegagalan subtitle online tidak menggantikan subtitle sumber.
+  berikutnya tanpa menutup soket TLS di thread UI. Pemeriksaan lama tidak
+  menimpa status pilihan terbaru; pemutaran dan unduhan aktif tidak dihentikan.
+  Coba lagi atau kembali ke DNS sistem tanpa mengubah User-Agent.
+- Katalog dan repositori membedakan masalah koneksi, sertifikat, dan respons
+  HTTP. Sinkronisasi yang gagal tidak menghapus registry terakhir yang valid.
+- Player dan persiapan unduhan membedakan tautan rusak, akses ditolak, format
+  yang tidak didukung, dan ekstensi yang tidak mengirim tautan. Fallback dibatasi;
+  coba lagi untuk mendapatkan tautan baru.
+- Membuka dialog subtitle tidak langsung menghubungi ekstensi. Edit metadata,
+  lalu pilih Cari. Hasil dari pencarian lama tidak diterapkan setelah query,
+  episode, atau pilihan subtitle berubah.
 
 ## [2.1.0] - 2026-12-09
 

@@ -25,6 +25,16 @@
     <string name="something_wrong">Something went wrong</string>
     <string name="error_blocked">This source is temporarily blocking requests. Try another source.</string>
     <string name="error_network">Check your internet connection and try again.</string>
+    <string name="error_network_timeout">The connection timed out. Try again.</string>
+    <string name="error_tls">A secure connection could not be verified. Check the device date and time or contact the source or repository operator.</string>
+    <string name="error_http">The server could not provide the requested resource. Try again or choose another source.</string>
+    <string name="error_dns_init">The selected DNS provider could not start. Try again or choose System DNS in Network settings.</string>
+    <string name="error_stream_denied">The server denied access to this video. Try again for a fresh link or choose another server.</string>
+    <string name="error_stream_no_links">The extension did not provide a playable link. Try again or choose another source.</string>
+    <string name="error_stream_link">The extension provided an invalid video link. Try another server.</string>
+    <string name="error_stream_manifest">This video playlist is incomplete or unsupported. Try another server.</string>
+    <string name="error_stream_drm">This video requires DRM, which MoviRo does not support. Try another server.</string>
+    <string name="error_stream_offline_format">This video format cannot be saved offline. Try another server or quality.</string>
     <string name="error_dns_lookup">The selected DNS provider could not resolve the address. Try again or choose System DNS in Network settings.</string>
     <string name="error_source">This source is unavailable. Try another source or sync the registry in Settings.</string>
     <string name="error_unexpected">Please try again in a moment.</string>

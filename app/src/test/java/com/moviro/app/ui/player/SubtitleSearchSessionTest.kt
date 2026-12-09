@@ -3,6 +3,7 @@ package com.moviro.app.ui.player
 import com.moviro.app.R
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.SubtitleOperationException
 import com.moviro.app.data.remote.SubtitleProviderUnavailableException
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleProvider
@@ -22,7 +23,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SubtitleSearchSessionTest {
@@ -44,15 +44,17 @@ class SubtitleSearchSessionTest {
         val session = SubtitleSearchSession(this, { content, request ->
             assertEquals("episode", content)
             assertEquals(query, request)
-            if (failSearch) throw IOException()
+            if (failSearch) throw SubtitleOperationException("Fixture extension error")
             listOf(hit)
         }, { selected ->
             downloads++
-            if (failDownload) throw IOException()
+            if (failDownload) throw SubtitleOperationException("Fixture subtitle error")
             DownloadedSubtitle(selected.result, byteArrayOf(1))
         }, { _, subtitle -> attachFixtureSubtitle(sourceTracks, attached, subtitle) })
 
         session.open("episode", query)
+        assertFalse(session.state.value!!.searching)
+        session.submit()
         assertTrue(session.state.value!!.searching)
         advanceUntilIdle()
         assertEquals(R.string.subtitle_search_failed, session.state.value?.searchError)
@@ -90,6 +92,7 @@ class SubtitleSearchSessionTest {
         }, { content, _ -> attachments.add(content) })
 
         session.open("old", query)
+        session.submit()
         runCurrent()
         session.edit { it.copy(title = "Edited", languageCode = null) }
         session.submit()
@@ -98,10 +101,38 @@ class SubtitleSearchSessionTest {
         session.select(session.state.value!!.results.single())
         runCurrent()
         session.open("new", query.copy(episode = 3))
+        session.submit()
         advanceUntilIdle()
         assertEquals(listOf("old" to query.title, "old" to "Edited", "new" to query.title), calls)
         assertEquals(3, session.state.value?.query?.episode)
         assertTrue(attachments.isEmpty())
+    }
+
+    @Test fun `opening and reopening are passive and rapid submits share one search`() = runTest {
+        var requests = 0
+        val session = SubtitleSearchSession(this, { identity, request ->
+            assertEquals("saved-episode", identity)
+            assertEquals(query, request)
+            requests++
+            delay(100)
+            emptyList()
+        }, { error("No results to fetch") }, { _, _ -> error("Nothing to attach") })
+        session.open("download-id", query, "saved-episode")
+        repeat(10) { session.open("download-id", query, "saved-episode") }
+        advanceUntilIdle()
+        assertEquals(0, requests)
+        session.submit()
+        runCurrent()
+        repeat(10) { session.submit() }
+        advanceUntilIdle()
+        assertEquals(1, requests)
+        assertTrue(session.state.value!!.searched)
+        assertTrue(session.state.value!!.results.isEmpty())
+        assertNull(session.state.value?.searchError)
+        session.close()
+        session.open("download-id", query, "saved-episode")
+        advanceUntilIdle()
+        assertEquals(1, requests)
     }
 
     private fun attachFixtureSubtitle(source: List<SubtitleTrack>, attached: MutableList<DownloadedSubtitle>, subtitle: DownloadedSubtitle): Boolean {

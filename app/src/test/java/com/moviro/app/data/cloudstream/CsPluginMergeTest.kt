@@ -1,12 +1,23 @@
 package com.moviro.app.data.cloudstream
 
+import com.moviro.app.R
+import com.moviro.app.core.userMessage
+import com.moviro.app.data.remote.HttpResponseException
+import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.ParseException
+import com.moviro.app.data.remote.TlsVerificationException
+import com.moviro.app.data.remote.causes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.json.JSONArray
@@ -22,6 +33,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.net.URI
+import java.net.ConnectException
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
 
 class CsPluginMergeTest {
@@ -86,6 +102,7 @@ class CsPluginMergeTest {
         assertNotNull(registry.lastRefreshError)
         val snapshots = registry.repositories.associateBy { it.repository }
         assertNotNull(snapshots.getValue(first).error)
+        assertEquals(503, (snapshots.getValue(first).error as HttpResponseException).status)
         assertNull(snapshots.getValue(second).error)
         assertNotNull(snapshots.getValue(missing).error)
         assertNull(snapshots.getValue(missing).plugins)
@@ -94,6 +111,63 @@ class CsPluginMergeTest {
         val restarted = store().refresh()
         assertEquals(listOf("cached", "current"), restarted.entries.map { it.plugin.internalName })
         assertEquals(listOf(first, second), restarted.entries.map { it.repository })
+    }
+
+    @Test fun coldConnectFailureCanBeRetriedAndLastGoodRegistrySurvivesReopen() = runBlocking {
+        configured = listOf(first)
+        val plugin = plugin("fixture")
+        val id = CsPlugin.parse(plugin).id
+        serve(first, plugin)
+        val offline = AtomicBoolean(true)
+        val refused = ConnectException("Fixture connection refused")
+        val client = http.newBuilder().addInterceptor { chain ->
+            if (offline.get()) throw refused
+            chain.proceed(chain.request())
+        }.build()
+        val store = CsPluginStore(directory.root, client) { configured }
+        val failed = store.refresh()
+        val error = runCatching { failed.registration(id) }.exceptionOrNull() as NetworkUnavailableException
+        assertTrue(error.causes().any { it === refused })
+        assertEquals(R.string.error_network, error.userMessage())
+
+        offline.set(false)
+        store.retryUnavailableRegistry(id)
+        assertEquals(id, store.registryForRuntime().registration(id).plugin.id)
+        assertNull(store.lastRefreshError)
+
+        offline.set(true)
+        assertEquals(id, store.refresh(force = true).registration(id).plugin.id)
+        assertTrue(store.lastRefreshError is NetworkUnavailableException)
+        val reopened = CsPluginStore(directory.root, client) { configured }.refresh()
+        assertEquals(id, reopened.registration(id).plugin.id)
+    }
+
+    @Test fun systemDnsAndUntrustedCertificatesHaveDifferentErrors() = runBlocking {
+        configured = listOf(first)
+        val unreachable = UnknownHostException("Fixture DNS failure")
+        val noDns = http.newBuilder().dns { throw unreachable }.build()
+        val dnsError = CsPluginStore(directory.root, noDns) { configured }.refresh().lastRefreshError
+        assertTrue(dnsError is NetworkUnavailableException)
+        assertEquals(R.string.error_network, dnsError!!.userMessage())
+
+        val untrusted = OkHttpClient.Builder().dns { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }.build()
+        val tls = CsPluginStore(directory.root, untrusted) { configured }.refresh().lastRefreshError
+        assertTrue(tls?.causes()?.map { it.javaClass.simpleName }?.joinToString(" -> "), tls is TlsVerificationException)
+        assertEquals(R.string.error_tls, tls?.userMessage())
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun cancelledRefreshCannotPublishOverNextSession() = runBlocking {
+        configured = listOf(first)
+        responses[URI(first.url).path] = { MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) }
+        val store = store()
+        val old = async { store.refresh(force = true) }
+        assertNotNull(withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) })
+        old.cancelAndJoin()
+        serve(first, plugin("latest"))
+        assertEquals("latest", store.refresh(force = true).entries.single().plugin.internalName)
+        assertNull(store.lastRefreshError)
+        assertEquals("latest", store().refresh().entries.single().plugin.internalName)
     }
 
     @Test fun removingRepositoryRevealsTheNextWinnerAndPrunesUnreferencedBundles() = runBlocking {

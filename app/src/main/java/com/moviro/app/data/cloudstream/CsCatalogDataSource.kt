@@ -2,6 +2,7 @@ package com.moviro.app.data.cloudstream
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +14,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.moviro.app.data.model.*
-import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.NetworkTimeoutException
 import com.moviro.app.data.remote.PlayerMetadata
-import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.StreamFailure
+import com.moviro.app.data.remote.error
+import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.StreamResponseValidator
@@ -36,7 +39,7 @@ class CsCatalogDataSource(
 
     private suspend fun <T : Any> call(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         withTimeoutOrNull(90_000) { block() }
-            ?: throw NetworkUnavailableException("Extension operation timed out")
+            ?: throw NetworkTimeoutException()
     }
 
     private suspend fun provider(pluginId: String, name: String?): MainAPI {
@@ -405,7 +408,7 @@ class CsCatalogDataSource(
         }
         val api = provider(source.sourceId, source.externalId)
         val payload = source.decodedUrl.ifBlank { source.embedUrl }
-        require(payload.isNotBlank()) { "Extension episode has no playback payload" }
+        if (payload.isBlank()) throw StreamFailure.NO_LINKS.error()
 
         val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = Collections.synchronizedList(mutableListOf<SubtitleTrack>())
@@ -440,6 +443,7 @@ class CsCatalogDataSource(
         }
 
         val snapshot = synchronized(links) { links.toList() }
+        val hasDrm = snapshot.any { it is DrmExtractorLink && it.url !in source.excludedUrls }
         snapshot.sortedByDescending { it.quality }.mapNotNull { link ->
             if (link.url.isBlank() || link.url in source.excludedUrls) return@mapNotNull null
             if (link.javaClass != ExtractorLink::class.java) return@mapNotNull null
@@ -455,7 +459,8 @@ class CsCatalogDataSource(
                 link.audioTracks.orEmpty().map { AudioTrack(it.url, it.headers.orEmpty()) },
                 synchronized(subtitles) { subtitles.toList() })
         }.distinct().also {
-            if (it.isEmpty()) throw StreamResolutionException("STREAM_EXTRACTION: extension returned no supported links", extractionError)
+            if (it.isEmpty()) throw (extractionError as? Exception)?.transportFailure()
+                ?: (if (hasDrm) StreamFailure.DRM else StreamFailure.NO_LINKS).error(extractionError)
         }
     }
 
@@ -466,8 +471,8 @@ class CsCatalogDataSource(
                 ?: preferStreamQuality(candidates(detail, source), source.preferredVideoHeight)
             validator.resolve(options, isLive = detail.contentType == TvType.Live.name)
         }
-    } catch (_: TimeoutCancellationException) {
+    } catch (error: TimeoutCancellationException) {
         currentCoroutineContext().ensureActive()
-        throw NetworkUnavailableException("STREAM_RESOLUTION: extension or media probe timed out")
+        throw NetworkTimeoutException(error)
     }
 }

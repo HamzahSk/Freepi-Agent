@@ -24,12 +24,14 @@ import com.moviro.app.data.network.NetworkHttp
 import com.moviro.app.data.network.NetworkPreferences
 import com.moviro.app.data.network.NetworkSettings
 import com.moviro.app.data.network.withNetworkOptions
+import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.scrape.StreamResponseValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttp
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -97,6 +99,8 @@ class AppContainer(application: Application) {
             imageCacheRevision = imageCache.revisions,
             hasNetwork = ::hasNetwork,
             offlinePlayback = { downloads.playback(it) },
+            findDownloadChoices = { com.moviro.app.data.download.downloadChoices(playerHttpClient, it) },
+            enqueueDownload = { detail, stream -> downloads.enqueue(detail, stream) },
             clearImageCache = {
                 imageCache.clear {
                     val loader = Coil.imageLoader(application)
@@ -113,8 +117,12 @@ class AppContainer(application: Application) {
         if (previous.dnsProvider != network.state.value.dnsProvider) networkHttp.settingsChanged()
     }
 
-    internal suspend fun checkDns(revision: Long): Boolean? = if (!hasNetwork()) false else
-        networkHttp.checkDns(java.net.URI(com.moviro.app.data.cloudstream.CsPluginStore.REPOSITORY).host, revision)
+    internal suspend fun checkDns(revision: Long): Result<Unit>? {
+        if (!withContext(Dispatchers.IO) { hasNetwork() }) {
+            return if (network.state.value.dnsRevision == revision) Result.failure(NetworkUnavailableException()) else null
+        }
+        return networkHttp.checkDns(java.net.URI(com.moviro.app.data.cloudstream.CsPluginStore.REPOSITORY).host, revision)
+    }
 
     private fun hasNetwork(): Boolean = connectivity?.let { manager ->
         manager.activeNetwork?.let(manager::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)

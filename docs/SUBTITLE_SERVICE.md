@@ -12,7 +12,9 @@ add a trusted registry containing such an extension, enable it, and open its
 catalog once to install its verified bundle. The extension does not have to
 remain the active catalog. Search uses saved title and episode metadata for a
 download without contacting its original catalog. The title, year, season,
-episode, and language can be changed before searching. A subtitle successfully
+episode, and language can be changed before selecting **Search**. Opening the
+dialog never starts a lookup. If an extension is missing or its service fails,
+configure the extension and retry explicitly. A subtitle successfully
 applied to a download is kept in private storage for offline use and is removed
 with that download. Clearing temporary app data does not remove it.
 

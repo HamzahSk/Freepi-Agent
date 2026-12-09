@@ -243,7 +243,7 @@ fun AppRoot() {
             composable(Routes.NETWORK_SETTINGS) {
                 val network by container.network.state.collectAsStateWithLifecycleCompat()
                 val failure by container.dnsFailure.collectAsStateWithLifecycleCompat()
-                NetworkSettingsScreen(network, failure?.revision == network.dnsRevision, container::saveNetworkSettings,
+                NetworkSettingsScreen(network, failure?.takeIf { it.revision == network.dnsRevision }, container::saveNetworkSettings,
                     container::checkDns) { navController.popBackStack() }
             }
 
@@ -299,7 +299,7 @@ fun AppRoot() {
                 }
                 var downloadDetail by remember(slug) { mutableStateOf<com.moviro.app.data.model.MovieDetail?>(null) }
                 downloadDetail?.let { detail ->
-                    com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository, container.playerHttpClient, container.downloads) { downloadDetail = null }
+                    com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository) { downloadDetail = null }
                 }
                 DetailScreen(
                     state = state,

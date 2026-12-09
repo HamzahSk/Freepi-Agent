@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import com.moviro.app.R
 import com.moviro.app.data.cloudstream.CsRepositorySnapshot
+import com.moviro.app.core.userMessage
 import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
@@ -246,6 +247,9 @@ private fun RepositoryRow(snapshot: CsRepositorySnapshot, canRemove: Boolean, on
             Text(stringResource(R.string.repo_plugin_count, plugins.orEmpty().size), style = MaterialTheme.typography.bodyMedium)
             if (repository.builtIn) StatusTag(stringResource(R.string.repo_builtin), colors.secondaryContainer, colors.onSecondaryContainer)
             Text(stringResource(status), color = if (error == null) TextSecondary else colors.error, style = MaterialTheme.typography.bodySmall)
+            error?.userMessage()?.takeUnless { it == R.string.error_source || it == R.string.error_unexpected }?.let {
+                Text(stringResource(it), color = colors.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (!repository.builtIn) {
             IconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(Space.target)) {

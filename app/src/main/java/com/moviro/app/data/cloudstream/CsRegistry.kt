@@ -1,10 +1,11 @@
 package com.moviro.app.data.cloudstream
 
+import com.moviro.app.data.remote.SourceException
+
 data class CsRepositorySnapshot(
     val repository: ExtensionRepository,
     val plugins: List<CsPlugin>? = null,
-    val error: String? = null,
-    val dnsFailure: Boolean = false,
+    val error: SourceException? = null,
 )
 
 data class CsRegisteredPlugin(val plugin: CsPlugin, val repository: ExtensionRepository)
@@ -12,7 +13,11 @@ data class CsRegisteredPlugin(val plugin: CsPlugin, val repository: ExtensionRep
 class CsRegistry(val repositories: List<CsRepositorySnapshot>) {
     val entries: List<CsRegisteredPlugin>
     val conflictCount: Int
-    val lastRefreshError: String? = repositories.firstNotNullOfOrNull { it.error }
+    val lastRefreshError: SourceException? = repositories.firstNotNullOfOrNull { it.error }
+
+    internal fun registration(id: String): CsRegisteredPlugin = entries.firstOrNull { it.plugin.id == id }
+        ?: throw (repositories.firstNotNullOfOrNull { if (it.plugins == null) it.error else null }
+            ?: SourceException("Extension not in the synced registry"))
 
     init {
         val merged = LinkedHashMap<String, CsRegisteredPlugin>()

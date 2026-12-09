@@ -102,8 +102,7 @@ class CsPluginRuntime(
     }
 
     override suspend fun requireContentAllowed(id: String) {
-        val plugin = store.registryForRuntime().entries.firstOrNull { it.plugin.id == id }?.plugin
-            ?: throw SourceException("Extension not in the synced registry")
+        val plugin = store.registryForRuntime().registration(id).plugin
         requireContentAllowed(plugin)
         if (!enabled(id) || plugin.status == 0 || plugin.apiVersion != 1) throw SourceException("Extension unavailable")
     }
@@ -112,7 +111,17 @@ class CsPluginRuntime(
         if (plugin.isAdult && !allowAdultExtensions) throw AdultExtensionBlockedException()
     }
 
-    internal suspend fun syncRegistry(force: Boolean): CsRegistry = store.refresh(force).also { reconcileRegistry() }
+    internal suspend fun syncRegistry(force: Boolean, onRegistrationsChanged: () -> Unit): CsRegistry {
+        val previous = store.knownRegistrations
+        return store.refresh(force).also {
+            reconcileRegistry()
+            if (previous != it.entries) onRegistrationsChanged()
+        }
+    }
+
+    internal suspend fun retryUnavailableRegistry(id: String) {
+        if (store.retryUnavailableRegistry(id) != null) reconcileRegistry()
+    }
 
     internal suspend fun addRepository(url: String): CsRegistry = store.add(url) { repository ->
         repositories.add(repository.url).getOrThrow()
@@ -164,12 +173,11 @@ class CsPluginRuntime(
     }
     override suspend fun providers(id: String): List<MainAPI> = loadProviders(id, allowDownload = true)
 
-    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> {
-        try {
-            return withContext(Dispatchers.IO) { lock.withLock {
+    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            try {
                 val registry = if (allowDownload) store.registryForRuntime() else store.cachedRegistryForRuntime()
-                val registration = registry.entries.firstOrNull { it.plugin.id == id }
-                    ?: error("Plugin unavailable; sync the extension registry")
+                val registration = registry.registration(id)
                 val metadata = registration.plugin
                 requireContentAllowed(metadata)
                 require(enabled(id)) { "Plugin disabled" }
@@ -216,18 +224,18 @@ class CsPluginRuntime(
                     com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == file.absolutePath }
                     throw if (e is InvocationTargetException) e.targetException ?: e else e
                 }
-            } }
-        } catch (e: CancellationException) {
-            publish(id, Status.CANCELLED)
-            throw e
-        } catch (e: AdultExtensionBlockedException) {
-            throw e
-        } catch (e: Exception) {
-            reportPluginError(id, Status.FAILED, e)
-            throw if (e is SourceException) e else SourceException("Extension unavailable", e)
-        } catch (e: LinkageError) {
-            reportPluginError(id, Status.FAILED, e)
-            throw SourceException("Extension ABI is incompatible", e)
+            } catch (e: CancellationException) {
+                publish(id, Status.CANCELLED)
+                throw e
+            } catch (e: AdultExtensionBlockedException) {
+                throw e
+            } catch (e: Exception) {
+                reportPluginError(id, Status.FAILED, e)
+                throw if (e is SourceException) e else SourceException("Extension unavailable", e)
+            } catch (e: LinkageError) {
+                reportPluginError(id, Status.FAILED, e)
+                throw SourceException("Extension ABI is incompatible", e)
+            }
         }
     }
 
