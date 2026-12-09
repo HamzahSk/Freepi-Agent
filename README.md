@@ -94,7 +94,10 @@ or to the app's internal `filesDir/logs` if app-specific external storage is
 unavailable. MoviRo keeps up to three 128 KiB files in each location. The logs
 omit exception messages, URLs, headers and credentials, and are not uploaded.
 
-For optional online subtitles via a verified CloudStream extension, see the
+Online subtitle search uses the SubDL parser contract in `subdl-toolkit.js`.
+The Android client ports the search, season/episode filtering, secure download,
+and SubRip archive extraction flow directly; it does not execute Node.js in the
+APK. The optional Node service remains documented in
 [Node service and integration contract](docs/SUBTITLE_SERVICE.md).
 
 ## Build and verification

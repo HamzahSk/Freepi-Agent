@@ -1,17 +1,13 @@
 # Online subtitle integration
 
-MoviRo does not call SubDL from Android. A capable CloudStream extension calls
-the Node adapter in `tools/subtitle-service/server.mjs`, which uses the bundled
-`subdl-toolkit.js`. No deployed HTTPS adapter or compatible CS3 bundle is supplied
-by this checkout. No service host or credentials are configured in the APK.
+MoviRo’s Android client calls SubDL through an Android port of the parser and
+download flow in the bundled `subdl-toolkit.js`. The optional Node adapter in
+`tools/subtitle-service/server.mjs` remains available for extension integrations,
+but the APK does not require a subtitle extension or deployed service.
 
 The player always shows **Search online subtitles**, including for downloads
-with no subtitle tracks. Online search and fetching a file require an internet
-connection and a compatible, installed extension. In Sources &amp; Extensions,
-add a trusted registry containing such an extension, enable it, and open its
-catalog once to install its verified bundle. The extension does not have to
-remain the active catalog. Search uses saved title and episode metadata for a
-download without contacting its original catalog. The title, year, season,
+with no subtitle tracks. Online search and fetching a file require an internet connection. Search uses
+saved title and episode metadata without contacting the active catalog. The title, year, season,
 episode, and language can be changed before selecting **Search**. Opening the
 dialog never starts a lookup. If an extension is missing or its service fails,
 configure the extension and retry explicitly. A subtitle successfully

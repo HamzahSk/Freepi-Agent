@@ -48,6 +48,10 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Pencarian subtitle online kini memakai parser dan alur unduhan SubDL dari
+  `subdl-toolkit.js`, termasuk pencocokan judul, musim/episode, bahasa, serta
+  ekstraksi arsip SubRip di memori tanpa bergantung pada ekstensi subtitle.
+
 - Pergantian DNS menerapkan resolver dan pool koneksi baru untuk permintaan
   berikutnya tanpa menutup soket TLS di thread UI. Pemeriksaan lama tidak
   menimpa status pilihan terbaru; pemutaran dan unduhan aktif tidak dihentikan.

@@ -208,8 +208,8 @@
     <string name="subtitle_online_track">Subtitle online</string>
     <string name="subtitle_download_track">Subtitle video unduhan</string>
     <string name="subtitle_search_online">Cari subtitle online</string>
-    <string name="subtitle_search_requirements">Pencarian dan pengunduhan subtitle online memerlukan internet dan ekstensi yang kompatibel.</string>
-    <string name="subtitle_provider_unavailable">Belum ada ekstensi subtitle yang kompatibel. Di Sumber &amp; Ekstensi, tambahkan repositori tepercaya yang menyediakan ekstensi subtitle terkonfigurasi. Aktifkan dan buka katalognya sekali, lalu coba lagi. Kamu bisa kembali ke sumber biasa.</string>
+    <string name="subtitle_search_requirements">Pencarian dan pengunduhan subtitle online memerlukan koneksi internet.</string>
+    <string name="subtitle_provider_unavailable">Pencarian subtitle online tidak tersedia. Periksa koneksi internet lalu coba lagi.</string>
     <string name="subtitle_network_required">Hubungkan perangkat ke internet untuk mencari atau mengunduh subtitle online, lalu coba lagi. Video unduhan dan subtitle tersimpan tetap bisa dipakai secara offline.</string>
     <string name="subtitle_live_unavailable">Subtitle online tidak bisa dipasang pada siaran langsung.</string>
     <string name="subtitle_search_title">Judul</string>

@@ -208,8 +208,8 @@
     <string name="subtitle_online_track">Online subtitle</string>
     <string name="subtitle_download_track">Subtitle for this download</string>
     <string name="subtitle_search_online">Search online subtitles</string>
-    <string name="subtitle_search_requirements">Online search and downloads need internet and a compatible extension.</string>
-    <string name="subtitle_provider_unavailable">No compatible subtitle extension is installed. In Sources &amp; Extensions, add a trusted repository with a configured subtitle extension. Enable it and open its catalog once, then retry. You can switch back to your usual source.</string>
+    <string name="subtitle_search_requirements">Online subtitle search and downloads need an internet connection.</string>
+    <string name="subtitle_provider_unavailable">Online subtitle search is unavailable. Check your internet connection and try again.</string>
     <string name="subtitle_network_required">Connect to the internet to search or download online subtitles, then retry. You can still play downloaded videos and use saved subtitles offline.</string>
     <string name="subtitle_live_unavailable">Online subtitles cannot be applied to a live stream.</string>
     <string name="subtitle_search_title">Title</string>
