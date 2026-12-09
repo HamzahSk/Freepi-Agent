@@ -13,7 +13,8 @@
 #   --tag <tag>          git tag, default v<version>
 #   --changelog <file>   default CHANGELOG.md
 #   --version-code <n>   Android versionCode to print
-#   --apk <file>         APK to describe (size + sha256); optional
+#   --apk <file>         Single APK to describe (size + sha256); optional
+#   --apk-dir <dir>      Describe all APKs in a directory instead of --apk
 #   --abi <abi>          ABI of the APK
 #   --gradle-file <f>    reads minSdk/targetSdk from here, default app/build.gradle.kts
 #   --out <file>         write the notes here (default: stdout)
@@ -29,6 +30,7 @@ tag=""
 changelog="CHANGELOG.md"
 version_code=""
 apk=""
+apk_dir=""
 abi=""
 gradle_file="app/build.gradle.kts"
 out=""
@@ -46,6 +48,7 @@ while (($#)); do
     --changelog) changelog="${2:-}"; shift 2 ;;
     --version-code) version_code="${2:-}"; shift 2 ;;
     --apk) apk="${2:-}"; shift 2 ;;
+    --apk-dir) apk_dir="${2:-}"; shift 2 ;;
     --abi) abi="${2:-}"; shift 2 ;;
     --gradle-file) gradle_file="${2:-}"; shift 2 ;;
     --out) out="${2:-}"; shift 2 ;;
@@ -57,6 +60,7 @@ done
 
 [[ -n "$version" ]] || die "--version is required" 2
 [[ -f "$changelog" ]] || die "changelog not found: $changelog"
+[[ -z "$apk" || -z "$apk_dir" ]] || die "use either --apk or --apk-dir" 2
 tag="${tag:-v$version}"
 
 section="$(
@@ -93,17 +97,29 @@ server="${GITHUB_SERVER_URL:-https://github.com}"
 repo_url=""
 [[ -n "$repo" ]] && repo_url="$server/$repo"
 
-apk_name=""
-apk_bytes=""
-apk_size=""
-apk_sha=""
-if [[ -n "$apk" ]]; then
-  [[ -f "$apk" ]] || die "APK not found: $apk"
-  apk_name="$(basename "$apk")"
-  apk_bytes="$(stat -c%s "$apk")"
-  apk_size="$(awk -v b="$apk_bytes" 'BEGIN{printf "%.1f MB", b/1048576}')"
-  apk_sha="$(sha256sum "$apk" | cut -d' ' -f1)"
+apks=()
+if [[ -n "$apk_dir" ]]; then
+  [[ -d "$apk_dir" ]] || die "APK directory not found: $apk_dir"
+  shopt -s nullglob
+  apks=("$apk_dir"/*.apk)
+  ((${#apks[@]})) || die "no APKs in $apk_dir"
+elif [[ -n "$apk" ]]; then
+  apks=("$apk")
 fi
+
+install_apk=""
+apk_rows=()
+for apk_path in "${apks[@]}"; do
+  [[ -f "$apk_path" ]] || die "APK not found: $apk_path"
+  apk_name="$(basename "$apk_path")"
+  apk_bytes="$(stat -c%s "$apk_path")"
+  apk_size="$(awk -v b="$apk_bytes" 'BEGIN{printf "%.1f MB", b/1048576}')"
+  apk_sha="$(sha256sum "$apk_path" | cut -d' ' -f1)"
+  apk_rows+=("$(printf '| `%s` | %s (%s bytes) | `%s` |' "$apk_name" "$apk_size" "$apk_bytes" "$apk_sha")")
+  if [[ -z "$install_apk" || "$apk_name" == *-universal.apk ]]; then
+    install_apk="$apk_name"
+  fi
+done
 
 min_sdk=""
 target_sdk=""
@@ -131,10 +147,13 @@ notes="$(
   printf '## MoviRo %s\n\n' "$version"
   printf '%s\n\n' "$section"
   printf '### Downloads\n\n'
-  if [[ -n "$apk_name" ]]; then
+  if ((${#apk_rows[@]})); then
+    if [[ -n "$apk_dir" && "$install_apk" == *-universal.apk ]]; then
+      printf 'Choose `%s` if you are unsure which ABI your device uses.\n\n' "$install_apk"
+    fi
     printf '| file | size | sha256 |\n| --- | --- | --- |\n'
-    printf '| `%s` | %s (%s bytes) | `%s` |\n\n' "$apk_name" "$apk_size" "$apk_bytes" "$apk_sha"
-    printf 'Verify with `sha256sum -c SHA256SUMS.txt` after downloading both files.\n\n'
+    printf '%s\n' "${apk_rows[@]}"
+    printf '\nCompare the SHA-256 of your chosen APK with the table or `SHA256SUMS.txt`.\n\n'
   else
     printf '_The APK is attached to this release._\n\n'
   fi
@@ -156,16 +175,13 @@ notes="$(
   [[ -n "$run_url" ]] && printf '| built by | [workflow run](%s) |\n' "$run_url"
   printf '\n### Install\n\n'
   printf '```sh\n'
-  if [[ -n "$apk_name" ]]; then
-    printf 'adb install -r %s\n' "$apk_name"
+  if [[ -n "$install_apk" ]]; then
+    printf 'adb install -r %s\n' "$install_apk"
   else
     printf 'adb install -r moviro-%s-<abi>.apk\n' "$version"
   fi
   printf '```\n\n'
-  printf 'Or sideload the APK after allowing installs from this source.\n\n'
-  printf '> Coming from the old `rofil.movie.app` build? Android treats `com.moviro.app` as a new\n'
-  printf '> application: uninstall the old one first. Its favorites, history and downloads are not\n'
-  printf '> migrated.\n\n'
+  printf 'Or sideload the APK after allowing installs from this source. In-place updates require the same signing key as the installed build.\n\n'
   if [[ -n "$range_link" ]]; then
     printf 'Full history: [CHANGELOG.md](%s/blob/%s/CHANGELOG.md) · [changes since %s](%s)\n' \
       "$repo_url" "$tag" "${previous:-previous release}" "$range_link"

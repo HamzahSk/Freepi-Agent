@@ -114,7 +114,9 @@ adb exec-out run-as com.moviro.app cat files/moviro-visuals/id-dark-home.png > i
 
 Releases are driven by version tags and published by
 `.github/workflows/release.yml`. A release always carries the changelog section,
-the APK and `SHA256SUMS.txt`.
+a universal APK, APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`, and
+`SHA256SUMS.txt` for all five APKs. Choose the universal APK if you don't know
+your device's ABI.
 
 ```sh
 # 1. write the section in CHANGELOG.md:  ## [1.1.0] - YYYY-MM-DD
@@ -123,15 +125,17 @@ git tag v1.1.0 && git push origin v1.1.0
 ```
 
 The workflow stamps the version into the build (`-PappVersionName`,
-`-PappVersionCode`), then fails unless the APK declares `com.moviro.app` with
-exactly the tag's `versionName` and `versionCode`. Version mapping lives in the
+`-PappVersionCode`), then verifies each APK's signature and checks that it
+declares `com.moviro.app` with exactly the tag's `versionName` and `versionCode`.
+Version mapping lives in the
 [CHANGELOG](CHANGELOG.md) (`vMAJOR.MINOR.PATCH` →
 `versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + ord`, `ord` = pre-release
 ordinal or `99` when stable).
 
-Re-running the workflow manually with an existing tag refreshes that release and
-replaces its assets, which is the way to fix bad notes or a failed upload without
-bumping the version. Pre-releases (`v1.2.0-beta.1`) are detected from the tag
+Re-running the workflow manually with an existing tag and `abi: all` refreshes
+its notes and APK bundle without bumping the version. Choosing a single ABI
+produces an Actions artifact without publishing or changing the release.
+Pre-releases (`v1.2.0-beta.1`) are detected from the tag
 suffix; sign the build by setting the `ANDROID_KEYSTORE_*` secrets, otherwise it
 falls back to the debug key (the run warns about it).
 

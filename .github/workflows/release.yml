@@ -10,18 +10,18 @@ name: Release
 #   1. the tag is parsed into versionName / versionCode (see
 #      .github/scripts/version-from-tag.sh and the Versioning table in
 #      CHANGELOG.md);
-#   2. the release APK is built with that version stamped in, then checked to
+#   2. the release APKs are built with that version stamped in, then checked to
 #      declare com.moviro.app and the exact version/versionCode;
 #   3. release notes are generated from the matching CHANGELOG.md section
 #      (.github/scripts/release-notes.sh) plus APK size, sha256 and build data;
-#   4. the release is created (or refreshed) with the APK and SHA256SUMS.txt
+#   4. the release is created (or refreshed) with the APKs and SHA256SUMS.txt
 #      (.github/scripts/publish-release.sh).
 #
 # A missing CHANGELOG.md section, a wrong package id or a version mismatch fails
 # the run instead of publishing.
 #
-# Manual run: pick an existing tag to re-release it (assets are replaced, notes
-# are refreshed) - useful after fixing notes or a broken upload.
+# Manual run: pick an existing tag and 'all' to re-release it. One ABI builds
+# an Actions artifact without changing the GitHub Release.
 
 on:
   push:
@@ -33,10 +33,10 @@ on:
         required: true
         type: string
       abi:
-        description: "ABI target"
+        description: "APK variants (all publishes; one ABI builds an artifact only)"
         type: choice
-        options: [arm64-v8a, universal, armeabi-v7a, x86_64]
-        default: arm64-v8a
+        options: [all, universal, arm64-v8a, armeabi-v7a, x86, x86_64]
+        default: all
       draft:
         description: "Create as draft"
         required: false
@@ -58,23 +58,19 @@ concurrency:
 env:
   ANDROID_PACKAGE: com.moviro.app
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
-  ABI: ${{ github.event.inputs.abi || 'arm64-v8a' }}
+  ABI: ${{ github.event.inputs.abi || 'all' }}
 
 jobs:
   build:
-    name: Build ${{ github.event.inputs.abi || 'arm64-v8a' }} APK
+    name: Build APKs (${{ github.event.inputs.abi || 'all' }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
       version_code: ${{ steps.version.outputs.version_code }}
       prerelease: ${{ steps.prerelease.outputs.value }}
-      apk_name: ${{ steps.apk.outputs.name }}
-      apk_size: ${{ steps.apk.outputs.size_mb }}
-      apk_sha256: ${{ steps.apk.outputs.sha256 }}
 
     steps:
       - name: Checkout the tagged commit
@@ -135,7 +131,7 @@ jobs:
           java-version: "17"
 
       - name: Set up Gradle
-        uses: actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-home-cache-cleanup: true
 
@@ -162,41 +158,43 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with the debug key and cannot update a build signed with the release key."
           fi
 
-      - name: Build release APK
+      - name: Build and collect release APKs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleRelease \
-            -Pabis="$ABI" \
-            -PappVersionName="${{ steps.version.outputs.version }}" \
-            -PappVersionCode="${{ steps.version.outputs.version_code }}"
-
-      - name: Collect APK
-        id: apk
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          OUT=app/build/outputs/apk/release
-          echo "--- built files ---"
-          find "$OUT" -name '*.apk' -printf '%f  %s bytes\n' | sort
-
-          APK=$(find "$OUT" -name "*${ABI}*.apk" ! -name '*unsigned*' | head -1 || true)
-          if [ -z "$APK" ]; then
-            APK=$(find "$OUT" -name '*.apk' ! -name '*unsigned*' | head -1 || true)
-          fi
-          [ -n "$APK" ] || { echo "::error::no APK produced"; exit 1; }
-
           mkdir -p dist
-          NAME="moviro-${VERSION}-${ABI}.apk"
-          cp "$APK" "dist/$NAME"
+          APK_DIR=app/build/outputs/apk/release
 
-          SIZE_MB=$(( $(stat -c%s "dist/$NAME") / 1024 / 1024 ))
-          {
-            echo "name=$NAME"
-            echo "size_mb=$SIZE_MB"
-            echo "sha256=$(sha256sum "dist/$NAME" | cut -d' ' -f1)"
-          } | tee -a "$GITHUB_OUTPUT"
+          build_apks() {
+            local targets target apk_file
+            targets=$(IFS=,; printf '%s' "$*")
+            ./gradlew --no-daemon --stacktrace :app:assembleRelease \
+              -Pabis="$targets" -PappVersionName="$VERSION" -PappVersionCode="$VERSION_CODE"
+
+            for target in "$@"; do
+              apk_file=$(jq -er --arg target "$target" '
+                [.elements[] | select(
+                  if $target == "universal" then .filters == []
+                  else any(.filters[]; .filterType == "ABI" and .value == $target)
+                  end
+                ) | .outputFile]
+                | if length == 1 then .[0] else error("Expected one APK for \($target)") end
+              ' "$APK_DIR/output-metadata.json")
+              cp "$APK_DIR/$apk_file" "dist/moviro-${VERSION}-${target}.apk"
+            done
+          }
+
+          case "$ABI" in
+            all)
+              build_apks arm64-v8a armeabi-v7a x86 x86_64
+              build_apks universal
+              ;;
+            universal|arm64-v8a|armeabi-v7a|x86|x86_64) build_apks "$ABI" ;;
+            *) echo "::error::Unsupported ABI '$ABI'"; exit 1 ;;
+          esac
 
       - name: Verify package id, version and signature
         env:
@@ -204,24 +202,24 @@ jobs:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
-          APK="dist/${{ steps.apk.outputs.name }}"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
           [ -n "$BT" ] || { echo "::error::no Android build-tools"; exit 1; }
 
-          BADGING=$("$BT/aapt2" dump badging "$APK")
-          echo "$BADGING" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
+          for APK in dist/*.apk; do
+            echo "--- $APK ---"
+            BADGING=$("$BT/aapt2" dump badging "$APK")
+            echo "$BADGING" | grep -E "package:|sdkVersion|targetSdkVersion|native-code" || true
 
-          PKG=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-          VNAME=$(printf '%s\n' "$BADGING" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")
-          VCODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionCode='\([^']*\)'.*/\1/p")
+            PKG=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+            VNAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+            VCODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionCode='\([^']*\)'.*/\1/p")
 
-          echo "package=$PKG versionName=$VNAME versionCode=$VCODE"
-          [ "$PKG" = "$ANDROID_PACKAGE" ] || { echo "::error::APK package '$PKG' != $ANDROID_PACKAGE"; exit 1; }
-          [ "$VNAME" = "$VERSION" ] || { echo "::error::APK versionName '$VNAME' != $VERSION"; exit 1; }
-          [ "$VCODE" = "$VERSION_CODE" ] || { echo "::error::APK versionCode '$VCODE' != $VERSION_CODE"; exit 1; }
+            [ "$PKG" = "$ANDROID_PACKAGE" ] || { echo "::error::APK package '$PKG' != $ANDROID_PACKAGE"; exit 1; }
+            [ "$VNAME" = "$VERSION" ] || { echo "::error::APK versionName '$VNAME' != $VERSION"; exit 1; }
+            [ "$VCODE" = "$VERSION_CODE" ] || { echo "::error::APK versionCode '$VCODE' != $VERSION_CODE"; exit 1; }
 
-          "$BT/apksigner" verify --print-certs "$APK" | head -20
-          echo "signature and version metadata OK"
+            "$BT/apksigner" verify --print-certs "$APK"
+          done
 
       - name: Write checksums
         run: |
@@ -248,25 +246,28 @@ jobs:
             echo "| version name | \`${{ steps.version.outputs.version }}\` |"
             echo "| version code | \`${{ steps.version.outputs.version_code }}\` |"
             echo "| pre-release | \`${{ steps.prerelease.outputs.value }}\` |"
-            echo "| abi | \`${{ env.ABI }}\` |"
-            echo "| file | \`${{ steps.apk.outputs.name }}\` |"
-            echo "| size | ${{ steps.apk.outputs.size_mb }} MB |"
-            echo "| sha256 | \`${{ steps.apk.outputs.sha256 }}\` |"
+            echo
+            echo "| APK | SHA-256 |"
+            echo "| --- | --- |"
+            while read -r checksum filename; do
+              printf '| `%s` | `%s` |\n' "$filename" "$checksum"
+            done < dist/SHA256SUMS.txt
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish GitHub Release
     needs: build
+    if: ${{ (github.event.inputs.abi || 'all') == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
 
     steps:
-      - name: Checkout
+      - name: Checkout release tooling from the workflow revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.workflow_sha }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -276,19 +277,26 @@ jobs:
           name: moviro-release-${{ needs.build.outputs.version }}-${{ env.ABI }}
           path: dist
 
+      - name: Verify the downloaded bundle
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS.txt
+
       - name: Generate release notes from CHANGELOG
         env:
           VERSION: ${{ needs.build.outputs.version }}
           VERSION_CODE: ${{ needs.build.outputs.version_code }}
-          APK_NAME: ${{ needs.build.outputs.apk_name }}
         run: |
           set -euo pipefail
-          bash .github/scripts/release-notes.sh \
+          SOURCE_REF="refs/tags/$TAG"
+          git show "$SOURCE_REF:CHANGELOG.md" > "$RUNNER_TEMP/release-changelog.md"
+          git show "$SOURCE_REF:app/build.gradle.kts" > "$RUNNER_TEMP/release-build.gradle.kts"
+          GITHUB_SHA="$(git rev-parse "$SOURCE_REF^{commit}")" bash .github/scripts/release-notes.sh \
             --version "$VERSION" \
             --tag "$TAG" \
             --version-code "$VERSION_CODE" \
-            --abi "$ABI" \
-            --apk "dist/$APK_NAME" \
+            --changelog "$RUNNER_TEMP/release-changelog.md" \
+            --gradle-file "$RUNNER_TEMP/release-build.gradle.kts" \
+            --apk-dir dist \
             --out release-notes.md
           echo "--- notes preview ---"
           sed -n '1,40p' release-notes.md
@@ -319,8 +327,7 @@ jobs:
             echo "| version | \`${VERSION}\` (code \`${VERSION_CODE}\`) |"
             echo "| pre-release | \`${PRERELEASE}\` |"
             echo "| draft | \`${DRAFT}\` |"
-            echo "| asset | \`${{ needs.build.outputs.apk_name }}\` |"
-            echo "| sha256 | \`${{ needs.build.outputs.apk_sha256 }}\` |"
+            echo "| assets | APKs and \`SHA256SUMS.txt\` |"
             if [ -n "$url" ]; then echo "| release | $url |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
