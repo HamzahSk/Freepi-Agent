@@ -22,39 +22,37 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-09
+
 ### Added
 
-- Network settings with optional DNS over HTTPS (Cloudflare, Google, AdGuard,
-  or Quad9) and an editable default User-Agent for shared HTTP requests.
-- Picture-in-Picture button in the player on supported devices.
-- Sources & extensions page for managing multiple CloudStream repositories,
-  syncing each repository independently, and choosing the active catalog.
-- `.github/workflows/release.yml`: tag-driven release pipeline that builds the
-  signed APK, verifies its package id, version name and version code against the
-  tag, and publishes a GitHub Release with notes, APK and `SHA256SUMS.txt`.
-- `.github/scripts/version-from-tag.sh`, `.github/scripts/release-notes.sh`,
-  `.github/scripts/publish-release.sh`: tag parsing, release-note generation and
-  idempotent release publishing (re-running a release replaces its assets).
-- `CHANGELOG.md` guard: the release job fails when the tagged version has no
-  section in this file.
+- **Sumber & ekstensi:** tambahkan beberapa repositori CloudStream, sinkronkan
+  masing-masing, dan pilih sumber katalog aktif dari satu halaman.
+- **Picture-in-Picture:** tonton di jendela mengambang pada perangkat yang
+  mendukungnya.
+- **Pengaturan jaringan:** pilih DNS perangkat atau DNS-over-HTTPS (Cloudflare,
+  Google, AdGuard, atau Quad9), dan atur User-Agent bawaan untuk klien HTTP bersama.
 
 ### Changed
 
-- Player controls align to the bottom right in portrait and landscape and
-  scroll when space is limited.
-- Settings now summarizes repositories and sources; the previous repository
-  and its verified registry are migrated automatically.
-- `app/build.gradle.kts` accepts `-PappVersionName` / `-PappVersionCode`, so CI
-  stamps the version from the git tag while local builds keep the defaults.
+- Kontrol pemutar pindah ke kanan bawah di mode potret dan lanskap, dan bisa
+  digulir saat ruang terbatas. Ikon aplikasi juga diperbarui.
+- Pengaturan menampilkan ringkasan repositori dan sumber. Repositori yang sudah
+  disetel beserta daftar ekstensi terverifikasinya dimigrasikan otomatis.
+- GitHub Actions menandatangani dan memverifikasi APK berdasarkan tag versi,
+  lalu menerbitkannya bersama catatan rilis dan `SHA256SUMS.txt`.
 
 ### Fixed
 
-- Accept standalone fragmented MP4 streams even when their URLs end in `.m4s`,
-  while rejecting isolated segments. Preserve request headers for playback and
-  separate audio, and show network, server and format failures more clearly.
-- Films and individual episodes share watch progress between streaming and
-  downloads. Series details and the download list show the saved position,
-  and existing watch history is preserved.
+- **Pemutaran:** deteksi HLS/DASH tanpa ekstensi URL dan dukungan MP4
+  terfragmentasi yang bisa diputar mandiri, termasuk URL `.m4s`. Trek audio
+  terpisah divalidasi dengan header yang sesuai, dan pesan kegagalan jaringan,
+  server, atau format lebih jelas.
+- **Lanjut menonton:** posisi film dan tiap episode tersambung antara streaming
+  dan unduhan. Detail seri dan daftar unduhan menampilkan progres, dan riwayat
+  lama tetap tersimpan.
+- **Poster katalog:** gunakan alamat sumber sebagai `Referer` saat ekstensi tidak
+  menyediakannya, agar poster yang memerlukan header ini bisa dimuat.
 
 ## [1.0.0] - 2026-12-09
 
@@ -107,5 +105,6 @@ First release under the MoviRo identity and the new application id.
 - The old `rofil.movie.app` package tree and the legacy Freepi stream naming in
   workflows and documentation.
 
-[Unreleased]: https://github.com/HamzahSk/Freepi-Agent/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/HamzahSk/Freepi-Agent/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/HamzahSk/Freepi-Agent/compare/v1.0.0...v2.1.0
 [1.0.0]: https://github.com/HamzahSk/Freepi-Agent/releases/tag/v1.0.0
