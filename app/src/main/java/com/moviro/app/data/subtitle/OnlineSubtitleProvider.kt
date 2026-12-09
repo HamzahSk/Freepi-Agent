@@ -1,6 +1,6 @@
 package com.moviro.app.data.subtitle
 
-/** Optional capability of a MainAPI registered by a verified CloudStream extension. */
+/** Subtitle search/file contract shared by the SubDL adapter and compatible extensions. */
 interface OnlineSubtitleProvider {
     suspend fun searchSubtitles(query: OnlineSubtitleQuery): List<OnlineSubtitleResult>
     suspend fun subtitleFile(id: String): OnlineSubtitleFile
@@ -24,6 +24,10 @@ data class OnlineSubtitleResult(
     val episode: Int? = null,
 )
 
-data class OnlineSubtitleFile(val url: String, val headers: Map<String, String> = emptyMap())
+data class OnlineSubtitleFile(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val archiveAllowed: Boolean = false,
+)
 
 internal data class SubtitleSearchHit(val result: OnlineSubtitleResult, val provider: OnlineSubtitleProvider)

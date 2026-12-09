@@ -1,0 +1,70 @@
+package com.moviro.app.data.subtitle
+
+import com.moviro.app.data.remote.SubtitleOperationException
+import org.jsoup.Jsoup
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class SubdlSubtitleProviderTest {
+    @Test fun `toolkit search markup yields distinct title links and years`() {
+        val document = Jsoup.parse("""
+            <a href="/subtitle/sd123/fixture"><h3>Fixture (2024)</h3><span class="bg-movieColor">movie</span></a>
+            <a href="/subtitle/sd123/fixture"><h3>Fixture (2024)</h3></a>
+            <a href="https://other.test/subtitle/sd456/wrong"><h3>Wrong</h3></a>
+        """.trimIndent(), "https://subdl.com/search/Fixture")
+        val result = SubdlParser.titles(document).single()
+        assertEquals("Fixture", result.title)
+        assertEquals(2024, result.year)
+        assertEquals("movie", result.type)
+    }
+
+    @Test fun `toolkit language markers filter episode and exclude season packs`() {
+        val document = Jsoup.parse("""
+            <h1>Season 2 subtitles</h1>
+            <div data-language-name="Indonesian" data-language="indonesian"></div>
+            <li data-n-id="abcdefgh" data-episode-from="3" data-episode-to="3"><h4>Correct episode</h4></li>
+            <li data-n-id="ijklmnop" data-episode-from="4"><h4>Other episode</h4></li>
+            <li data-n-id="qrstuvwx" data-episode-from="3" data-episode-to="9"><h4>Season pack</h4></li>
+            <div data-language-name="English" data-language="english"></div>
+            <li data-n-id="yzabcdef" data-episode-from="3"><h4>English episode</h4></li>
+        """.trimIndent())
+        val rows = SubdlParser.rows(document, OnlineSubtitleQuery("Fixture", season = 2, episode = 3, languageCode = "id"))
+        assertEquals(listOf(OnlineSubtitleResult("abcdefgh", "Correct episode", "id", 2, 3)), rows)
+    }
+
+    @Test fun `season links resolve special and numbered seasons`() {
+        val doc = Jsoup.parse("""
+            <a href="/subtitle/sd123/fixture/second-season">Season 2</a>
+            <a href="/subtitle/sd123/fixture/special-season">Specials</a>
+        """.trimIndent(), "https://subdl.com/subtitle/sd123/fixture")
+        assertTrue(SubdlParser.seasonUrl(doc, 2)!!.endsWith("/second-season"))
+        assertTrue(SubdlParser.seasonUrl(doc, 0)!!.endsWith("/special-season"))
+        assertNull(SubdlParser.seasonUrl(doc, 5))
+    }
+
+    @Test fun `zip is extracted in memory and rejects ambiguous paths and oversized entries`() {
+        assertArrayEquals(srt, extractSubdlArchive(zip("fixture.srt" to srt)))
+        for (archive in listOf(
+            zip("../fixture.srt" to srt),
+            zip("one.srt" to srt, "two.srt" to srt),
+            zip("fixture.srt" to ByteArray(MAX_SUBTITLE_BYTES + 1)),
+            zip("fixture.srt" to "<html>wrong</html>".toByteArray()),
+        )) assertThrows(SubtitleOperationException::class.java) { extractSubdlArchive(archive) }
+    }
+
+    private val srt = "1\n00:00:01,000 --> 00:00:02,000\nSubtitle\n".toByteArray()
+    private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            entries.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return output.toByteArray()
+    }
+}

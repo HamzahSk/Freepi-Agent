@@ -83,7 +83,7 @@ class MovieRepository(
     private val hasNetwork: () -> Boolean = { true },
     private val offlinePlayback: suspend (String) -> OfflinePlayback = { throw SourceException("Download unavailable") },
     private val findSubtitleProvider: suspend (String) -> OnlineSubtitleProvider? = { slug ->
-        pluginRuntime?.subtitleProvider(CsIdentity.parseSafe(slug))
+        subtitleHttp?.let { com.moviro.app.data.subtitle.SubdlSubtitleProvider(it) }
     },
     private val findDownloadChoices: suspend (ResolvedStream) -> List<DownloadChoice> = { throw StreamFailure.OFFLINE_FORMAT.error() },
     private val enqueueDownload: suspend (MovieDetail, ResolvedStream) -> Unit = { _, _ -> throw SourceException("Download queue unavailable") },
@@ -106,6 +106,7 @@ class MovieRepository(
     }
 
     private fun requireActive(provider: OnlineSubtitleProvider) {
+        if (provider is com.moviro.app.data.subtitle.SubdlSubtitleProvider) return
         if (pluginRuntime?.isSubtitleProviderActive(provider) == false) throw SubtitleProviderUnavailableException()
     }
 

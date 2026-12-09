@@ -1,23 +1,4 @@
-/**
- * SubDL subtitle toolkit — standalone ESM, satu file, tanpa dependency.
- *
- * Fitur:
- *   - cari judul film / TV dari halaman pencarian SubDL
- *   - ambil metadata judul + seluruh daftar subtitle, dikelompokkan per bahasa
- *   - filter bahasa (nama, slug, atau kode), urutkan sesuai bahasa/download/tanggal
- *   - unduh subtitle anonim (zip dari halaman daftar, atau .srt langsung)
- *   - ekstrak .srt dari zip tanpa dependency zip eksternal
- *
- * Transport:
- *   1. HTTP langsung (Node fetch)
- *   2. Chromium lewat Playwright bila terpasang (opsional, untuk Cloudflare)
- *   3. Jina Reader (r.jina.ai) sebagai fallback HTML publik tanpa Chromium
- *
- * Cloudflare di subdl.com memblokir request HTTP biasa dari banyak IP. Toolkit
- * tidak mencoba memecahkan CAPTCHA: bila Chromium tersedia ia memuat halaman
- * seperti browser biasa, dan bila tidak, ia memakai pembaca publik Jina. Unduhan
- * subtitle sendiri berasal dari dl.subdl.com dan bekerja tanpa login/cookie.
- */
+
 import { access, mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';

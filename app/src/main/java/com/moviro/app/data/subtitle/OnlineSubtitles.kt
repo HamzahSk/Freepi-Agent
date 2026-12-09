@@ -44,7 +44,7 @@ internal class OnlineSubtitles(http: OkHttpClient) {
             ?: throw SubtitleOperationException("Invalid subtitle URL")
         val request = Request.Builder().url(url)
         file.headers.forEach { (name, value) -> request.header(name, value) }
-        val bytes = fetch(request.build())
+        val bytes = fetch(request.build(), file.archiveAllowed)
         requireSubRip(bytes)
         DownloadedSubtitle(item, bytes)
     }
@@ -60,11 +60,24 @@ internal class OnlineSubtitles(http: OkHttpClient) {
         throw SubtitleOperationException("Subtitle extension is incompatible", error)
     }
 
-    private suspend fun fetch(request: Request): ByteArray = client.readResponse(request) { response ->
+    private suspend fun fetch(request: Request, archiveAllowed: Boolean): ByteArray = client.readResponse(request) { response ->
         if (response.code in 300..399) throw SubtitleOperationException("Subtitle redirects are not allowed")
         if (!response.isSuccessful) throw HttpResponseException(response.code)
         val body = response.body
         val mime = body.contentType()?.let { type -> "${type.type}/${type.subtype}" }
+        if (archiveAllowed && (mime in setOf("application/zip", "application/x-zip-compressed") ||
+                mime == "application/octet-stream" || request.url.encodedPath.endsWith(".zip", true))) {
+            val limit = 2L * MAX_SUBTITLE_BYTES
+            if (mime == "text/html" || body.contentLength() > limit || body.source().request(limit + 1)) {
+                throw SubtitleOperationException("Invalid subtitle archive")
+            }
+            val bytes = body.source().readByteArray()
+            if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte()) {
+                return@readResponse extractSubdlArchive(bytes)
+            }
+            requireSubRip(bytes)
+            return@readResponse bytes
+        }
         if (mime !in SUBRIP_TYPES && !(mime in GENERIC_TYPES && request.url.encodedPath.endsWith(".srt", ignoreCase = true))) {
             throw SubtitleOperationException("Unsupported subtitle MIME type")
         }
