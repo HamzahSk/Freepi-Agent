@@ -4,19 +4,28 @@ import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.data.remote.DnsResolutionException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocketListener
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 internal class DefaultUserAgent(
     private val userAgent: () -> String = { DEFAULT_USER_AGENT },
@@ -33,68 +42,122 @@ internal class DefaultUserAgent(
 
 internal class NetworkHttp(
     private val settings: () -> NetworkSettings,
-    resolverFor: (DnsProvider, OkHttpClient) -> Dns = ::createResolver,
+    private val systemDns: Dns = Dns.SYSTEM,
+    private val resolverFor: (DnsProvider, OkHttpClient) -> Dns = ::createResolver,
 ) {
     private val userAgent = DefaultUserAgent { settings().userAgent }
-    private val resolverClient by lazy {
-        OkHttpClient.Builder()
-            .addInterceptor(userAgent)
-            .callTimeout(10, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .build()
-    }
-    private val resolvers = DnsProvider.entries.map { provider ->
-        lazy { if (provider == DnsProvider.SYSTEM) Dns.SYSTEM else resolverFor(provider, resolverClient) }
-    }
     private val failure = MutableStateFlow<DnsResolutionException?>(null)
     val dnsFailure = failure.asStateFlow()
-
-    val client: OkHttpClient = OkHttpClient.Builder()
+    private val checkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
+    private var activePolicy: Policy? = null
+    private val template = OkHttpClient.Builder()
         .addInterceptor(userAgent)
-        .dns(::lookup)
         .callTimeout(45, TimeUnit.SECONDS)
         .build()
+    val client: OkHttpClient = SwitchingClient { policy().client }
 
-    fun settingsChanged() {
-        failure.update { it?.takeIf { current -> current.provider == settings().dnsProvider } }
-        client.connectionPool.evictAll()
-    }
+    fun settingsChanged() { policy() }
 
-    suspend fun checkDns(host: String) = withContext(Dispatchers.IO) {
-        try {
-            lookup(host)
-            true
-        } catch (_: UnknownHostException) {
-            false
+    private fun policy(): Policy = synchronized(lock) {
+        val current = settings()
+        val previous = activePolicy
+        if (previous != null && previous.matches(current)) return@synchronized previous
+        Policy(current).also {
+            activePolicy = it
+            failure.value = null
+            previous?.client?.connectionPool?.evictAll()
         }
     }
 
-    private fun lookup(hostname: String): List<InetAddress> {
-        val provider = settings().dnsProvider
-        val resolver = attempt(provider, initializing = true) { resolvers[provider.ordinal].value }
-        val addresses = attempt(provider, initializing = false) {
-            resolver.lookup(hostname).ifEmpty { throw UnknownHostException("No DNS addresses") }
+    suspend fun checkDns(host: String, revision: Long): Boolean? {
+        val checked = policy()
+        if (checked.selection.dnsRevision != revision) return null
+        val previousFailure = failure.value
+        val success = withTimeoutOrNull(12_000L) {
+            suspendCancellableCoroutine { continuation ->
+                val work = checkScope.launch {
+                    val available = try {
+                        runInterruptible { checked.lookup(host, publish = false) }
+                        true
+                    } catch (_: UnknownHostException) {
+                        false
+                    }
+                    continuation.resume(available)
+                }
+                continuation.invokeOnCancellation { work.cancel() }
+            }
         }
-        failure.update { if (it?.provider == provider) null else it }
-        return addresses
+        return synchronized(lock) {
+            if (policy() !== checked) return@synchronized null
+            if (success == true && previousFailure?.revision == revision) failure.compareAndSet(previousFailure, null)
+            success ?: false
+        }
     }
 
-    private inline fun <T> attempt(provider: DnsProvider, initializing: Boolean, action: () -> T): T = try {
-        action()
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        throw report(provider, initializing, error)
-    } catch (error: LinkageError) {
-        if (provider == DnsProvider.SYSTEM) throw error
-        throw report(provider, initializing, error)
-    }
+    private inner class Policy(val selection: NetworkSettings) {
+        private val provider = selection.dnsProvider
+        private val resolver by lazy {
+            if (provider == DnsProvider.SYSTEM) systemDns else resolverFor(provider,
+                template.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool()).dns(systemDns)
+                    .callTimeout(10, TimeUnit.SECONDS).followRedirects(false).build())
+        }
+        val client: OkHttpClient = template.newBuilder().connectionPool(ConnectionPool())
+            .dns { hostname -> lookup(hostname, publish = true) }.build()
 
-    private fun report(provider: DnsProvider, initializing: Boolean, error: Throwable): DnsResolutionException {
-        val reported = DnsResolutionException(provider, initializing, error)
-        DiagnosticLog.record(DiagnosticArea.valueOf("${provider.name}_DNS_${if (initializing) "CREATE" else "LOOKUP"}"), reported)
-        failure.update { if (settings().dnsProvider == provider) reported else it }
-        return reported
+        fun matches(settings: NetworkSettings) = provider == settings.dnsProvider && selection.dnsRevision == settings.dnsRevision
+
+        fun lookup(hostname: String, publish: Boolean): List<InetAddress> {
+            val dns = attempt(initializing = true, publish) { resolver }
+            val addresses = attempt(initializing = false, publish) {
+                dns.lookup(hostname).ifEmpty { throw UnknownHostException("No DNS addresses") }
+            }
+            if (publish) synchronized(lock) {
+                if (activePolicy === this && matches(settings())) failure.value = null
+            }
+            return addresses
+        }
+
+        private inline fun <T> attempt(initializing: Boolean, publish: Boolean, action: () -> T): T = try {
+            action()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw report(initializing, publish, error)
+        } catch (error: LinkageError) {
+            throw report(initializing, publish, error)
+        }
+
+        private fun report(initializing: Boolean, publish: Boolean, error: Throwable): DnsResolutionException {
+            val reported = DnsResolutionException(provider, initializing, selection.dnsRevision, error)
+            DiagnosticLog.record(DiagnosticArea.valueOf("${provider.name}_DNS_${if (initializing) "CREATE" else "LOOKUP"}"), reported)
+            if (publish) synchronized(lock) {
+                if (activePolicy === this && matches(settings())) failure.value = reported
+            }
+            return reported
+        }
+    }
+}
+
+/** NiceHttp builds a client per request. Both entry points take the current policy snapshot. */
+private class SwitchingClient(val snapshot: () -> OkHttpClient) : OkHttpClient() {
+    override fun newBuilder() = snapshot().newBuilder()
+    override fun newCall(request: Request) = snapshot().newCall(request)
+    override fun newWebSocket(request: Request, listener: WebSocketListener) = snapshot().newWebSocket(request, listener)
+}
+
+/** Long-lived clients with different limits must follow policy changes too. */
+internal fun OkHttpClient.withNetworkOptions(configure: OkHttpClient.Builder.() -> Unit): OkHttpClient {
+    if (this !is SwitchingClient) return newBuilder().apply(configure).build()
+    val lock = Any()
+    var configured: Pair<OkHttpClient, OkHttpClient>? = null
+    return SwitchingClient {
+        synchronized(lock) {
+            val base = snapshot()
+            configured?.takeIf { it.first === base }?.second ?: base.newBuilder().apply(configure).build().also {
+                configured = base to it
+            }
+        }
     }
 }
 

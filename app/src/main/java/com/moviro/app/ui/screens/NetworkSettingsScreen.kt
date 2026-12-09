@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
@@ -54,6 +57,7 @@ import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.theme.Space
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @Composable
@@ -61,31 +65,27 @@ internal fun NetworkSettingsScreen(
     settings: NetworkSettings,
     dnsFailed: Boolean,
     onSave: (NetworkSettings) -> Unit,
-    onCheckDns: suspend () -> Boolean,
+    onCheckDns: suspend (Long) -> Boolean?,
     onBack: () -> Unit,
 ) {
     var provider by rememberSaveable(settings.dnsProvider) { mutableStateOf(settings.dnsProvider) }
     var userAgent by rememberSaveable(settings.userAgent) { mutableStateOf(settings.userAgent) }
     val normalizedAgent = normalizeUserAgent(userAgent)
-    val draft = normalizedAgent?.let { NetworkSettings(provider, it) }
+    val draft = normalizedAgent?.let { settings.copy(dnsProvider = provider, userAgent = it) }
     val focus = LocalFocusManager.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val savedMessage = stringResource(R.string.network_saved)
-    var checkAttempt by remember(settings.dnsProvider) { mutableIntStateOf(0) }
-    var checking by remember(settings.dnsProvider) { mutableStateOf(false) }
+    var checkAttempt by remember(settings.dnsRevision) { mutableIntStateOf(0) }
+    var checking by remember(settings.dnsRevision, checkAttempt) { mutableStateOf(true) }
+    var checkResult by remember(settings.dnsRevision, checkAttempt) { mutableStateOf<Boolean?>(null) }
     var saveFailed by remember { mutableStateOf(false) }
-    val checkSucceeded = stringResource(R.string.network_dns_check_succeeded)
 
-    LaunchedEffect(settings.dnsProvider, checkAttempt) {
-        if (settings.dnsProvider == DnsProvider.SYSTEM && checkAttempt == 0) return@LaunchedEffect
-        checking = true
-        try {
-            val success = onCheckDns()
-            if (success && checkAttempt > 0) scope.launch { snackbar.showSnackbar(checkSucceeded) }
-        } finally {
-            checking = false
-        }
+    LaunchedEffect(settings.dnsRevision, checkAttempt) {
+        val result = onCheckDns(settings.dnsRevision)
+        ensureActive()
+        checkResult = result
+        checking = false
     }
 
     fun save(value: NetworkSettings) {
@@ -110,16 +110,25 @@ internal fun NetworkSettingsScreen(
             PageHeading(stringResource(R.string.network_settings), stringResource(R.string.network_scope), Icons.Filled.Wifi, onBack = onBack)
             SectionCard(Icons.Filled.Dns, stringResource(R.string.network_dns_title), stringResource(R.string.network_dns_body)) {
                 DnsProviderMenu(provider, onSelect = { provider = it })
-                if (checking) Text(stringResource(R.string.network_dns_checking))
-                if (dnsFailed) {
-                    Text(stringResource(if (settings.dnsProvider == DnsProvider.SYSTEM) R.string.error_network else R.string.error_dns_lookup),
-                        color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { checkAttempt++ }, enabled = !checking,
-                        modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.retry)) }
-                    if (settings.dnsProvider != DnsProvider.SYSTEM) {
-                        TextButton(onClick = { save(settings.copy(dnsProvider = DnsProvider.SYSTEM)) },
-                            modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.network_use_system_dns)) }
-                    }
+                Text(stringResource(R.string.network_dns_active, stringResource(settings.dnsProvider.label)))
+                val failed = checkResult == false || dnsFailed
+                val status = when {
+                    checking -> R.string.network_dns_checking
+                    failed -> if (settings.dnsProvider == DnsProvider.SYSTEM) R.string.error_network else R.string.error_dns_lookup
+                    checkResult == true -> R.string.network_dns_check_succeeded
+                    else -> null
+                }
+                status?.let {
+                    Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (!checking && failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { checkAttempt++ }, enabled = !checking,
+                    modifier = Modifier.heightIn(min = Space.target)) {
+                    Text(stringResource(if (failed) R.string.retry else R.string.network_dns_check))
+                }
+                if (failed && settings.dnsProvider != DnsProvider.SYSTEM) {
+                    TextButton(onClick = { save(settings.copy(dnsProvider = DnsProvider.SYSTEM)) },
+                        modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.network_use_system_dns)) }
                 }
             }
             SectionCard(Icons.Filled.Badge, stringResource(R.string.network_user_agent), stringResource(R.string.network_user_agent_body)) {

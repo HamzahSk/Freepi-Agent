@@ -7,6 +7,8 @@ import android.app.Notification
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSource
@@ -14,6 +16,9 @@ import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.*
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import kotlinx.coroutines.CancellationException
@@ -24,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import com.moviro.app.MovieApp
@@ -46,6 +52,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     private val database = StandaloneDatabaseProvider(privateContext)
     val cache = SimpleCache(File(context.noBackupFilesDir, "offline-media"), NoOpCacheEvictor(), database)
     private val index = DefaultDownloadIndex(database)
+    private val subtitles = DownloadSubtitles(File(context.noBackupFilesDir, "offline-subtitles"))
     private val mirrors = java.util.concurrent.ConcurrentHashMap<String, PublicDownloadMirror>()
     private fun mirror(request: DownloadRequest): PublicDownloadMirror = mirrors.getOrPut(request.id) {
         val data = JSONObject(String(request.data))
@@ -84,7 +91,12 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
                 }
             }
             override fun cancel() = delegate.cancel()
-            override fun remove() { public.remove(); delegate.remove(); mirrors.remove(request.id) }
+            override fun remove() {
+                public.remove()
+                delegate.remove()
+                subtitles.remove(request.id)
+                mirrors.remove(request.id)
+            }
         }
     }
     val manager = DownloadManager(context, index, downloader).apply { maxParallelDownloads = 2 }
@@ -152,11 +164,48 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         val episode = key.episode?.let { String.format(Locale.ROOT, "S%02dE%02d", key.season, it) }.orEmpty()
         val metadata = JSONObject().put("poster", key.poster).put("slug", key.id).put("title", key.title)
             .put("headers", JSONObject(stream.headers)).put("quality", stream.label).put("episode", episode)
-            .put("seriesSlug", key.seriesSlug)
+            .put("seriesSlug", key.seriesSlug).put("year", detail.year).put("seriesTitle", detail.series?.seriesTitle)
         val request = DownloadRequest.Builder(key.id, Uri.parse(stream.url)).setMimeType(stream.mimeType).setData(metadata.toString().toByteArray()).build()
         val previous = snapshot().firstOrNull { it.request.id == request.id }
         require(previous == null || previous.request.uri == request.uri) { "Delete the existing download before changing its server or quality" }
         DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, request, true)
+    }
+
+    internal suspend fun playback(id: String): OfflinePlayback {
+        val entry = withContext(Dispatchers.Main.immediate) { snapshot().firstOrNull { it.request.id == id && canPlay(it) } }
+            ?: error("Cached video data is not available")
+        return withContext(Dispatchers.IO) {
+            val metadata = try { JSONObject(entry.request.data.decodeToString()) }
+                catch (_: org.json.JSONException) { JSONObject() }
+            val key = watchKeyFromDownloadMetadata(metadata, id)
+            val item = entry.request.toMediaItem().buildUpon()
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(key.title).build()).build()
+            val saved = try { subtitles.read(id) } catch (error: Exception) {
+                DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+                null
+            }
+            OfflinePlayback(
+                key, item,
+                createSource = {
+                    DefaultMediaSourceFactory(offlineSourceFactory(id))
+                        .setLoadErrorHandlingPolicy(object : DefaultLoadErrorHandlingPolicy() {
+                            override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                                if (snapshot().any { it.request.id == id && it.state in IN_PROGRESS }) {
+                                    if (info.errorCount <= 3) 1000L else C.TIME_UNSET
+                                } else super.getRetryDelayMsFor(info)
+                        }).createMediaSource(item)
+                },
+                subtitleQuery = offlineSubtitleQuery(metadata, key),
+                savedSubtitle = saved,
+                saveSubtitle = { subtitle ->
+                    withContext(Dispatchers.IO) {
+                        subtitles.write(id, subtitle) {
+                            index.getDownload(id)?.let { it.state != Download.STATE_REMOVING } == true
+                        }
+                    }
+                },
+            )
+        }
     }
     fun remove(id: String) = DownloadService.sendRemoveDownload(context, OfflineDownloadService::class.java, id, false)
     fun pause(id: String) = DownloadService.sendSetStopReason(context, OfflineDownloadService::class.java, id, 1, false)
@@ -168,8 +217,12 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
             cache.getCachedSpans(download.request.uri.toString()).any { it.position == 0L && it.length > 0 })
     fun offlineSourceFactory(id: String) = androidx.media3.datasource.DataSource.Factory {
         GrowingCacheDataSource(cache) {
-            snapshot().firstOrNull { it.request.id == id }?.state !in setOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED)
+            snapshot().firstOrNull { it.request.id == id }?.state !in IN_PROGRESS
         }
+    }
+
+    private companion object {
+        val IN_PROGRESS = setOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED)
     }
 }
 

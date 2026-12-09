@@ -2,8 +2,19 @@
 
 MoviRo does not call SubDL from Android. A capable CloudStream extension calls
 the Node adapter in `tools/subtitle-service/server.mjs`, which uses the bundled
-`subdl-toolkit.js`. The default registry configuration does not provide an
-adapter in this checkout. No service host is configured in the APK.
+`subdl-toolkit.js`. No deployed HTTPS adapter or compatible CS3 bundle is supplied
+by this checkout. No service host or credentials are configured in the APK.
+
+The player always shows **Search online subtitles**, including for downloads
+with no subtitle tracks. Online search and fetching a file require an internet
+connection and a compatible, installed extension. In Sources &amp; Extensions,
+add a trusted registry containing such an extension, enable it, and open its
+catalog once to install its verified bundle. The extension does not have to
+remain the active catalog. Search uses saved title and episode metadata for a
+download without contacting its original catalog. The title, year, season,
+episode, and language can be changed before searching. A subtitle successfully
+applied to a download is kept in private storage for offline use and is removed
+with that download. Clearing temporary app data does not remove it.
 
 ## Run the adapter
 
@@ -28,11 +39,14 @@ upstream lookup URLs to that service.
 
 - Implement `com.moviro.app.data.subtitle.OnlineSubtitleProvider` on a `MainAPI`
   registered by the extension. Compile against the MoviRo contract and do not
-  bundle its classes. MoviRo exposes search only for the provider associated with
-  the current content and already loaded through the verified CS3 runtime.
+  bundle its classes. The verified CS3 runtime prefers a loaded provider for
+  the content if it supports the contract, then tries other enabled, loaded or
+  already installed extensions. It never downloads extension bundles on a
+  subtitle search. The same provider that returned a result supplies its file.
 - `searchSubtitles` calls `GET /v1/subtitles/search` with `title` and optional
   `year`, `season`, `episode` and `language` (`id` or `en`, omitted for all).
-  Map the response's `results` list of `id`, `title`, `languageCode`, `season`
+  The content identity is used locally to prefer an extension; it is not sent
+  to an unrelated extension or service. Map the `results` list of `id`, `title`, `languageCode`, `season`
   and `episode` to `OnlineSubtitleResult`. Preserve the opaque ID, pass metadata
   separately from the title and surface non-2xx responses as failures. Lookups
   are cancellable; return no more than 50 results.

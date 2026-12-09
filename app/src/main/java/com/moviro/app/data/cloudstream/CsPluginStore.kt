@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import com.moviro.app.data.network.withNetworkOptions
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,7 +34,7 @@ class CsPluginStore(
     http: OkHttpClient,
     private val repositories: () -> List<ExtensionRepository>,
 ) {
-    private val http = http.newBuilder().followSslRedirects(false).build()
+    private val http = http.withNetworkOptions { followSslRedirects(false) }
     private val registryLock = Mutex()
     private val bundleLock = Mutex()
     @Volatile private var current: CsRegistry? = null
@@ -53,6 +54,12 @@ class CsPluginStore(
     private val legacyMarker get() = File(directory, "repository.txt")
 
     internal suspend fun registryForRuntime(): CsRegistry = current ?: refresh()
+
+    internal suspend fun cachedRegistryForRuntime(): CsRegistry = withContext(Dispatchers.IO) {
+        CsRegistry(cachedRepositories(repositories()))
+    }
+
+    internal fun hasInstalledBundle(plugin: CsPlugin): Boolean = File(directory, "${plugin.fileHash}.cs3").isFile
 
     suspend fun refresh(force: Boolean = false): CsRegistry = withContext(Dispatchers.IO) {
         registryLock.withLock {
@@ -203,11 +210,14 @@ class CsPluginStore(
         runCatching { legacyMarker.delete() }
     }
 
-    suspend fun bundle(plugin: CsPlugin): File = withContext(Dispatchers.IO) {
+    suspend fun bundle(plugin: CsPlugin): File = requireNotNull(bundle(plugin, allowDownload = true))
+
+    internal suspend fun bundle(plugin: CsPlugin, allowDownload: Boolean): File? = withContext(Dispatchers.IO) {
         bundleLock.withLock {
             directory.mkdirs()
             val target = File(directory, "${plugin.fileHash}.cs3")
             if (!target.isFile || target.length() != plugin.fileSize || sha256(target.readBytes()) != plugin.fileHash) {
+                if (!allowDownload) return@withLock null
                 target.delete()
                 val bytes = fetch(plugin.url, plugin.fileSize)
                 require(bytes.size.toLong() == plugin.fileSize && sha256(bytes) == plugin.fileHash) { "Plugin integrity verification failed" }

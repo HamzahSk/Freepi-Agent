@@ -10,6 +10,7 @@ import com.moviro.app.data.SubtitleMode
 import com.moviro.app.data.subtitle.SubtitleLanguage
 
 internal const val ONLINE_SUBTITLE_TRACK_ID = "moviro-external-subtitle"
+internal const val SOURCE_SUBTITLE_TRACK_PREFIX = "moviro-source-subtitle:"
 
 internal sealed interface ManualSubtitle {
     data object Off : ManualSubtitle
@@ -24,6 +25,7 @@ internal fun selectTextTrack(
     mode: SubtitleMode,
     language: SubtitleLanguage?,
     manual: ManualSubtitle?,
+    includeSaved: Boolean = false,
 ): SubtitleSelection {
     if (manual == ManualSubtitle.Off || (manual == null && mode == SubtitleMode.OFF)) return SubtitleSelection(true)
     if (manual == null && (mode != SubtitleMode.PREFERRED_LANGUAGE || language == null)) return SubtitleSelection(false)
@@ -42,7 +44,7 @@ internal fun selectTextTrack(
                         it.format.language == manual.format.language && it.format.roleFlags == manual.format.roleFlags
                 }
         }
-        null -> supported.filter { !it.online && SubtitleLanguage.fromTrack(it.format.language, it.format.label) == language }
+        null -> supported.filter { (includeSaved || !it.online) && SubtitleLanguage.fromTrack(it.format.language, it.format.label) == language }
             .let { matches -> matches.firstOrNull { it.group.isTrackSelected(it.index) } ?: matches.firstOrNull() }
     }
     return if (chosen == null) SubtitleSelection(disabled = manual != null)

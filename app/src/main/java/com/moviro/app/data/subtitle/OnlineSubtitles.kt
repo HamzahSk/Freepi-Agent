@@ -2,9 +2,12 @@ package com.moviro.app.data.subtitle
 
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.data.network.withNetworkOptions
 import com.moviro.app.data.remote.SubtitleOperationException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,8 +25,9 @@ import kotlin.coroutines.resumeWithException
 internal data class DownloadedSubtitle(val result: OnlineSubtitleResult, val bytes: ByteArray)
 
 internal class OnlineSubtitles(http: OkHttpClient) {
-    private val client = http.newBuilder().callTimeout(22, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+    private val client = http.withNetworkOptions {
+        callTimeout(22, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
+    }
 
     suspend fun search(provider: OnlineSubtitleProvider, query: OnlineSubtitleQuery): List<OnlineSubtitleResult> = operation {
         val title = query.title.trim()
@@ -39,6 +43,7 @@ internal class OnlineSubtitles(http: OkHttpClient) {
 
     suspend fun download(provider: OnlineSubtitleProvider, item: OnlineSubtitleResult): DownloadedSubtitle = operation {
         val file = provider.subtitleFile(item.id)
+        currentCoroutineContext().ensureActive()
         val url = file.url.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
             ?: throw SubtitleOperationException("Invalid subtitle URL")
         val request = Request.Builder().url(url)

@@ -1,6 +1,7 @@
 package com.moviro.app.data.network
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,14 +26,15 @@ internal enum class DnsProvider(val endpoint: String? = null) {
 internal data class NetworkSettings(
     val dnsProvider: DnsProvider = DnsProvider.SYSTEM,
     val userAgent: String = DEFAULT_USER_AGENT,
+    val dnsRevision: Long = 0,
 )
 
 internal fun normalizeUserAgent(value: String): String? = value
     .takeIf { it.length <= MAX_USER_AGENT_LENGTH && it.isNotBlank() && it.all { char -> char in ' '..'~' } }
     ?.trim()
 
-internal class NetworkPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("network", Context.MODE_PRIVATE)
+internal class NetworkPreferences(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences("network", Context.MODE_PRIVATE))
     private val mutableState = MutableStateFlow(
         NetworkSettings(
             dnsProvider = DnsProvider.fromStored(readString("dns_provider")),
@@ -48,10 +50,15 @@ internal class NetworkPreferences(context: Context) {
         null
     }
 
+    @Synchronized
     fun save(settings: NetworkSettings) {
         val userAgent = normalizeUserAgent(settings.userAgent) ?: return
-        val normalized = settings.copy(userAgent = userAgent)
-        if (state.value == normalized) return
+        val previous = state.value
+        val normalized = settings.copy(
+            userAgent = userAgent,
+            dnsRevision = previous.dnsRevision + if (previous.dnsProvider != settings.dnsProvider) 1 else 0,
+        )
+        if (previous == normalized) return
         prefs.edit()
             .putString("dns_provider", normalized.dnsProvider.name)
             .putString("user_agent", normalized.userAgent)

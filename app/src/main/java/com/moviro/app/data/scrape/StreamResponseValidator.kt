@@ -4,6 +4,7 @@ import com.moviro.app.data.model.AudioTrack
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.network.DefaultUserAgent
+import com.moviro.app.data.network.withNetworkOptions
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.PlayerMetadata
@@ -23,11 +24,9 @@ import java.util.concurrent.TimeUnit
 class StreamResponseValidator(
     http: OkHttpClient = OkHttpClient.Builder().addInterceptor(DefaultUserAgent()).build(),
 ) {
-    private val http = http.newBuilder()
-        .callTimeout(25, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val http = http.withNetworkOptions {
+        callTimeout(25, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).followRedirects(true)
+    }
 
     companion object {
         private const val PROBE_BYTES = 524_288

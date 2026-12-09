@@ -9,7 +9,7 @@ open class SourceException(message: String, cause: Throwable? = null) : Exceptio
 class NetworkUnavailableException(message: String = "No internet connection", cause: Throwable? = null) :
     SourceException(message, cause)
 
-internal class DnsResolutionException(val provider: DnsProvider, val initializing: Boolean, cause: Throwable) :
+internal class DnsResolutionException(val provider: DnsProvider, val initializing: Boolean, val revision: Long, cause: Throwable) :
     UnknownHostException("DNS provider ${provider.name} could not ${if (initializing) "initialize" else "resolve the host"}") {
     init { initCause(cause) }
 }
@@ -29,6 +29,8 @@ class ParseException(message: String, cause: Throwable? = null) : SourceExceptio
 class StreamResolutionException(message: String, cause: Throwable? = null) : SourceException(message, cause)
 
 internal class SubtitleOperationException(message: String, cause: Throwable? = null) : SourceException(message, cause)
+
+internal class SubtitleProviderUnavailableException : SourceException("No compatible verified subtitle extension is available")
 
 /** The hidden WebView did not finish a scrape within its time budget. */
 class ScrapeTimeoutException(message: String, cause: Throwable? = null) : SourceException(message, cause)

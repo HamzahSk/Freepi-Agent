@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Folder
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moviro.app.R
+import com.moviro.app.data.AppCacheScope
 import com.moviro.app.data.download.DownloadNames
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.theme.Space
@@ -30,7 +32,7 @@ import com.moviro.app.ui.viewmodel.StorageSettingsViewModel
 fun StorageSettingsScreen(viewModel: StorageSettingsViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var confirm by rememberSaveable { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf<AppCacheScope?>(null) }
     var folderUnavailable by rememberSaveable { mutableStateOf(false) }
     SettingsPage(R.string.storage, onBack) {
         SectionCard(Icons.Filled.Folder, stringResource(R.string.settings_download_location), DownloadNames.relativePath) {
@@ -42,15 +44,36 @@ fun StorageSettingsScreen(viewModel: StorageSettingsViewModel, onBack: () -> Uni
             }
         }
         SectionCard(Icons.Filled.DeleteSweep, stringResource(R.string.settings_app_cache), stringResource(R.string.settings_app_cache_scope)) {
-            FilledTonalButton(onClick = { confirm = true }, enabled = !state.clearing, modifier = Modifier.heightIn(min = Space.target)) {
-                Text(stringResource(R.string.clear_cache))
+            listOf(AppCacheScope.STREAM, AppCacheScope.IMAGES, AppCacheScope.ALL).forEach { scope ->
+                FilledTonalButton(onClick = { confirm = scope }, enabled = state.clearing == null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Space.target)) {
+                    Text(stringResource(scope.action))
+                }
             }
-            if (state.clearing) LinearProgressIndicator()
+            if (state.clearing != null) {
+                Text(stringResource(R.string.settings_cache_clearing), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             state.result?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
     }
-    if (confirm) SettingsConfirmation(R.string.settings_confirm_clear_cache, R.string.settings_app_cache_scope, R.string.clear,
-        onConfirm = { confirm = false; viewModel.clearCache() }, onDismiss = { confirm = false })
+    confirm?.let { scope ->
+        SettingsConfirmation(if (scope == AppCacheScope.ALL) R.string.settings_confirm_clear_cache else scope.action,
+            scope.description, R.string.clear,
+            onConfirm = { confirm = null; viewModel.clearCache(scope) }, onDismiss = { confirm = null })
+    }
+}
+
+private val AppCacheScope.action: Int get() = when (this) {
+    AppCacheScope.ALL -> R.string.clear_cache
+    AppCacheScope.STREAM -> R.string.settings_clear_stream_cache
+    AppCacheScope.IMAGES -> R.string.settings_clear_image_cache
+}
+
+private val AppCacheScope.description: Int get() = when (this) {
+    AppCacheScope.ALL -> R.string.settings_app_cache_scope
+    AppCacheScope.STREAM -> R.string.settings_stream_cache_scope
+    AppCacheScope.IMAGES -> R.string.settings_image_cache_scope
 }
 
 private fun openDownloadFolder(context: Context): Boolean {

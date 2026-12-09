@@ -209,7 +209,7 @@ fun AppRoot() {
             }
             composable("offline/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                 com.moviro.app.ui.screens.OfflineScreen(
-                    container.downloads, entry.arguments?.getString("id").orEmpty(), container.repository,
+                    entry.arguments?.getString("id").orEmpty(), container.repository,
                     container.playerHttpClient, container.appScope,
                     playbackSettings = { container.playback.state.value },
                 ) { navController.popBackStack() }
@@ -243,7 +243,7 @@ fun AppRoot() {
             composable(Routes.NETWORK_SETTINGS) {
                 val network by container.network.state.collectAsStateWithLifecycleCompat()
                 val failure by container.dnsFailure.collectAsStateWithLifecycleCompat()
-                NetworkSettingsScreen(network, failure?.provider == network.dnsProvider, container::saveNetworkSettings,
+                NetworkSettingsScreen(network, failure?.revision == network.dnsRevision, container::saveNetworkSettings,
                     container::checkDns) { navController.popBackStack() }
             }
 

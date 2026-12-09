@@ -13,6 +13,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
@@ -22,6 +23,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.FilteringMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
@@ -29,9 +31,9 @@ import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.PlaybackSettings
+import com.moviro.app.data.download.OfflinePlayback
 import com.moviro.app.data.local.WatchKey
 import com.moviro.app.data.local.watchKeyFromDetail
-import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
@@ -42,9 +44,10 @@ import com.moviro.app.data.remote.hasDnsProviderFailure
 import com.moviro.app.data.scrape.StreamRequestHeaders
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
-import com.moviro.app.data.subtitle.SubtitleLanguage
+import com.moviro.app.data.subtitle.SubtitleSearchHit
 import com.moviro.app.ui.player.ManualSubtitle
 import com.moviro.app.ui.player.ONLINE_SUBTITLE_TRACK_ID
+import com.moviro.app.ui.player.SOURCE_SUBTITLE_TRACK_PREFIX
 import com.moviro.app.ui.player.mediaSource
 import com.moviro.app.ui.player.selectTextTrack
 import com.moviro.app.ui.player.validateForPlayback
@@ -68,7 +71,11 @@ import okhttp3.OkHttpClient
 
 data class VideoQuality(val label: String, val height: Int)
 
-data class SubtitleOption(val id: String, val label: String?, val trackNumber: Int = 1, val online: Boolean = false)
+enum class SubtitleOrigin { MEDIA, SOURCE, ONLINE }
+
+data class SubtitleOption(val id: String, val label: String?, val trackNumber: Int = 1, val origin: SubtitleOrigin = SubtitleOrigin.MEDIA) {
+    val online: Boolean get() = origin == SubtitleOrigin.ONLINE
+}
 
 data class PlayerUiState(
     val title: String = "",
@@ -91,7 +98,6 @@ data class PlayerUiState(
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
     val selectedSubtitleId: String? = null,
-    val onlineSubtitlesAvailable: Boolean = false,
     @field:androidx.annotation.StringRes val subtitleNotice: Int? = null,
     @field:androidx.annotation.StringRes val audioWarning: Int? = null,
     val audioOptions: List<SubtitleOption> = emptyList(),
@@ -108,7 +114,7 @@ class PlayerViewModel(
     private val slug: String,
     initialSourceIndex: Int,
     private val autoPlay: Boolean = true,
-    private val offlineDownloads: com.moviro.app.data.download.OfflineDownloads? = null,
+    private val offline: Boolean = false,
     private val playbackSettings: () -> PlaybackSettings = { PlaybackSettings() },
 ) : ViewModel() {
 
@@ -133,11 +139,14 @@ class PlayerViewModel(
     private var manualAudio = false
     private var manualSubtitle: ManualSubtitle? = null
     private var onlineSubtitle: DownloadedSubtitle? = null
-    private data class SubtitleAttachment(val previous: DownloadedSubtitle?, val choice: ManualSubtitle?)
+    private data class SubtitleAttachment(val previous: DownloadedSubtitle?, val choice: ManualSubtitle?, val save: Boolean)
     private var subtitleAttachment: SubtitleAttachment? = null
+    private var subtitleSaveJob: Job? = null
+    private var offlinePlayback: OfflinePlayback? = null
+    private var playbackSources: (() -> List<MediaSource>)? = null
     private val desiredHeight get() = if (manualQuality) manualVideoHeight else streamDefaults.videoHeight
 
-    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offlineDownloads != null))
+    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offline))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var currentSlug = slug
@@ -156,7 +165,7 @@ class PlayerViewModel(
     private var watchKey: WatchKey? = null
     private val subtitleSearch = SubtitleSearchSession(
         viewModelScope, repository::searchSubtitles,
-        { content, result -> repository.downloadSubtitle(content, result).also { it.validateForPlayback() } },
+        { hit -> repository.downloadSubtitle(hit).also { it.validateForPlayback() } },
         ::attachSubtitle,
     )
     internal val onlineSubtitleSearch = subtitleSearch.state
@@ -170,7 +179,7 @@ class PlayerViewModel(
                     ended = playbackState == Player.STATE_ENDED,
                 )
                 if (playbackState == Player.STATE_READY) {
-                    if (subtitleAttachment != null) {
+                    subtitleAttachment?.let { pending ->
                         val available = player.currentTracks.groups.any { group ->
                             group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any {
                                 group.isTrackSupported(it) && group.getTrackFormat(it).id == ONLINE_SUBTITLE_TRACK_ID
@@ -181,6 +190,7 @@ class PlayerViewModel(
                             if (restoreSubtitleSource()) return
                         }
                         subtitleAttachment = null
+                        if (available && pending.save) saveOfflineSubtitle()
                     }
                     if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
                         !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
@@ -259,45 +269,38 @@ class PlayerViewModel(
     fun start() {
         if (_state.value.started) return
         val defaults = playbackSettings()
-        streamDefaults = if (offlineDownloads == null) defaults else
+        streamDefaults = if (!offline) defaults else
             PlaybackSettings(subtitleMode = defaults.subtitleMode, subtitleLanguage = defaults.subtitleLanguage)
         _state.value = _state.value.copy(started = true)
-        if (offlineDownloads != null) loadOffline() else load(_state.value.sourceIndex)
+        if (offline) loadOffline() else load(_state.value.sourceIndex)
     }
 
     private fun loadOffline() {
-        val downloads = offlineDownloads ?: return
+        subtitleSearch.close()
+        rollbackSubtitleAttachment()
         backgroundSession.release()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
-                val download = downloads.snapshot().firstOrNull { it.request.id == slug && downloads.canPlay(it) }
-                    ?: error("Cached video data is not available")
-                val metadata = org.json.JSONObject(String(download.request.data, Charsets.UTF_8))
-                val key = watchKeyFromDownloadMetadata(metadata, download.request.id)
+                val download = repository.prepareDownload(slug)
+                val key = download.key
                 val resume = readSavedProgress(key)?.takeUnless { it.completed }?.positionMs ?: 0L
-                val factory = DefaultMediaSourceFactory(downloads.offlineSourceFactory(slug))
-                    .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
-                        override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-                            if (downloads.snapshot().any { it.request.id == slug && it.state in setOf(
-                                androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING,
-                                androidx.media3.exoplayer.offline.Download.STATE_QUEUED) }) {
-                                if (info.errorCount <= 3) 1000L else C.TIME_UNSET
-                            } else super.getRetryDelayMsFor(info)
-                    })
+                val saved = if (offlinePlayback == null) validatedSavedSubtitle(download) else null
                 playbackVisible.first { it }
-                val item = download.request.toMediaItem().buildUpon()
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(key.title).build()).build()
+                offlinePlayback = download
+                playbackSources = { listOf(download.createSource()) }
+                if (saved != null) {
+                    subtitleAttachment = SubtitleAttachment(null, manualSubtitle, save = false)
+                    onlineSubtitle = saved
+                }
                 _state.value = _state.value.copy(title = key.title, loadingDetail = false, error = null,
-                    resolved = ResolvedStream("Offline", item.localConfiguration?.uri.toString(),
-                        item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
+                    resolved = ResolvedStream("Offline", download.item.localConfiguration?.uri.toString(),
+                        download.item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
                 resetSourceTracks()
                 watchKey = key
                 resumeApplied = false
                 resumePositionMs = 0L
-                player.setMediaSource(factory.createMediaSource(item), resume)
-                player.prepare()
-                player.playWhenReady = playAfterPrepare && !stoppedForLifecycle
+                prepareMedia(resume, playAfterPrepare)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -324,6 +327,7 @@ class PlayerViewModel(
     }
 
     private fun load(index: Int, episodeSlug: String = currentSlug, forceRefresh: Boolean = false) {
+        subtitleSearch.close()
         loadJob?.cancel()
         progressJob?.cancel()
         _state.value = _state.value.copy(loadingDetail = true, error = null)
@@ -377,7 +381,9 @@ class PlayerViewModel(
         val retainCandidates = candidate != null || (preserveFallback && index == _state.value.sourceIndex)
         backgroundSession.release()
         resolveJob?.cancel()
+        subtitleSearch.close()
         rollbackSubtitleAttachment()
+        playbackSources = null
         resumeApplied = false
         player.pause()
         player.stop()
@@ -407,7 +413,6 @@ class PlayerViewModel(
                 playbackVisible.first { it }
                 if (!isActive) return@launch
                 _state.value = _state.value.copy(resolving = false, resolved = resolved,
-                    onlineSubtitlesAvailable = !resolved.isLive && repository.canSearchSubtitles(detail.slug),
                     candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
                 prepare(resolved)
             } catch (failure: Exception) {
@@ -445,11 +450,12 @@ class PlayerViewModel(
         },
     ))
 
-    private fun prepare(resolved: ResolvedStream, positionMs: Long = resumePositionMs, shouldPlay: Boolean = playAfterPrepare) {
+    private fun prepare(resolved: ResolvedStream) {
         val externalSubtitles = resolved.subtitles.distinctBy { it.url }
             .filterNot { it.url == resolved.url || PlayerMetadata.isManifestUrl(it.url) }
         val subtitles = externalSubtitles.mapIndexed { index, track ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
+                .setId("$SOURCE_SUBTITLE_TRACK_PREFIX$index")
                 .setMimeType(
                     when {
                         track.url.substringBefore('?').endsWith(".srt", true) -> MimeTypes.APPLICATION_SUBRIP
@@ -469,15 +475,26 @@ class PlayerViewModel(
             .setSubtitleConfigurations(subtitles)
             .build()
 
-        val primary = mediaSourceFactory(resolved.headers, externalSubtitles.associate { it.url to it.headers })
-            .createMediaSource(item)
-        val audio = resolved.audioTracks.map { track ->
-            val audioItem = MediaItem.Builder().setUri(track.url).setMimeType(track.mimeType).build()
-            FilteringMediaSource(mediaSourceFactory(track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
+        playbackSources = {
+            val primary = mediaSourceFactory(resolved.headers, externalSubtitles.associate { it.url to it.headers })
+                .createMediaSource(item)
+            val audio = resolved.audioTracks.map { track ->
+                val audioItem = MediaItem.Builder().setUri(track.url).setMimeType(track.mimeType).build()
+                FilteringMediaSource(mediaSourceFactory(track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
+            }
+            listOf(primary) + audio
         }
-        val extras = audio + listOfNotNull(onlineSubtitle?.takeUnless { resolved.isLive }?.mediaSource())
-        val mediaSource = if (extras.isEmpty() && !_state.value.onlineSubtitlesAvailable) primary
-            else MergingMediaSource(primary, *extras.toTypedArray())
+        prepareMedia(resumePositionMs, playAfterPrepare)
+    }
+
+    private fun prepareMedia(positionMs: Long, shouldPlay: Boolean) {
+        val live = _state.value.resolved?.isLive == true
+        val extra = onlineSubtitle?.takeUnless { live }
+        if (extra != null && subtitleAttachment == null) {
+            subtitleAttachment = SubtitleAttachment(null, manualSubtitle.takeUnless { it == ManualSubtitle.Online }, save = false)
+        }
+        val sources = checkNotNull(playbackSources).invoke() + listOfNotNull(extra?.mediaSource())
+        val mediaSource = if (live && sources.size == 1) sources.single() else MergingMediaSource(*sources.toTypedArray())
         player.setMediaSource(mediaSource, positionMs.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady = shouldPlay && !stoppedForLifecycle
@@ -509,7 +526,12 @@ class PlayerViewModel(
             if (group.type == C.TRACK_TYPE_TEXT || group.type == C.TRACK_TYPE_AUDIO) {
                 for (i in 0 until group.length) if (group.isTrackSupported(i)) {
                     val format = group.getTrackFormat(i)
-                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language, i + 1, format.id == ONLINE_SUBTITLE_TRACK_ID)
+                    val origin = when {
+                        format.id == ONLINE_SUBTITLE_TRACK_ID -> SubtitleOrigin.ONLINE
+                        format.id?.startsWith(SOURCE_SUBTITLE_TRACK_PREFIX) == true -> SubtitleOrigin.SOURCE
+                        else -> SubtitleOrigin.MEDIA
+                    }
+                    val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language, i + 1, origin)
                     if (group.type == C.TRACK_TYPE_TEXT) {
                         texts.add(option)
                         if (group.isTrackSelected(i)) selectedText = option.id
@@ -542,7 +564,7 @@ class PlayerViewModel(
             preferredTracks(tracks, C.TRACK_TYPE_AUDIO, mimeType = streamDefaults.audioCodec.mimeType)
                 ?.let(builder::setOverrideForType)
         }
-        val subtitles = selectTextTrack(tracks, streamDefaults.subtitleMode, streamDefaults.subtitleLanguage, manualSubtitle)
+        val subtitles = selectTextTrack(tracks, streamDefaults.subtitleMode, streamDefaults.subtitleLanguage, manualSubtitle, includeSaved = offline)
         builder.clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles.disabled)
         subtitles.override?.let(builder::setOverrideForType)
         val updated = builder.build()
@@ -710,7 +732,7 @@ class PlayerViewModel(
     }
 
     fun retry() {
-        if (offlineDownloads != null) { playAfterPrepare = player.playWhenReady; loadOffline(); return }
+        if (offline) { playAfterPrepare = player.playWhenReady; loadOffline(); return }
         if (_state.value.detail?.sources.isNullOrEmpty()) load(_state.value.sourceIndex, forceRefresh = true)
         else {
             resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
@@ -734,30 +756,30 @@ class PlayerViewModel(
             if (format.id == ONLINE_SUBTITLE_TRACK_ID) ManualSubtitle.Online
             else ManualSubtitle.Track(format, group.mediaTrackGroup.id, trackIndex)
         }
+        subtitleSearch.close()
         applyTrackPreferences(player.currentTracks)
         _state.value = _state.value.copy(selectedSubtitleId = id)
     }
 
     internal fun openSubtitleSearch() {
         val current = _state.value
-        val detail = current.detail ?: return
-        if (!current.onlineSubtitlesAvailable || current.resolved == null) return
-        if (!repository.canSearchSubtitles(detail.slug)) {
-            _state.value = current.copy(onlineSubtitlesAvailable = false)
-            return
-        }
-        val series = detail.series
-        subtitleSearch.open(detail.slug, OnlineSubtitleQuery(
-            title = (series?.seriesTitle?.takeIf(String::isNotBlank) ?: detail.title).take(OnlineSubtitleQuery.MAX_TITLE_LENGTH),
-            year = detail.year?.toIntOrNull(), season = series?.currentSeason, episode = series?.currentEpisode,
-            languageCode = streamDefaults.subtitleLanguage?.code,
-        ))
+        val detail = current.detail
+        val download = offlinePlayback
+        val query = download?.subtitleQuery ?: OnlineSubtitleQuery(
+            title = (detail?.series?.seriesTitle?.takeIf(String::isNotBlank) ?: current.title).take(OnlineSubtitleQuery.MAX_TITLE_LENGTH),
+            year = detail?.year?.toIntOrNull(), season = watchKey?.season, episode = watchKey?.episode,
+        )
+        subtitleSearch.open(subtitleContentId(), query.copy(languageCode = streamDefaults.subtitleLanguage?.code))
     }
 
-    internal fun editSubtitleQuery(title: String) = subtitleSearch.edit { it.copy(title = title.take(OnlineSubtitleQuery.MAX_TITLE_LENGTH)) }
-    internal fun filterSubtitles(language: SubtitleLanguage?) = subtitleSearch.edit { it.copy(languageCode = language?.code) }
+    private fun subtitleContentId() = offlinePlayback?.key?.id ?: _state.value.detail?.slug ?: currentSlug
+
+    internal fun editSubtitleQuery(change: (OnlineSubtitleQuery) -> OnlineSubtitleQuery) = subtitleSearch.edit {
+        val edited = change(it)
+        edited.copy(title = edited.title.take(OnlineSubtitleQuery.MAX_TITLE_LENGTH))
+    }
     internal fun searchSubtitles() = subtitleSearch.submit()
-    internal fun selectOnlineSubtitle(result: com.moviro.app.data.subtitle.OnlineSubtitleResult) = subtitleSearch.select(result)
+    internal fun selectOnlineSubtitle(result: SubtitleSearchHit) = subtitleSearch.select(result)
     internal fun closeSubtitleSearch() = subtitleSearch.close()
     internal fun dismissSubtitleNotice() { _state.value = _state.value.copy(subtitleNotice = null) }
 
@@ -765,24 +787,27 @@ class PlayerViewModel(
     internal fun attachSubtitle(content: String, subtitle: DownloadedSubtitle): Boolean {
         val current = _state.value
         val resolved = current.resolved ?: return false
-        if (current.detail?.slug != content || current.resolving || current.error != null ||
-            resolved.isLive || player.currentMediaItem == null || subtitleAttachment != null) return false
+        if (subtitleContentId() != content || current.resolving || current.error != null || resolved.isLive ||
+            playbackSources == null || player.currentMediaItem == null || subtitleAttachment != null) return false
+        val timeline = player.currentTimeline
+        if (!timeline.isEmpty) {
+            val window = timeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
+            if (window.firstPeriodIndex != window.lastPeriodIndex) return false
+        }
         val position = player.currentPosition
         val keepPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-        val previousItem = player.currentMediaItem
-        val previous = SubtitleAttachment(onlineSubtitle, manualSubtitle)
+        val previous = SubtitleAttachment(onlineSubtitle, manualSubtitle, save = offline)
         return try {
             onlineSubtitle = subtitle
             manualSubtitle = ManualSubtitle.Online
             subtitleAttachment = previous
-            prepare(resolved, position, keepPlaying)
+            prepareMedia(position, keepPlaying)
             true
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
-            if (player.currentMediaItem !== previousItem) restoreSubtitleSource(position, keepPlaying, showNotice = false)
-            else rollbackSubtitleAttachment()
+            restoreSubtitleSource(position, keepPlaying, showNotice = false)
             false
         }
     }
@@ -800,10 +825,10 @@ class PlayerViewModel(
         showNotice: Boolean = true,
     ): Boolean {
         if (subtitleAttachment == null) return false
-        val resolved = _state.value.resolved ?: return false
+        if (playbackSources == null) return false
         rollbackSubtitleAttachment()
         return try {
-            prepare(resolved, position, shouldPlay)
+            prepareMedia(position, shouldPlay)
             if (showNotice) _state.value = _state.value.copy(subtitleNotice = R.string.subtitle_load_failed)
             true
         } catch (error: CancellationException) {
@@ -811,6 +836,30 @@ class PlayerViewModel(
         } catch (error: Exception) {
             DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
             false
+        }
+    }
+
+    private suspend fun validatedSavedSubtitle(download: OfflinePlayback): DownloadedSubtitle? = try {
+        download.savedSubtitle?.also { it.validateForPlayback() }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+        null
+    }
+
+    private fun saveOfflineSubtitle() {
+        val download = offlinePlayback ?: return
+        val subtitle = onlineSubtitle ?: return
+        subtitleSaveJob?.cancel()
+        subtitleSaveJob = appScope.launch {
+            try {
+                repository.saveDownloadSubtitle(download, subtitle)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+            }
         }
     }
 
@@ -837,6 +886,7 @@ class PlayerViewModel(
         onlineSubtitle = null
         manualSubtitle = null
         subtitleAttachment = null
+        playbackSources = null
         resolveJob?.cancel()
         backgroundSession.release()
         player.stop()

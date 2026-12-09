@@ -1,6 +1,7 @@
 package com.moviro.app.data
 
 import androidx.room.withTransaction
+import com.moviro.app.core.CacheGeneration
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.TtlCache
@@ -11,6 +12,7 @@ import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.data.cloudstream.ExtensionRepository
 import com.moviro.app.data.cloudstream.RepositoryInputError
 import com.moviro.app.data.cloudstream.RepositoryInputException
+import com.moviro.app.data.download.OfflinePlayback
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchKey
@@ -30,21 +32,30 @@ import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SubtitleOperationException
+import com.moviro.app.data.remote.SubtitleProviderUnavailableException
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.ScrapeLogger
 import com.moviro.app.data.scrape.ScrapeKind
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
-import com.moviro.app.data.subtitle.OnlineSubtitleResult
+import com.moviro.app.data.subtitle.DownloadedSubtitle
+import com.moviro.app.data.subtitle.OnlineSubtitleProvider
 import com.moviro.app.data.subtitle.OnlineSubtitles
+import com.moviro.app.data.subtitle.SubtitleSearchHit
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+enum class AppCacheScope { ALL, STREAM, IMAGES }
 
 /**
  * Source-neutral facade for catalogs, stream resolution, scoped caches and Room.
@@ -58,29 +69,51 @@ class MovieRepository(
     private val storeSelectedSource: (String) -> Unit,
     private val identitySource: (String) -> String? = { null },
     private val pluginRuntime: CsPluginRuntime? = null,
-    private val clearImageCache: () -> Unit = {},
+    private val clearImageCache: suspend () -> Unit = {},
     subtitleHttp: OkHttpClient? = null,
+    val imageCacheRevision: StateFlow<Long> = MutableStateFlow(0L),
+    private val hasNetwork: () -> Boolean = { true },
+    private val offlinePlayback: suspend (String) -> OfflinePlayback = { throw SourceException("Download unavailable") },
+    private val findSubtitleProvider: suspend (String) -> OnlineSubtitleProvider? = { slug ->
+        pluginRuntime?.subtitleProvider(CsIdentity.parseSafe(slug))
+    },
 ) {
     private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
-    private fun subtitleProvider(slug: String) = CsIdentity.parseSafe(slug)?.let { pluginRuntime?.subtitleProvider(it) }
 
-    internal fun canSearchSubtitles(slug: String): Boolean = onlineSubtitles != null && subtitleProvider(slug) != null
+    internal suspend fun searchSubtitles(slug: String, query: OnlineSubtitleQuery): List<SubtitleSearchHit> = subtitleNetworkOperation {
+        val subtitles = onlineSubtitles ?: throw SubtitleProviderUnavailableException()
+        val provider = withTimeoutOrNull(15_000L) {
+            findSubtitleProvider(slug) ?: throw SubtitleProviderUnavailableException()
+        } ?: throw SubtitleOperationException("Subtitle extension discovery timed out")
+        requireActive(provider)
+        subtitles.search(provider, query).map { SubtitleSearchHit(it, provider) }.also { requireActive(provider) }
+    }
 
-    internal suspend fun searchSubtitles(slug: String, query: OnlineSubtitleQuery): List<OnlineSubtitleResult> {
-        val provider = subtitleProvider(slug) ?: throw SubtitleOperationException("No verified subtitle provider")
-        val subtitles = onlineSubtitles ?: throw SubtitleOperationException("Online subtitles unavailable")
-        return subtitles.search(provider, query).also {
-            if (subtitleProvider(slug) !== provider) throw SubtitleOperationException("Subtitle provider changed")
+    internal suspend fun downloadSubtitle(hit: SubtitleSearchHit): DownloadedSubtitle = subtitleNetworkOperation {
+        val subtitles = onlineSubtitles ?: throw SubtitleProviderUnavailableException()
+        requireActive(hit.provider)
+        subtitles.download(hit.provider, hit.result).also { requireActive(hit.provider) }
+    }
+
+    private fun requireActive(provider: OnlineSubtitleProvider) {
+        if (pluginRuntime?.isSubtitleProviderActive(provider) == false) throw SubtitleProviderUnavailableException()
+    }
+
+    private suspend fun <T> subtitleNetworkOperation(block: suspend () -> T): T {
+        if (!hasNetwork()) throw NetworkUnavailableException()
+        return try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (!hasNetwork()) throw NetworkUnavailableException(cause = error)
+            throw error
         }
     }
 
-    internal suspend fun downloadSubtitle(slug: String, result: OnlineSubtitleResult): com.moviro.app.data.subtitle.DownloadedSubtitle {
-        val provider = subtitleProvider(slug) ?: throw SubtitleOperationException("No verified subtitle provider")
-        val subtitles = onlineSubtitles ?: throw SubtitleOperationException("Online subtitles unavailable")
-        return subtitles.download(provider, result).also {
-            if (subtitleProvider(slug) !== provider) throw SubtitleOperationException("Subtitle provider changed")
-        }
-    }
+    internal suspend fun prepareDownload(id: String): OfflinePlayback = offlinePlayback(id)
+
+    internal suspend fun saveDownloadSubtitle(playback: OfflinePlayback, subtitle: DownloadedSubtitle) = playback.saveSubtitle(subtitle)
 
     companion object {
         private const val TTL_HOME = 10 * 60_000L
@@ -89,7 +122,9 @@ class MovieRepository(
     }
 
     private data class CatalogKey(val generation: Long, val route: String)
-    private val catalogGeneration = AtomicLong()
+    private val catalogGeneration = CacheGeneration()
+    private val streamGeneration = CacheGeneration()
+    private val cacheClearLock = Mutex()
     private val homeCache = TtlCache<CatalogKey, HomeData>(maxEntries = 2)
     private val listCache = TtlCache<CatalogKey, ListPage>(maxEntries = 120)
     private val detailCache = TtlCache<CatalogKey, MovieDetail>(maxEntries = 80)
@@ -142,7 +177,7 @@ class MovieRepository(
     // ------------------------------------------------------------- catalog
 
     suspend fun home(forceRefresh: Boolean = false): HomeData {
-        val generation = catalogGeneration.get()
+        val generation = catalogGeneration.current
         val source = selectedSourceId
         if (source == SourceSelection.UNSELECTED) return HomeData(
             emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
@@ -153,25 +188,29 @@ class MovieRepository(
         if (!forceRefresh) homeCache.get(key)?.let { cacheHit(ScrapeKind.HOME); return it }
         return homeFlight.run(key to forceRefresh) {
             if (!forceRefresh) homeCache.get(key)?.let { return@run it }
-            fromCatalog(source) { it.home(forceRefresh) }.also { homeCache.put(key, it, TTL_HOME) }
+            fromCatalog(source) { it.home(forceRefresh) }.also { result ->
+                catalogGeneration.commit(generation) { homeCache.put(key, result, TTL_HOME) }
+            }
         }
     }
 
     /** Load an opaque provider route; its embedded source wins over global selection. */
     suspend fun list(pathOrUrl: String, forceRefresh: Boolean = false): ListPage {
-        val generation = catalogGeneration.get()
+        val generation = catalogGeneration.current
         val source = identitySource(pathOrUrl) ?: selectedSourceId
         requireContentAllowed(source)
         val key = CatalogKey(generation, "$source:$pathOrUrl")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
-            fromCatalog(source) { it.list(pathOrUrl, forceRefresh) }.also { listCache.put(key, it, TTL_LIST) }
+            fromCatalog(source) { it.list(pathOrUrl, forceRefresh) }.also { result ->
+                catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
+            }
         }
     }
 
     suspend fun search(query: String, forceRefresh: Boolean = false): ListPage {
-        val generation = catalogGeneration.get()
+        val generation = catalogGeneration.current
         val source = selectedSourceId
         if (source == SourceSelection.UNSELECTED) return ListPage(emptyList(), 1, 1)
         requireContentAllowed(source)
@@ -180,12 +219,14 @@ class MovieRepository(
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
-            fromCatalog(source) { it.search(normalized, forceRefresh) }.also { listCache.put(key, it, TTL_LIST) }
+            fromCatalog(source) { it.search(normalized, forceRefresh) }.also { result ->
+                catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
+            }
         }
     }
 
     suspend fun detail(slugOrUrl: String, forceRefresh: Boolean = false): MovieDetail {
-        val generation = catalogGeneration.get()
+        val generation = catalogGeneration.current
         val source = identitySource(slugOrUrl) ?: selectedSourceId
         requireContentAllowed(source)
         val url = slugOrUrl
@@ -193,7 +234,9 @@ class MovieRepository(
         if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return it }
         return detailFlight.run(key to forceRefresh) {
             if (!forceRefresh) detailCache.get(key)?.let { return@run it }
-            fromCatalog(source) { it.detail(url, forceRefresh) }.also { detailCache.put(key, it, TTL_DETAIL) }
+            fromCatalog(source) { it.detail(url, forceRefresh) }.also { result ->
+                catalogGeneration.commit(generation) { detailCache.put(key, result, TTL_DETAIL) }
+            }
         }
     }
 
@@ -203,8 +246,9 @@ class MovieRepository(
     }
 
     suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = sourceOperation(DiagnosticArea.STREAM) {
+        val generation = streamGeneration.current
         requireContentAllowed(source.sourceId)
-        streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
+        streamFlight.run(Triple(generation, detail.slug, source)) {
             streamProvider.resolve(detail, source)
         }.also { requireContentAllowed(source.sourceId) }
     }
@@ -216,16 +260,23 @@ class MovieRepository(
 
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
 
-    suspend fun clearAppCache() = withContext(Dispatchers.IO) {
-        clearCaches()
-        clearImageCache()
+    suspend fun clearAppCache(scope: AppCacheScope = AppCacheScope.ALL) = withContext(Dispatchers.IO) {
+        cacheClearLock.withLock {
+            when (scope) {
+                AppCacheScope.ALL -> { clearCaches(); clearImageCache() }
+                AppCacheScope.STREAM -> streamGeneration.advance()
+                AppCacheScope.IMAGES -> clearImageCache()
+            }
+        }
     }
 
     private fun clearCaches() {
-        catalogGeneration.incrementAndGet()
-        homeCache.clear()
-        listCache.clear()
-        detailCache.clear()
+        streamGeneration.advance()
+        catalogGeneration.advance {
+            homeCache.clear()
+            listCache.clear()
+            detailCache.clear()
+        }
     }
 
     private suspend fun requireContentAllowed(sourceId: String) {

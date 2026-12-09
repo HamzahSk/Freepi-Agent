@@ -28,14 +28,18 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
   disembunyikan dan tidak dimuat saat sakelar mati; pustaka dan unduhan tetap tersimpan.
 - Lanjutkan pemutaran aktif di latar belakang dengan kontrol media Android, terpisah
   dari Picture-in-Picture. Atur kualitas dan preferensi codec saat streaming dimulai.
-- Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache katalog
-  dan gambar tanpa menghapus data pustaka, ekstensi, atau unduhan.
+- Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache gambar
+  atau pencarian dan validasi tautan stream secara terpisah, atau bersihkan semua
+  cache termasuk katalog. Unduhan, subtitle tersimpan, pustaka, pengaturan, dan
+  ekstensi tidak dihapus. Poster yang gagal dimuat dapat dicoba lagi.
 - Atur subtitle awal ke Otomatis, Mati, atau bahasa pilihan. Pilihan manual di
   pemutar berlaku selama video atau episode yang sama.
 - Simpan log diagnostik lokal yang dibatasi ukurannya tanpa URL lengkap, token,
   atau cookie. Log tidak diunggah.
-- Pemutar dapat mencari subtitle online jika penyedia CloudStream terverifikasi
-  mendukungnya. Fitur ini tidak tampil pada ekstensi tanpa integrasi tersebut.
+- Akses menu subtitle pada streaming dan video unduhan, meski tidak ada trek
+  bawaan. Pencarian subtitle online dapat menggunakan ekstensi terverifikasi
+  yang kompatibel selain sumber katalog aktif. Untuk video unduhan, subtitle
+  yang berhasil dipasang dapat dipakai lagi tanpa internet.
 
 ### Changed
 
@@ -44,9 +48,10 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
-- Kegagalan inisialisasi atau lookup DNS-over-HTTPS tampil sebagai kesalahan
-  jaringan, bukan force close. Pengaturan Jaringan menyediakan pilihan coba lagi
-  dan beralih ke DNS sistem tanpa mengubah User-Agent.
+- Pergantian DNS menerapkan resolver dan pool koneksi baru untuk permintaan
+  berikutnya. Pemeriksaan lama tidak menimpa status pilihan terbaru; pemutaran
+  dan unduhan aktif tidak dihentikan. Coba lagi atau kembali ke DNS sistem tanpa
+  mengubah User-Agent.
 - Kegagalan katalog dan persiapan unduhan keluar dari status memuat dan bisa
   dicoba lagi; kegagalan subtitle online tidak menggantikan subtitle sumber.
 

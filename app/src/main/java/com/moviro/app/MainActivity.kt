@@ -4,11 +4,13 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.moviro.app.ui.AppRoot
+import com.moviro.app.ui.components.LocalImageCacheRevision
 import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.theme.MoviRoTheme
 
@@ -28,12 +30,14 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            val appearance = (application as MovieApp).container.appearance
+            val container = (application as MovieApp).container
+            val appearance = container.appearance
             val theme by appearance.theme.collectAsStateWithLifecycle()
             val language by appearance.language.collectAsStateWithLifecycle()
+            val imageCacheRevision by container.repository.imageCacheRevision.collectAsStateWithLifecycle()
             AppLocale(language) {
                 MoviRoTheme(theme) {
-                    AppRoot()
+                    CompositionLocalProvider(LocalImageCacheRevision provides imageCacheRevision) { AppRoot() }
                 }
             }
         }

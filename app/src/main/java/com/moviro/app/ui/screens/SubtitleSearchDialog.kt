@@ -17,16 +17,25 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import com.moviro.app.R
-import com.moviro.app.data.subtitle.OnlineSubtitleResult
+import com.moviro.app.data.subtitle.OnlineSubtitleQuery
 import com.moviro.app.data.subtitle.SubtitleLanguage
+import com.moviro.app.data.subtitle.SubtitleSearchHit
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.viewmodel.SubtitleSearchState
 import java.util.Locale
@@ -34,24 +43,29 @@ import java.util.Locale
 @Composable
 internal fun SubtitleSearchDialog(
     state: SubtitleSearchState,
-    onQueryChange: (String) -> Unit,
-    onLanguageChange: (SubtitleLanguage?) -> Unit,
+    canApply: Boolean,
+    onQueryChange: ((OnlineSubtitleQuery) -> OnlineSubtitleQuery) -> Unit,
     onSearch: () -> Unit,
-    onSelect: (OnlineSubtitleResult) -> Unit,
+    onSelect: (SubtitleSearchHit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    val search: () -> Unit = { focus.clearFocus(); onSearch() }
+    var showDetails by rememberSaveable(state.content) { mutableStateOf(false) }
+    val canSearch = state.query.title.isNotBlank() && !state.searching && state.downloadingId == null
+    val search: () -> Unit = { if (canSearch) { focus.clearFocus(); onSearch() } }
+    val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.subtitle_search_online)) },
         text = {
             KeepPlayerDialogImmersive()
             LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                item { Text(stringResource(R.string.subtitle_search_requirements), style = MaterialTheme.typography.bodySmall) }
+                if (!canApply) item { Text(stringResource(R.string.subtitle_live_unavailable), status) }
                 item {
                     OutlinedTextField(
                         value = state.query.title,
-                        onValueChange = onQueryChange,
+                        onValueChange = { title -> onQueryChange { it.copy(title = title) } },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.subtitle_search_title)) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -61,32 +75,43 @@ internal fun SubtitleSearchDialog(
                 }
                 item {
                     SettingMenu(R.string.subtitle_search_language, SubtitleLanguage.fromCode(state.query.languageCode),
-                        listOf(null) + SubtitleLanguage.entries, onLanguageChange) {
+                        listOf(null) + SubtitleLanguage.entries, { language -> onQueryChange { it.copy(languageCode = language?.code) } }) {
                         stringResource(it?.label ?: R.string.subtitle_all_languages)
                     }
                 }
                 item {
+                    TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.heightIn(min = Space.target)) {
+                        Text(stringResource(if (showDetails) R.string.subtitle_hide_details else R.string.subtitle_edit_details))
+                    }
+                }
+                if (showDetails) {
+                    item { SubtitleNumberField(R.string.subtitle_search_year, state.query.year) { year -> onQueryChange { it.copy(year = year) } } }
+                    item { SubtitleNumberField(R.string.subtitle_search_season, state.query.season, maxDigits = 3) { season -> onQueryChange { it.copy(season = season) } } }
+                    item { SubtitleNumberField(R.string.subtitle_search_episode, state.query.episode) { episode -> onQueryChange { it.copy(episode = episode) } } }
+                }
+                item {
                     Button(
                         onClick = search,
-                        enabled = state.query.title.isNotBlank() && !state.searching && state.downloadingId == null,
+                        enabled = canSearch,
                         modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
                     ) { Text(stringResource(if (state.searchError != null) R.string.retry else R.string.search)) }
                 }
                 if (state.searching || state.downloadingId != null) item {
-                    Text(stringResource(if (state.searching) R.string.subtitle_search_loading else R.string.subtitle_downloading))
+                    Text(stringResource(if (state.searching) R.string.subtitle_search_loading else R.string.subtitle_downloading), status)
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                state.searchError?.let { message -> item { Text(stringResource(message), color = MaterialTheme.colorScheme.error) } }
+                state.searchError?.let { message -> item { Text(stringResource(message), status, color = MaterialTheme.colorScheme.error) } }
                 state.downloadError?.let { message ->
-                    item { Text(stringResource(message), color = MaterialTheme.colorScheme.error) }
+                    item { Text(stringResource(message), status, color = MaterialTheme.colorScheme.error) }
                     state.failedDownload?.let { failed ->
                         item { TextButton(onClick = { onSelect(failed) }, modifier = Modifier.heightIn(min = Space.target)) {
                             Text(stringResource(R.string.retry))
                         } }
                     }
                 }
-                if (state.searched && state.results.isEmpty()) item { Text(stringResource(R.string.subtitle_no_results)) }
-                items(state.results, key = { it.id }) { item ->
+                if (state.searched && state.results.isEmpty()) item { Text(stringResource(R.string.subtitle_no_results), status) }
+                items(state.results, key = { it.result.id }) { hit ->
+                    val item = hit.result
                     val locale = LocalResources.current.configuration.locales[0]
                     val language = SubtitleLanguage.fromTrack(item.languageCode, null)?.let { stringResource(it.label) }
                         ?: Locale.forLanguageTag(item.languageCode).getDisplayLanguage(locale).ifBlank { item.languageCode }
@@ -102,11 +127,25 @@ internal fun SubtitleSearchDialog(
                             Text(if (episode == null) language else stringResource(R.string.subtitle_result_metadata, language, episode))
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = Space.target).clip(MaterialTheme.shapes.small)
-                            .clickable(enabled = state.downloadingId == null, role = Role.Button) { focus.clearFocus(); onSelect(item) },
+                            .clickable(enabled = canApply && state.downloadingId == null, role = Role.Button) { focus.clearFocus(); onSelect(hit) },
                     )
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+@Composable
+private fun SubtitleNumberField(label: Int, value: Int?, maxDigits: Int = 4, onChange: (Int?) -> Unit) {
+    OutlinedTextField(
+        value = value?.toString().orEmpty(),
+        onValueChange = { text ->
+            if (text.length <= maxDigits && text.all { it in '0'..'9' }) onChange(text.toIntOrNull())
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(label)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
     )
 }

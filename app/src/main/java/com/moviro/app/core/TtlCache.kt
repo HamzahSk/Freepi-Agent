@@ -15,7 +15,7 @@ class TtlCache<K, V>(private val maxEntries: Int = 200) {
     fun get(key: K): V? {
         val entry = map[key] ?: return null
         if (System.currentTimeMillis() > entry.expiresAt) {
-            map.remove(key)
+            map.remove(key, entry)
             return null
         }
         return entry.value

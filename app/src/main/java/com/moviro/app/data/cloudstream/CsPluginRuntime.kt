@@ -50,10 +50,38 @@ class CsPluginRuntime(
     fun enabled(id: String) = preferences.getBoolean(id, true)
     fun status(id: String): Status = if (!enabled(id)) Status.DISABLED else _statuses.value[id] ?: Status.NOT_LOADED
 
-    internal fun subtitleProvider(identity: CsIdentity): OnlineSubtitleProvider? {
-        val active = loaded[identity.plugin] ?: return null
-        if (!enabled(identity.plugin) || (active.registration.plugin.isAdult && !allowAdultExtensions)) return null
-        return active.providers.firstOrNull { it.name == identity.provider } as? OnlineSubtitleProvider
+    internal suspend fun subtitleProvider(identity: CsIdentity?): OnlineSubtitleProvider? = withContext(Dispatchers.IO) {
+        val entries = store.cachedRegistryForRuntime().entries.filter(::canUseSubtitleRegistration)
+        val ordered = entries.sortedBy { it.plugin.id != identity?.plugin }
+        fun find(providers: List<MainAPI>, pluginId: String): OnlineSubtitleProvider? {
+            val preferredName = identity?.takeIf { it.plugin == pluginId }?.provider
+            return providers.firstOrNull { it.name == preferredName && it is OnlineSubtitleProvider } as? OnlineSubtitleProvider
+                ?: providers.filterIsInstance<OnlineSubtitleProvider>().firstOrNull()
+        }
+        for (entry in ordered) {
+            val active = loaded[entry.plugin.id]?.takeIf { it.registration == entry } ?: continue
+            find(active.providers, entry.plugin.id)?.let { return@withContext it }
+        }
+        for (entry in ordered) {
+            if (loaded[entry.plugin.id]?.registration == entry || !store.hasInstalledBundle(entry.plugin)) continue
+            val providers = try {
+                loadProviders(entry.plugin.id, allowDownload = false)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: SourceException) {
+                continue
+            }
+            find(providers, entry.plugin.id)?.let { return@withContext it }
+        }
+        null
+    }
+
+    internal fun isSubtitleProviderActive(provider: OnlineSubtitleProvider): Boolean = loaded.values.any { active ->
+        canUseSubtitleRegistration(active.registration) && active.providers.any { it === provider }
+    }
+
+    private fun canUseSubtitleRegistration(registration: CsRegisteredPlugin): Boolean = registration.plugin.let {
+        enabled(it.id) && it.status != 0 && it.apiVersion == 1 && (!it.isAdult || allowAdultExtensions)
     }
     suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -134,10 +162,13 @@ class CsPluginRuntime(
             com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == previous.plugin.filename }
         }
     }
-    override suspend fun providers(id: String): List<MainAPI> {
+    override suspend fun providers(id: String): List<MainAPI> = loadProviders(id, allowDownload = true)
+
+    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> {
         try {
             return withContext(Dispatchers.IO) { lock.withLock {
-                val registration = store.registryForRuntime().entries.firstOrNull { it.plugin.id == id }
+                val registry = if (allowDownload) store.registryForRuntime() else store.cachedRegistryForRuntime()
+                val registration = registry.entries.firstOrNull { it.plugin.id == id }
                     ?: error("Plugin unavailable; sync the extension registry")
                 val metadata = registration.plugin
                 requireContentAllowed(metadata)
@@ -146,7 +177,7 @@ class CsPluginRuntime(
                 require(metadata.apiVersion == 1) { "Unsupported CloudStream API version" }
                 loaded[id]?.takeIf { it.registration == registration }?.let { return@withLock it.providers }
                 publish(id, Status.VERIFYING)
-                val file = store.bundle(metadata)
+                val file = store.bundle(metadata, allowDownload) ?: return@withLock emptyList<MainAPI>().also { publish(id, Status.NOT_LOADED) }
                 requireContentAllowed(metadata)
                 val manifest = store.inspect(file, metadata)
                 unload(id)

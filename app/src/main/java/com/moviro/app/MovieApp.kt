@@ -1,6 +1,8 @@
 package com.moviro.app
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import coil.Coil
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -12,6 +14,8 @@ import com.lagradost.cloudstream3.insecureApp
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.IMAGE_CACHE_GENERATION
+import com.moviro.app.data.ImageCacheCoordinator
 import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.SourceSelection
 import com.moviro.app.data.cloudstream.ExtensionRepositories
@@ -19,6 +23,7 @@ import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.network.NetworkHttp
 import com.moviro.app.data.network.NetworkPreferences
 import com.moviro.app.data.network.NetworkSettings
+import com.moviro.app.data.network.withNetworkOptions
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.scrape.StreamResponseValidator
 import kotlinx.coroutines.CoroutineScope
@@ -38,12 +43,15 @@ import java.util.concurrent.TimeUnit
 @OptIn(ExperimentalCoilApi::class)
 class AppContainer(application: Application) {
 
+    private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     internal val network = NetworkPreferences(application)
     private val networkHttp = NetworkHttp({ network.state.value })
+    internal val imageCache = ImageCacheCoordinator()
     internal val dnsFailure = networkHttp.dnsFailure
     internal val http = networkHttp.client
-    val playerHttpClient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    val playerHttpClient = http.withNetworkOptions {
+        callTimeout(0, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+    }
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     val downloads by lazy { com.moviro.app.data.download.OfflineDownloads(application, playerHttpClient, appScope) }
     val appearance = com.moviro.app.data.AppearancePreferences(application)
@@ -77,6 +85,7 @@ class AppContainer(application: Application) {
     private val validator = StreamResponseValidator(http)
     private val cloudstream = com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { sourceSelection.selectedId }, validator)
     val database: AppDatabase by lazy { AppDatabase.get(application) }
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     val repository: MovieRepository by lazy {
         MovieRepository(
             sourceCatalog = { id -> com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { id }, validator) },
@@ -85,10 +94,15 @@ class AppContainer(application: Application) {
             identitySource = { com.moviro.app.data.cloudstream.CsIdentity.parseSafe(it)?.plugin },
             pluginRuntime = pluginRuntime,
             subtitleHttp = http,
+            imageCacheRevision = imageCache.revisions,
+            hasNetwork = ::hasNetwork,
+            offlinePlayback = { downloads.playback(it) },
             clearImageCache = {
-                val loader = Coil.imageLoader(application)
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
+                imageCache.clear {
+                    val loader = Coil.imageLoader(application)
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
             },
         )
     }
@@ -99,7 +113,12 @@ class AppContainer(application: Application) {
         if (previous.dnsProvider != network.state.value.dnsProvider) networkHttp.settingsChanged()
     }
 
-    internal suspend fun checkDns(): Boolean = networkHttp.checkDns(java.net.URI(com.moviro.app.data.cloudstream.CsPluginStore.REPOSITORY).host)
+    internal suspend fun checkDns(revision: Long): Boolean? = if (!hasNetwork()) false else
+        networkHttp.checkDns(java.net.URI(com.moviro.app.data.cloudstream.CsPluginStore.REPOSITORY).host, revision)
+
+    private fun hasNetwork(): Boolean = connectivity?.let { manager ->
+        manager.activeNetwork?.let(manager::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } == true
 
     /** Outlives individual screens so final watch-progress writes always land. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -116,5 +135,12 @@ class MovieApp : Application(), ImageLoaderFactory {
         container = AppContainer(this)
     }
 
-    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this).okHttpClient(container.http).build()
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this).okHttpClient(container.http)
+        .components {
+            add(coil.intercept.Interceptor { chain ->
+                container.imageCache.load(chain.request.parameters.value<Long>(IMAGE_CACHE_GENERATION)) {
+                    chain.proceed(chain.request)
+                }
+            })
+        }.build()
 }

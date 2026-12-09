@@ -41,6 +41,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -63,6 +65,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import com.moviro.app.data.model.MovieCard
+import com.moviro.app.data.IMAGE_CACHE_GENERATION
 import com.moviro.app.R
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.ui.theme.CinemaControl
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 
 internal val PosterMinWidth = 104.dp
 internal val ShelfPosterWidth = 128.dp
+internal val LocalImageCacheRevision = compositionLocalOf { 0L }
 
 @Composable
 fun PosterImage(
@@ -86,9 +90,10 @@ fun PosterImage(
     headers: Map<String, String> = emptyMap(),
     shape: Shape = MaterialTheme.shapes.small,
     cropAlignment: Alignment = Alignment.Center,
-) {
-    var loading by remember(url, headers) { mutableStateOf(!url.isNullOrBlank()) }
-    var failed by remember(url, headers) { mutableStateOf(url.isNullOrBlank()) }
+) = key(LocalImageCacheRevision.current, url, headers) {
+    val revision = LocalImageCacheRevision.current
+    var loading by remember { mutableStateOf(!url.isNullOrBlank()) }
+    var failed by remember { mutableStateOf(url.isNullOrBlank()) }
     Box(
         modifier = modifier
             .clip(shape)
@@ -96,9 +101,10 @@ fun PosterImage(
     ) {
         if (!url.isNullOrBlank()) {
             val context = LocalContext.current
-            val request = remember(context, url, headers) {
+            val request = remember(context) {
                 ImageRequest.Builder(context).data(url)
-                    .apply { headers.forEach { (key, value) -> addHeader(key, value) } }
+                    .apply { headers.forEach { (name, value) -> addHeader(name, value) } }
+                    .setParameter(IMAGE_CACHE_GENERATION, revision, memoryCacheKey = null)
                     .crossfade(250).build()
             }
             AsyncImage(
@@ -107,7 +113,7 @@ fun PosterImage(
                 contentScale = ContentScale.Crop,
                 alignment = cropAlignment,
                 modifier = Modifier.fillMaxSize(),
-                onLoading = { loading = true },
+                onLoading = { loading = true; failed = false },
                 onSuccess = { loading = false; failed = false },
                 onError = { loading = false; failed = true },
             )

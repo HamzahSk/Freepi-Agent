@@ -1,15 +1,17 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: a716573816996b6e55a9e3cfe84b17ff9ae9e47b1fdaab9f704829817c971ca7
-Session ID: 01a25b39-313e-7840-9a5b-744c4c2b48d4
-Resume tag: <codex: 01a25b39-313e-7840-9a5b-744c4c2b48d4>
+Prompt hash: a99e2fbfe539a5bca05b3d5a8a07faa1fa4fbea29c1b4a9bebf2d1e27ff3bb9f
+Session ID: 01a25b79-aa75-7b41-98dc-181ac9b3496d
+Resume tag: <codex: 01a25b79-aa75-7b41-98dc-181ac9b3496d>
 Last status: completed
 
 Final Codex response:
-- **DNS Cloudflare:** Tes mereproduksi `IllegalStateException` saat lookup pertama mencoba membaca daftar suffix OkHttp tanpa konteks Android. OkHttp kini diinisialisasi saat startup. Jika resolver gagal, pengguna bisa **Coba lagi** atau memilih **DNS sistem** tanpa mengubah User-Agent.
-- **Pemulihan dan log:** Kegagalan katalog, pemutaran, dan unduhan menampilkan pesan dan tindakan pemulihan. Log tersanitasi dirotasi di `Android/data/com.moviro.app/files/logs/`, dengan fallback ke `filesDir/logs`. Log tidak diunggah, dan crash fatal tetap ditangani Android.
-- **Subtitle:** Mode **Otomatis**, **Mati**, dan **Bahasa pilihan** tersedia. Pilihan manual, termasuk **Mati**, berlaku selama video atau episode yang sama.
-- **Subtitle online:** Adaptor Node dan integrasi Media3 sudah ditambahkan. Tombol pencarian hanya tampil untuk ekstensi terverifikasi yang mendukungnya. Integrasi live masih memerlukan layanan HTTPS dan ekstensi yang kompatibel; lihat `docs/SUBTITLE_SERVICE.md:1`.
+Perubahan Android sudah diterapkan. **Subtitle online belum bisa diverifikasi end-to-end** karena checkout ini tidak menyertakan layanan HTTPS yang sudah berjalan atau ekstensi `.cs3` kompatibel. Menu menampilkan petunjuk konfigurasi; detailnya ada di `docs/SUBTITLE_SERVICE.md:8`.
 
-**Verifikasi:** 100 tes unit Android dan 3 tes Node lulus. APK debug, APK instrumentasi, dan `lintDebug` berhasil. Tidak ada perangkat untuk memeriksa startup atau pemutaran langsung. Suite npm lama terblokir karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia. Perubahan dicatat di `CHANGELOG.md:23`; `prompt.md` dan workflow tidak diubah.
+- **Subtitle:** Menu tersedia untuk streaming dan unduhan, meski tidak ada trek bawaan. Kueri dan filter bahasa bisa diedit tanpa membuka ulang katalog sumber. Subtitle yang berhasil dipasang pada unduhan bisa dipakai lagi secara offline.
+- **DNS:** Tes mereproduksi akar masalahnya: `evictAll()` hanya menutup koneksi idle, sehingga permintaan baru masih bisa memakai koneksi HTTP/2 aktif dari resolver lama. Kini setiap pergantian DNS memakai pool baru, mengabaikan hasil pemeriksaan usang, dan tidak membatalkan permintaan aktif.
+- **Cache:** Satu tindakan untuk stream dan parsing membuat permintaan berikutnya mencari dan memvalidasi ulang tautan. Cache gambar Coil dibersihkan dari memori dan disk, lalu poster yang gagal dicoba lagi. Hapus semua cache juga membersihkan katalog, tanpa menyentuh unduhan, subtitle tersimpan, pustaka, preferensi, atau ekstensi.
+- **Verifikasi:** 106 tes unit dan 3 tes adaptor subtitle lulus. APK debug dan instrumentasi berhasil dibangun; `lintDebug` melaporkan 0 error. Tes perangkat tidak dijalankan karena tidak ada perangkat atau emulator terhubung. Tes integrasi ekstensi terblokir karena `app/src/test/resources/extensions/REVISION` tidak tersedia.
+
+Perubahan dicatat di `CHANGELOG.md:23`. `prompt.md`, penanda kontrol, dan workflow CI tidak diubah.

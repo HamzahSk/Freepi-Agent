@@ -25,3 +25,5 @@ data class OnlineSubtitleResult(
 )
 
 data class OnlineSubtitleFile(val url: String, val headers: Map<String, String> = emptyMap())
+
+internal data class SubtitleSearchHit(val result: OnlineSubtitleResult, val provider: OnlineSubtitleProvider)
