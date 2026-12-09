@@ -1,1 +1,0 @@
-app/src/main/java/rofil/movie/app/data/scrape/ScrapeContracts.kt

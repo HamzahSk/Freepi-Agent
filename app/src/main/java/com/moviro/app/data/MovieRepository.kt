@@ -2,10 +2,16 @@ package com.moviro.app.data
 
 import com.moviro.app.core.TtlCache
 import com.moviro.app.core.SingleFlight
+import com.moviro.app.data.cloudstream.CsPluginRuntime
+import com.moviro.app.data.cloudstream.ExtensionRepositories
+import com.moviro.app.data.cloudstream.ExtensionRepository
+import com.moviro.app.data.cloudstream.RepositoryInputError
+import com.moviro.app.data.cloudstream.RepositoryInputException
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.HomeData
+import com.moviro.app.data.model.FilterCatalog
 import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
@@ -16,6 +22,7 @@ import com.moviro.app.data.scrape.ScrapeLogger
 import com.moviro.app.data.scrape.ScrapeKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Source-neutral facade for catalogs, stream resolution, scoped caches and Room.
@@ -28,6 +35,7 @@ class MovieRepository(
     private val selectedSource: () -> String,
     private val storeSelectedSource: (String) -> Unit,
     private val identitySource: (String) -> String? = { null },
+    private val pluginRuntime: CsPluginRuntime? = null,
 ) {
 
     companion object {
@@ -36,14 +44,16 @@ class MovieRepository(
         private const val TTL_DETAIL = 15 * 60_000L
     }
 
-    private val homeCache = TtlCache<String, HomeData>(maxEntries = 2)
-    private val listCache = TtlCache<String, ListPage>(maxEntries = 120)
-    private val detailCache = TtlCache<String, MovieDetail>(maxEntries = 80)
+    private data class CatalogKey(val generation: Long, val route: String)
+    private val catalogGeneration = AtomicLong()
+    private val homeCache = TtlCache<CatalogKey, HomeData>(maxEntries = 2)
+    private val listCache = TtlCache<CatalogKey, ListPage>(maxEntries = 120)
+    private val detailCache = TtlCache<CatalogKey, MovieDetail>(maxEntries = 80)
 
-    private val homeFlight = SingleFlight<Pair<String, Boolean>, HomeData>()
-    private val listFlight = SingleFlight<Pair<String, Boolean>, ListPage>()
-    private val detailFlight = SingleFlight<Pair<String, Boolean>, MovieDetail>()
-    private val streamFlight = SingleFlight<Pair<String, StreamSource>, ResolvedStream>()
+    private val homeFlight = SingleFlight<Pair<CatalogKey, Boolean>, HomeData>()
+    private val listFlight = SingleFlight<Pair<CatalogKey, Boolean>, ListPage>()
+    private val detailFlight = SingleFlight<Pair<CatalogKey, Boolean>, MovieDetail>()
+    private val streamFlight = SingleFlight<Triple<Long, String, StreamSource>, ResolvedStream>()
 
     private val progressDao = database.watchProgressDao()
     private val favoriteDao = database.favoriteDao()
@@ -57,13 +67,40 @@ class MovieRepository(
         clearCaches()
     }
 
+    val extensionStatuses get() = requireNotNull(pluginRuntime).statuses
+
+    fun isExtensionEnabled(id: String) = requireNotNull(pluginRuntime).enabled(id)
+
+    fun validateExtensionRepository(url: String, existing: List<ExtensionRepository>): RepositoryInputError? = try {
+        ExtensionRepositories.candidate(url, existing)
+        null
+    } catch (error: RepositoryInputException) {
+        error.reason
+    }
+
+    suspend fun syncExtensions(force: Boolean) = requireNotNull(pluginRuntime).syncRegistry(force).also { clearCaches() }
+
+    suspend fun addExtensionRepository(url: String) = requireNotNull(pluginRuntime).addRepository(url).also { clearCaches() }
+
+    suspend fun removeExtensionRepository(id: String) = requireNotNull(pluginRuntime).removeRepository(id).also { clearCaches() }
+
+    suspend fun setExtensionEnabled(id: String, enabled: Boolean) =
+        requireNotNull(pluginRuntime).setEnabled(id, enabled).also { clearCaches() }
+
+    suspend fun clearExtensionCache() = requireNotNull(pluginRuntime).clearRegistry().also { clearCaches() }
+
     // ------------------------------------------------------------- catalog
 
     suspend fun home(forceRefresh: Boolean = false): HomeData {
+        val generation = catalogGeneration.get()
         val source = selectedSourceId
-        val key = "home:$source"
+        if (source == SourceSelection.UNSELECTED) return HomeData(
+            emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            FilterCatalog(emptyList(), emptyList(), emptyList(), emptyList()), 0L,
+        )
+        val key = CatalogKey(generation, "home:$source")
         if (!forceRefresh) homeCache.get(key)?.let { cacheHit(ScrapeKind.HOME); return it }
-        return homeFlight.run(source to forceRefresh) {
+        return homeFlight.run(key to forceRefresh) {
             if (!forceRefresh) homeCache.get(key)?.let { return@run it }
             fromCatalog(source) { it.home(forceRefresh) }.also { homeCache.put(key, it, TTL_HOME) }
         }
@@ -71,8 +108,9 @@ class MovieRepository(
 
     /** Load an opaque provider route; its embedded source wins over global selection. */
     suspend fun list(pathOrUrl: String, forceRefresh: Boolean = false): ListPage {
+        val generation = catalogGeneration.get()
         val source = identitySource(pathOrUrl) ?: selectedSourceId
-        val key = "$source:$pathOrUrl"
+        val key = CatalogKey(generation, "$source:$pathOrUrl")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
@@ -81,9 +119,11 @@ class MovieRepository(
     }
 
     suspend fun search(query: String, forceRefresh: Boolean = false): ListPage {
+        val generation = catalogGeneration.get()
         val source = selectedSourceId
+        if (source == SourceSelection.UNSELECTED) return ListPage(emptyList(), 1, 1)
         val normalized = query.trim()
-        val key = "$source:search:$normalized"
+        val key = CatalogKey(generation, "$source:search:$normalized")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
@@ -92,18 +132,19 @@ class MovieRepository(
     }
 
     suspend fun detail(slugOrUrl: String, forceRefresh: Boolean = false): MovieDetail {
+        val generation = catalogGeneration.get()
         val source = identitySource(slugOrUrl) ?: selectedSourceId
         val url = slugOrUrl
-        val key = "$source:$url"
+        val key = CatalogKey(generation, "$source:$url")
         if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return it }
         return detailFlight.run(key to forceRefresh) {
             if (!forceRefresh) detailCache.get(key)?.let { return@run it }
-            fromCatalog(source) { it.detail(url, forceRefresh) }.also { detailCache.put("$source:$url", it, TTL_DETAIL) }
+            fromCatalog(source) { it.detail(url, forceRefresh) }.also { detailCache.put(key, it, TTL_DETAIL) }
         }
     }
 
     suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream =
-        streamFlight.run(detail.url to source) {
+        streamFlight.run(Triple(catalogGeneration.get(), detail.url, source)) {
             streamProvider.resolve(detail, source)
         }
 
@@ -112,6 +153,7 @@ class MovieRepository(
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
 
     fun clearCaches() {
+        catalogGeneration.incrementAndGet()
         homeCache.clear()
         listCache.clear()
         detailCache.clear()

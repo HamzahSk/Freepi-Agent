@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -18,11 +17,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import com.moviro.app.data.AppLanguage
 import com.moviro.app.data.ThemeMode
+import com.moviro.app.data.cloudstream.CsPluginStore
+import com.moviro.app.data.cloudstream.CsRepositorySnapshot
+import com.moviro.app.data.cloudstream.ExtensionRepository
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.*
 import com.moviro.app.ui.MainNavigation
 import com.moviro.app.ui.Routes
+import com.moviro.app.ui.components.RemoteSourceOption
 import com.moviro.app.ui.screens.*
 import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.theme.MoviRoTheme
@@ -57,6 +60,17 @@ class DesignPreviewTest {
             DownloadRow("fifth", "First light", Download.STATE_FAILED, 0f, 0, false),
         )
         val sources = listOf("a" to "Nusantara", "b" to "Cinema", "c" to "Animation")
+        val builtIn = ExtensionRepository(CsPluginStore.REPOSITORY, "raw.githubusercontent.com", true)
+        val custom = ExtensionRepository("https://extensions.fixture.test/repo.json", "extensions.fixture.test", false)
+        val extensions = ExtensionsUiState(
+            selectedSource = "a",
+            sources = listOf(
+                RemoteSourceOption("a", "Nusantara", repository = builtIn.displayAddress),
+                RemoteSourceOption("b", "Cinema", repository = custom.displayAddress),
+            ),
+            repositories = listOf(CsRepositorySnapshot(builtIn, emptyList()), CsRepositorySnapshot(custom, error = "Fixture")),
+            syncStatus = R.string.registry_partial,
+        )
         compose.runOnUiThread { compose.activity.setContent {
             AppLocale(language) {
                 MoviRoTheme(theme) {
@@ -68,9 +82,16 @@ class DesignPreviewTest {
                             Routes.SEARCH -> SearchScreen(SearchUiState(query = "Beyond", items = cards, searched = true, loading = false), {}, {}, {}, {}, "a", sources, onBack = {})
                             Routes.FAVORITE -> LibraryScreen(LibraryUiState(favorites = cards.map { FavoriteEntity(it.slug, it.title, null, it.year, it.rating, 0) }), {}, {}, {}, {})
                             Routes.DOWNLOADS -> DownloadList(downloads, false, {}, {}, {}, {}, {}, {})
-                            Routes.SETTINGS -> SettingsScreen("a", listOf(RemoteSourceOption("a", "Nusantara"), RemoteSourceOption("b", "Cinema")),
-                                stringResource(R.string.registry_current, 2), false, true, {}, { _, _ -> }, themeMode = theme,
-                                language = language, onLanguageChange = { language = it }, onSync = {}, onClearCache = {}, onAutoPlayChange = {})
+                            Routes.SETTINGS -> SettingsScreen(
+                                extensions = extensions, autoPlayInline = true, themeMode = theme, language = language,
+                                onLanguageChange = { language = it }, onManageExtensions = { page = Routes.EXTENSIONS },
+                                onClearCache = {}, onAutoPlayChange = {},
+                            )
+                            Routes.EXTENSIONS -> ExtensionsScreen(
+                                state = extensions, addOnEntry = false, onBack = { page = Routes.SETTINGS }, onSync = {},
+                                validateUrl = { R.string.repo_add_invalid }, onAdd = {}, onClearAddError = {}, onRemove = {},
+                                onSourceSelect = {}, onSourceEnabled = { _, _ -> }, onNoticeShown = {},
+                            )
                             "series" -> DetailScreen(DetailUiState(loading = false, detail = series), true, {}, { _, _ -> }, {}, {}, {}, {}, {}, onDownload = { _, _ -> })
                             else -> DetailScreen(DetailUiState(loading = false, detail = detail, progress = progress), false,
                                 {}, { _, _ -> }, {}, {}, {}, {}, {}, onDownload = { _, _ -> })
@@ -80,10 +101,10 @@ class DesignPreviewTest {
             }
         } }
         for (locale in AppLanguage.entries) {
-            for (screen in listOf(Routes.HOME, Routes.SEARCH, "movie", "series", Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS)) {
+            for (screen in listOf(Routes.HOME, Routes.SEARCH, "movie", "series", Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS, Routes.EXTENSIONS)) {
                 compose.runOnIdle { language = locale; page = screen }
                 compose.waitForIdle()
-                val name = "${locale.tag}-${theme.name.lowercase()}-$screen"
+                val name = "${locale.tag}-${theme.name.lowercase()}-${screen.substringBefore('?')}"
                 saveDeviceScreenshot(name)
                 if (screen == "series") {
                     compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))

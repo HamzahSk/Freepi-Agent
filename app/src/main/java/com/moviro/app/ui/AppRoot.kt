@@ -38,10 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,11 +62,11 @@ import androidx.navigation.navArgument
 import com.moviro.app.R
 import com.moviro.app.ui.screens.BrowseScreen
 import com.moviro.app.ui.screens.DetailScreen
+import com.moviro.app.ui.screens.ExtensionsScreen
 import com.moviro.app.ui.screens.HomeScreen
 import com.moviro.app.ui.screens.LibraryScreen
 import com.moviro.app.ui.screens.PlayerScreen
 import com.moviro.app.ui.screens.SearchScreen
-import com.moviro.app.ui.screens.RemoteSourceOption
 import com.moviro.app.ui.screens.SettingsScreen
 import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.ui.theme.Background
@@ -76,13 +74,11 @@ import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.viewmodel.BrowseViewModel
 import com.moviro.app.ui.viewmodel.DetailViewModel
+import com.moviro.app.ui.viewmodel.ExtensionsViewModel
 import com.moviro.app.ui.viewmodel.HomeViewModel
 import com.moviro.app.ui.viewmodel.LibraryViewModel
 import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SearchViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal object Routes {
     const val DOWNLOADS = "downloads"
@@ -90,6 +86,7 @@ internal object Routes {
     const val SEARCH = "search"
     const val FAVORITE = "favorite"
     const val SETTINGS = "settings"
+    const val EXTENSIONS = "extensions?add={add}"
     const val DETAIL = "detail/{slug}"
     const val BROWSE = "browse?path={path}&title={title}"
     const val PLAYER = "player/{slug}?source={source}"
@@ -100,39 +97,16 @@ fun AppRoot() {
     val navController = rememberNavController()
     val container = rememberContainer()
     val context = LocalContext.current
-    var selectedSource by remember(container) { mutableStateOf(container.sourceSelection.selectedId) }
+    val extensionsViewModel: ExtensionsViewModel = viewModel(
+        factory = viewModelFactory { ExtensionsViewModel(container.repository) },
+    )
+    val extensions by extensionsViewModel.state.collectAsStateWithLifecycleCompat()
+    val selectedSource = extensions.selectedSource
+    val sourceOptions = remember(extensions.sources) { extensions.sources.filter { it.usable }.map { it.id to it.name } }
     val playbackPreferences = remember(context) { PlaybackPreferences(context) }
     var autoPlayInline by remember(context) { mutableStateOf(playbackPreferences.autoPlayInline) }
-    var remoteSources by remember { mutableStateOf(emptyList<RemoteSourceOption>()) }
-    var manifestStatus by remember { mutableIntStateOf(R.string.registry_unsynced) }
-    var syncingManifest by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val language by container.appearance.language.collectAsStateWithLifecycleCompat()
-    val pluginStatuses by container.pluginRuntime.statuses.collectAsStateWithLifecycleCompat()
-    fun syncManifest(force: Boolean = true) {
-        if (syncingManifest) return
-        scope.launch {
-            syncingManifest = true
-            runCatching {
-                withContext(Dispatchers.IO) { container.pluginStore.refresh(force) }
-            }.onSuccess { manifest ->
-                remoteSources = manifest.map { RemoteSourceOption(it.id, it.name, it.version.toString(), it.language, it.tvTypes.joinToString(), container.pluginRuntime.enabled(it.id), container.pluginRuntime.status(it.id)) }
-                val enabled = remoteSources.filter { it.enabled }
-                if (enabled.isNotEmpty() && enabled.none { it.id == selectedSource }) {
-                    container.repository.selectSource(enabled.first().id)
-                    selectedSource = enabled.first().id
-                }
-                container.repository.clearCaches()
-                manifestStatus = if (container.pluginStore.lastRefreshError != null) R.string.registry_cached else R.string.registry_current
-            }.onFailure { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                manifestStatus = R.string.registry_failed
-            }
-            syncingManifest = false
-        }
-    }
-    LaunchedEffect(container) { syncManifest(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS)
@@ -167,7 +141,7 @@ fun AppRoot() {
                 )
                 val state by vm.state.collectAsStateWithLifecycleCompat()
                 val continueWatching by vm.continueWatching.collectAsStateWithLifecycleCompat()
-                LaunchedEffect(selectedSource) { vm.sourceChanged() }
+                LaunchedEffect(selectedSource, extensions.catalogRevision) { vm.sourceChanged(extensions.catalogRevision) }
                 HomeScreen(
                     state = state,
                     continueWatching = continueWatching,
@@ -177,13 +151,8 @@ fun AppRoot() {
                     onSearch = { navController.navigate(Routes.SEARCH) },
                     onRefresh = vm::refresh,
                     sourceId = selectedSource,
-                    sourceOptions = remoteSources.filter { it.enabled }.map { it.id to it.name },
-                    onSourceSelect = { sourceId ->
-                        if (sourceId != selectedSource) {
-                            container.repository.selectSource(sourceId)
-                            selectedSource = sourceId
-                        }
-                    },
+                    sourceOptions = sourceOptions,
+                    onSourceSelect = extensionsViewModel::selectSource,
                 )
             }
 
@@ -192,17 +161,12 @@ fun AppRoot() {
                     factory = viewModelFactory { SearchViewModel(container.repository) }
                 )
                 val state by vm.state.collectAsStateWithLifecycleCompat()
-                LaunchedEffect(selectedSource) { vm.sourceChanged() }
+                LaunchedEffect(selectedSource, extensions.catalogRevision) { vm.sourceChanged() }
                 SearchScreen(
                     state = state,
                     sourceId = selectedSource,
-                    sourceOptions = remoteSources.filter { it.enabled }.map { it.id to it.name },
-                    onSourceSelect = { id ->
-                        if (id != selectedSource) {
-                            container.repository.selectSource(id)
-                            selectedSource = id
-                        }
-                    },
+                    sourceOptions = sourceOptions,
+                    onSourceSelect = extensionsViewModel::selectSource,
                     onBack = { navController.popBackStack() },
                     onQueryChange = vm::onQueryChange,
                     onSubmit = vm::submit,
@@ -235,45 +199,37 @@ fun AppRoot() {
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
-                    selectedSource = selectedSource,
-                    sources = remoteSources.map { it.copy(status = pluginStatuses[it.id] ?: container.pluginRuntime.status(it.id)) },
-                    manifestStatus = when {
-                        syncingManifest -> stringResource(R.string.registry_syncing)
-                        manifestStatus == R.string.registry_current -> stringResource(manifestStatus, remoteSources.size)
-                        else -> stringResource(manifestStatus)
-                    },
-                    syncing = syncingManifest,
+                    extensions = extensions,
                     autoPlayInline = autoPlayInline,
-                    onSourceSelect = { sourceId ->
-                        if (sourceId != selectedSource) {
-                            container.repository.selectSource(sourceId)
-                            selectedSource = sourceId
-                        }
-                    },
-                    onPluginEnabled = { id, enabled -> scope.launch {
-                        container.pluginRuntime.setEnabled(id, enabled)
-                        container.repository.clearCaches()
-                        remoteSources = remoteSources.map { if (it.id == id) it.copy(enabled = enabled, status = container.pluginRuntime.status(id)) else it }
-                    } },
                     themeMode = themeMode,
                     onThemeChange = container.appearance::setTheme,
                     language = language,
                     onLanguageChange = container.appearance::setLanguage,
-                    onSync = { syncManifest(true) },
-                    onClearCache = {
-                        container.repository.clearCaches()
-                        remoteSources = emptyList()
-                        scope.launch {
-                            container.pluginRuntime.reset()
-                            container.pluginStore.clear()
-                            manifestStatus = R.string.registry_syncing
-                            syncManifest(true)
-                        }
-                    },
+                    onManageExtensions = { add -> navController.navigate("extensions?add=$add") { launchSingleTop = true } },
+                    onClearCache = extensionsViewModel::clearCache,
                     onAutoPlayChange = {
                         autoPlayInline = it
                         playbackPreferences.autoPlayInline = it
                     },
+                )
+            }
+
+            composable(
+                route = Routes.EXTENSIONS,
+                arguments = listOf(navArgument("add") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
+                ExtensionsScreen(
+                    state = extensions,
+                    addOnEntry = entry.arguments?.getBoolean("add") == true,
+                    onBack = { navController.popBackStack() },
+                    onSync = { extensionsViewModel.sync() },
+                    validateUrl = extensionsViewModel::validateUrl,
+                    onAdd = extensionsViewModel::addRepository,
+                    onClearAddError = extensionsViewModel::clearAddError,
+                    onRemove = extensionsViewModel::removeRepository,
+                    onSourceSelect = extensionsViewModel::selectSource,
+                    onSourceEnabled = extensionsViewModel::setEnabled,
+                    onNoticeShown = extensionsViewModel::noticeShown,
                 )
             }
 

@@ -1,16 +1,24 @@
 Codex recovery result: success
-Attempts used: 2/5
-Resume turns: 1
-Prompt hash: a26c9578c9ae15de8f94cc2ed278c621ecb5e8737e359fc2bb000cf550c0fad5
-Session ID: 01a257e1-e1ea-7db2-b3cf-71be1a62d5a9
-Resume tag: <codex: 01a257e1-e1ea-7db2-b3cf-71be1a62d5a9>
+Attempts used: 1/5
+Resume turns: 0
+Prompt hash: a3b3656ac9abd1f524cc2219e4c38585aeb17e3850638b62f3210823176bbac9
+Session ID: 01a25831-13e6-7200-87a1-4082faf71e18
+Resume tag: <codex: 01a25831-13e6-7200-87a1-4082faf71e18>
 Last status: completed
 
 Final Codex response:
-**MoviRo kini memakai `com.moviro.app`.** Seluruh 77 berkas Kotlin di `main`, `test`, dan `androidTest` dipindahkan ke `com/moviro/app`. Tidak ada direktori `rofil/` yang tersisa.
+Halaman **Sumber & ekstensi** kini tersedia dari Pengaturan. Tombol **+ Tambah ekstensi** langsung membuka dialog verifikasi URL. Di halaman baru, pengguna bisa menyinkronkan repositori, menghapus repo nonbawaan, serta memfilter, mengaktifkan, dan memilih sumber katalog.
 
-- **Konfigurasi:** `namespace`, `applicationId`, nama proyek, komponen manifest, dan aturan R8 diperbarui di `app/build.gradle.kts:9`, `settings.gradle.kts:26`, `app/src/main/AndroidManifest.xml:13`, dan `app/proguard-rules.pro:2`. ABI `com.lagradost.cloudstream3`, skema Room, dan tujuan ekspor `Download/moviro` tetap.
-- **Branding:** `app_name`, `catalog_disclaimer`, `settings_subtitle`, `appearance_body`, dan `about_body` diperbarui dalam [English] dan Bahasa Indonesia di `app/src/main/res/values/strings.xml:3` dan `app/src/main/res/values-in/strings.xml:3`. Tema, `README.md:1`, dan nama artefak APK CI juga memakai MoviRo.
-- **Audit:** `rg` menemukan **0 referensi lama** di kode, tes, dan resource Android. Referensi yang tersisa ada di instruksi, catatan historis, serta kontrak CI dan protokol JS arsip.
-- **Verifikasi:** `./gradlew clean testDebugUnitTest assembleDebug assembleDebugAndroidTest --continue` **berhasil: 46/46 unit test lulus**. Kedua APK terbangun; pemeriksaan APK mengonfirmasi label MoviRo, ID `com.moviro.app`, dan target instrumentasi yang benar.
-- **Batas verifikasi:** `npm ci` dan pemeriksaan sintaks lulus, tetapi `npm test` berhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak ada. Instrumentasi, playback `.cs3`, dan unduhan belum diuji di perangkat. Android memasang MoviRo sebagai aplikasi baru, sehingga data privat aplikasi lama tidak otomatis ikut pindah (`README.md:76`).
+Repositori lama dimigrasikan otomatis. Setiap repo punya snapshot terpisah, sehingga kegagalan sinkronisasi satu repo tidak menghapus daftar repo lain. Untuk `internalName` yang sama, versi tertinggi menang; jika seri, repo yang lebih dulu terdaftar menang. Jika sumber aktif hilang atau dinonaktifkan, aplikasi memilih sumber tersedia pertama atau kembali ke `cs-unselected`.
+
+**File Diubah**
+- Data: `MovieApp.kt`, `MovieRepository.kt`, `SourceSelection.kt`, `ExtensionRepositories.kt:33`, `CsPluginStore.kt:27`, `CsRegistry.kt:11`, `CsPluginRuntime.kt:24`, `PluginManifest.kt`.
+- UI: `AppRoot.kt:89`, `SettingsScreen.kt:29`, `ExtensionsScreen.kt:63`, `ExtensionsViewModel.kt:39`, `HomeViewModel.kt`, `SectionCard.kt`, `SourceModels.kt`, `SourcePreference.kt`, `Tokens.kt`.
+- Terjemahan dan dokumentasi: `app/src/main/res/values/strings.xml`, `app/src/main/res/values-in/strings.xml`, `CHANGELOG.md:23`.
+- Tes: `ExtensionRepositoriesTest.kt`, `CsPluginMergeTest.kt`, `SourceSelectionTest.kt`, `CsPluginTest.kt`, `DesignPreviewTest.kt`.
+
+**Verifikasi**
+- `:app:testDebugUnitTest`, `:app:assembleDebug`, dan `:app:assembleDebugAndroidTest`: `BUILD SUCCESSFUL in 1m 12s`. **58 tes JVM lulus**, tanpa kegagalan atau skip.
+- `git diff --check` lulus, 265 key string EN/ID identik, dan APK debug tetap ber-ID `com.moviro.app`.
+
+**Batas:** Maksimal 10 repositori dan 2.000 ekstensi unik. Tes UI dan pemuatan DEX dari repo pihak ketiga belum dijalankan di perangkat. Ekstensi berjalan di dalam proses aplikasi, jadi tambahkan hanya repo yang dipercaya.

@@ -16,6 +16,10 @@ object Space {
     val icon = 20.dp
 }
 
+internal object Stroke {
+    val border = 1.dp
+}
+
 internal val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(12.dp),

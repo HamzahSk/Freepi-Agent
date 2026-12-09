@@ -32,12 +32,15 @@ class HomeViewModel(private val repository: MovieRepository) : ViewModel() {
 
     private var loadJob: kotlinx.coroutines.Job? = null
     private var sourceId = repository.selectedSourceId
+    private var catalogRevision = 0
 
     init { load() }
 
-    fun sourceChanged() {
-        if (sourceId == repository.selectedSourceId) return
-        sourceId = repository.selectedSourceId
+    fun sourceChanged(revision: Int) {
+        val selected = repository.selectedSourceId
+        if (sourceId == selected && catalogRevision == revision) return
+        sourceId = selected
+        catalogRevision = revision
         loadJob?.cancel()
         _state.value = HomeUiState()
         load()

@@ -1,8 +1,19 @@
 package com.moviro.app.data.cloudstream
 
+import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.ParseException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -13,60 +24,182 @@ import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 
 /** Bounded HTTPS registry fetches and hash-addressed, reverified private bundle cache. */
-class CsPluginStore(private val directory: File, http: OkHttpClient, private val repositoryUrl: String = REPOSITORY) {
+class CsPluginStore(
+    private val directory: File,
+    http: OkHttpClient,
+    private val repositories: () -> List<ExtensionRepository>,
+) {
     private val http = http.newBuilder().followSslRedirects(false).build()
+    private val registryLock = Mutex()
+    private val bundleLock = Mutex()
+    @Volatile private var current: CsRegistry? = null
+
     companion object {
         const val REPOSITORY = "https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json"
+        private const val MAX_REPO_PLUGINS = 500
+        private const val MAX_LISTS = 8
+        private const val MAX_LIST_BYTES = 2_000_000L
+        private const val REPOSITORY_TIMEOUT = 60_000L
+        private val REPO_ID = Regex("repo-[a-f0-9]{24}")
+        private val BUNDLE_NAME = Regex("[a-f0-9]{64}\\.cs3")
     }
-    @Volatile var lastRefreshError: String? = null
-        private set
-    private val lock = kotlinx.coroutines.sync.Mutex()
-    private val snapshot get() = File(directory, "plugins.json")
-    private val marker get() = File(directory, "repository.txt")
 
-    /** The cached snapshot is only reusable for the repository that produced it. */
-    private fun snapshotMatchesRepository(): Boolean =
-        snapshot.isFile && marker.isFile && marker.readText().trim() == repositoryUrl
+    val lastRefreshError: String? get() = current?.lastRefreshError
+    private val legacySnapshot get() = File(directory, "plugins.json")
+    private val legacyMarker get() = File(directory, "repository.txt")
 
-    suspend fun refresh(force: Boolean = false): List<CsPlugin> = withContext(Dispatchers.IO) {
-        lock.lock()
-        try {
-            directory.mkdirs()
-            if (!force && snapshotMatchesRepository()) return@withContext parse(snapshot.readText())
-            try {
-                val repository = JSONObject(String(fetch(repositoryUrl, 256_000)))
-                require(repository.getInt("manifestVersion") == 1) { "Unsupported repository manifest" }
-                val lists = repository.getJSONArray("pluginLists").strings()
-                require(lists.size in 1..8)
-                val all = JSONArray()
-                lists.forEach { url ->
-                    val array = JSONArray(String(fetch(https(url), 2_000_000)))
-                    require(array.length() <= 500)
-                    for (i in 0 until array.length()) all.put(array.getJSONObject(i))
-                }
-                val plugins = parse(all.toString())
-                val pendingRegistry = File(directory, "plugins.pending")
-                val pendingMarker = File(directory, "repository.pending")
-                pendingRegistry.writeText(all.toString())
-                pendingMarker.writeText(repositoryUrl)
-                // Commit the marker last: a torn write can never pair new data with
-                // an old repository identity (or the reverse).
-                check(pendingRegistry.renameTo(snapshot)) { "Cannot commit plugin registry" }
-                check(pendingMarker.renameTo(marker)) { "Cannot commit repository identity" }
-                lastRefreshError = null
-                plugins
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) {
-                lastRefreshError = e.javaClass.simpleName
-                if (snapshotMatchesRepository()) parse(snapshot.readText())
-                else throw IOException("Extension registry unavailable (${e.javaClass.simpleName})")
+    internal suspend fun registryForRuntime(): CsRegistry = current ?: refresh()
+
+    suspend fun refresh(force: Boolean = false): CsRegistry = withContext(Dispatchers.IO) {
+        registryLock.withLock {
+            val configured = repositories()
+            current?.let { registry ->
+                if (!force && registry.repositories.map { it.repository } == configured &&
+                    registry.repositories.all { it.plugins != null || it.error != null }
+                ) return@withLock registry
             }
-        } finally { lock.unlock() }
+            val snapshots = cachedRepositories(configured)
+            val refreshed = coroutineScope {
+                val parallelism = Semaphore(3)
+                snapshots.map { cached ->
+                    async {
+                        if (!force && cached.plugins != null) cached else parallelism.withPermit { refresh(cached) }
+                    }
+                }.awaitAll()
+            }
+            publish(refreshed)
+        }
+    }
+
+    internal suspend fun add(url: String, save: (ExtensionRepository) -> Unit): CsRegistry = withContext(Dispatchers.IO) {
+        registryLock.withLock {
+            val repository = ExtensionRepositories.candidate(url, repositories())
+            val verified = fetchRegistry(repository)
+            writeSnapshot(repository, verified.json)
+            try {
+                save(repository)
+            } catch (error: Exception) {
+                deleteSnapshot(repository.id)
+                throw error
+            }
+            val added = CsRepositorySnapshot(repository, verified.plugins)
+            publish(cachedRepositories(repositories(), added))
+        }
+    }
+
+    suspend fun remove(repoId: String): CsRegistry = withContext(Dispatchers.IO) {
+        require(repoId.matches(REPO_ID))
+        registryLock.withLock {
+            deleteSnapshot(repoId)
+            if (readLegacyRepository(legacyMarker)?.id == repoId) deleteLegacySnapshot()
+            val remaining = cachedRepositories(repositories().filterNot { it.id == repoId })
+            val referenced = remaining.flatMap { it.plugins.orEmpty() }.mapTo(HashSet()) { it.fileHash }
+            bundleLock.withLock {
+                directory.listFiles()?.forEach { file ->
+                    if (file.name.matches(BUNDLE_NAME) && file.nameWithoutExtension !in referenced) {
+                        runCatching { file.delete() }
+                    }
+                }
+            }
+            publish(remaining)
+        }
+    }
+
+    private fun publish(snapshots: List<CsRepositorySnapshot>): CsRegistry = CsRegistry(snapshots).also { current = it }
+
+    private fun cachedRepositories(configured: List<ExtensionRepository>, added: CsRepositorySnapshot? = null): List<CsRepositorySnapshot> {
+        val previous = current?.repositories.orEmpty().associateBy { it.repository }
+        return configured.map { repository ->
+            added?.takeIf { it.repository == repository }
+                ?: previous[repository] ?: CsRepositorySnapshot(repository, readSnapshot(repository))
+        }
+    }
+
+    private suspend fun refresh(cached: CsRepositorySnapshot): CsRepositorySnapshot = try {
+        val verified = fetchRegistry(cached.repository)
+        writeSnapshot(cached.repository, verified.json)
+        CsRepositorySnapshot(cached.repository, verified.plugins)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        cached.copy(error = error.javaClass.simpleName)
+    }
+
+    private data class VerifiedRegistry(val json: String, val plugins: List<CsPlugin>)
+
+    private suspend fun fetchRegistry(repository: ExtensionRepository): VerifiedRegistry = try {
+        withTimeoutOrNull(REPOSITORY_TIMEOUT) {
+            val manifest = JSONObject(fetch(repository.url, 256_000).decodeToString())
+            require(manifest.get("manifestVersion") == 1) { "Unsupported repository manifest" }
+            val lists = manifest.getJSONArray("pluginLists").strings()
+            require(lists.size in 1..MAX_LISTS)
+            val combined = JSONArray()
+            lists.forEach { url ->
+                val list = JSONArray(fetch(url, MAX_LIST_BYTES).decodeToString())
+                require(combined.length() + list.length() <= MAX_REPO_PLUGINS)
+                repeat(list.length()) { index -> combined.put(list.getJSONObject(index)) }
+            }
+            VerifiedRegistry(combined.toString(), parse(combined))
+        } ?: throw NetworkUnavailableException("Extension repository request timed out")
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: IOException) {
+        throw NetworkUnavailableException("Cannot reach extension repository", error)
+    } catch (error: IllegalArgumentException) {
+        throw ParseException("Invalid extension repository manifest", error)
+    } catch (error: org.json.JSONException) {
+        throw ParseException("Invalid extension repository manifest", error)
+    }
+
+    private fun readSnapshot(repository: ExtensionRepository): List<CsPlugin>? {
+        val id = repository.id
+        val cached = readRegistryFile(File(directory, "plugins.$id.json"), File(directory, "repository.$id.txt"), repository)
+        if (cached != null) return cached.plugins
+        val legacy = readRegistryFile(legacySnapshot, legacyMarker, repository) ?: return null
+        runCatching {
+            writeSnapshot(repository, legacy.json)
+            deleteLegacySnapshot()
+        }
+        return legacy.plugins
+    }
+
+    private fun readRegistryFile(snapshot: File, marker: File, repository: ExtensionRepository): VerifiedRegistry? = runCatching {
+        if (readLegacyRepository(marker)?.url != repository.url || !snapshot.isFile || snapshot.length() > MAX_LIST_BYTES * MAX_LISTS * 2 + 2) {
+            return@runCatching null
+        }
+        val json = snapshot.readText()
+        VerifiedRegistry(json, parse(JSONArray(json)))
+    }.getOrNull()
+
+    private fun writeSnapshot(repository: ExtensionRepository, json: String) {
+        val id = repository.id
+        directory.mkdirs()
+        val pendingRegistry = File(directory, "plugins.$id.pending")
+        val pendingMarker = File(directory, "repository.$id.pending")
+        try {
+            pendingRegistry.writeText(json)
+            pendingMarker.writeText(repository.url)
+            check(pendingRegistry.renameTo(File(directory, "plugins.$id.json"))) { "Cannot commit plugin registry" }
+            check(pendingMarker.renameTo(File(directory, "repository.$id.txt"))) { "Cannot commit repository identity" }
+        } finally {
+            pendingRegistry.delete()
+            pendingMarker.delete()
+        }
+    }
+
+    private fun deleteSnapshot(id: String) {
+        listOf("repository.$id.txt", "plugins.$id.json", "repository.$id.pending", "plugins.$id.pending").forEach { name ->
+            runCatching { File(directory, name).delete() }
+        }
+    }
+
+    private fun deleteLegacySnapshot() {
+        runCatching { legacySnapshot.delete() }
+        runCatching { legacyMarker.delete() }
     }
 
     suspend fun bundle(plugin: CsPlugin): File = withContext(Dispatchers.IO) {
-        lock.lock()
-        try {
+        bundleLock.withLock {
             directory.mkdirs()
             val target = File(directory, "${plugin.fileHash}.cs3")
             if (!target.isFile || target.length() != plugin.fileSize || sha256(target.readBytes()) != plugin.fileHash) {
@@ -84,7 +217,7 @@ class CsPluginStore(private val directory: File, http: OkHttpClient, private val
             inspect(target, plugin)
             check(target.setReadOnly())
             target
-        } finally { lock.unlock() }
+        }
     }
 
     fun inspect(file: File, plugin: CsPlugin): JSONObject = ZipFile(file).use { zip ->
@@ -104,15 +237,20 @@ class CsPluginStore(private val directory: File, http: OkHttpClient, private val
         metadata
     }
 
-    suspend fun clear() = withContext(Dispatchers.IO) {
-        lock.lock()
-        try { directory.deleteRecursively(); directory.mkdirs() } finally { lock.unlock() }
+    suspend fun clear(): CsRegistry = withContext(Dispatchers.IO) {
+        registryLock.withLock {
+            val configured = repositories()
+            bundleLock.withLock {
+                directory.deleteRecursively()
+                directory.mkdirs()
+            }
+            publish(configured.map { CsRepositorySnapshot(it) })
+        }
     }
 
-    private fun parse(text: String): List<CsPlugin> {
-        val array = JSONArray(text)
-        require(array.length() in 1..500)
-        val plugins = (0 until array.length()).map { CsPlugin.parse(array.getJSONObject(it)) }
+    private fun parse(array: JSONArray): List<CsPlugin> {
+        require(array.length() <= MAX_REPO_PLUGINS)
+        val plugins = (0 until array.length()).map { index -> CsPlugin.parse(array.getJSONObject(index)) }
         require(plugins.distinctBy { it.internalName }.size == plugins.size)
         return plugins
     }
@@ -130,7 +268,8 @@ class CsPluginStore(private val directory: File, http: OkHttpClient, private val
             })
         }
         response.use {
-            require(response.isSuccessful && response.request.url.isHttps) { "Plugin HTTP ${response.code}" }
+            if (!response.isSuccessful) throw IOException("Plugin HTTP ${response.code}")
+            require(response.request.url.isHttps)
             require(response.body.contentLength() <= limit)
             val bytes = response.body.byteStream().use { it.readBounded((limit + 1).toInt()) }
             coroutineContext.ensureActive()

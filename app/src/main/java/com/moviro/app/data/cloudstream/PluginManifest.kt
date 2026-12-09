@@ -21,7 +21,7 @@ data class CsPlugin(
     val description: String,
     val iconUrl: String,
 ) {
-    val id: String get() = "cs-" + sha256(internalName.toByteArray()).take(24)
+    val id: String = "cs-" + sha256(internalName.toByteArray()).take(24)
     companion object {
         fun parse(item: JSONObject): CsPlugin {
             val hash = item.getString("fileHash").removePrefix("sha256-").lowercase()

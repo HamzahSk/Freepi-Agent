@@ -71,14 +71,16 @@ class CsPluginTest {
             val pluginB = JSONArray().put(b).toString()
             server.enqueue(MockResponse().setBody("""{"manifestVersion":1,"pluginLists":["${server.url("/a-plugins.json").toString().replace("localhost", "127.0.0.1")}"]}"""))
             server.enqueue(MockResponse().setBody(JSONArray().put(a).toString()))
-            val storeA = CsPluginStore(directory, http, server.url("/a.json").toString().replace("localhost", "127.0.0.1"))
-            assertEquals(listOf("Repo A"), storeA.refresh(false).map { it.internalName })
+            val repoA = ExtensionRepository.fromUrl(server.url("/a.json").toString().replace("localhost", "127.0.0.1"))
+            val storeA = CsPluginStore(directory, http) { listOf(repoA) }
+            assertEquals(listOf("Repo A"), storeA.refresh(false).entries.map { it.plugin.internalName })
 
             // A new repository must not silently reuse the previous snapshot.
             server.enqueue(MockResponse().setBody("""{"manifestVersion":1,"pluginLists":["${server.url("/b-plugins.json").toString().replace("localhost", "127.0.0.1")}"]}"""))
             server.enqueue(MockResponse().setBody(pluginB))
-            val storeB = CsPluginStore(directory, http, server.url("/b.json").toString().replace("localhost", "127.0.0.1"))
-            assertEquals(listOf("Repo B"), storeB.refresh(false).map { it.internalName })
+            val repoB = ExtensionRepository.fromUrl(server.url("/b.json").toString().replace("localhost", "127.0.0.1"))
+            val storeB = CsPluginStore(directory, http) { listOf(repoB) }
+            assertEquals(listOf("Repo B"), storeB.refresh(false).entries.map { it.plugin.internalName })
             assertEquals(4, server.requestCount)
         } finally { directory.deleteRecursively(); server.shutdown() }
     }
@@ -100,13 +102,14 @@ class CsPluginTest {
         try {
             val http = OkHttpClient.Builder().sslSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory(),
                 HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().trustManager).build()
-            val store = CsPluginStore(directory, http, server.url("/repo.json").toString())
+            val repository = ExtensionRepository.fromUrl(server.url("/repo.json").toString())
+            val store = CsPluginStore(directory, http) { listOf(repository) }
             val bytes = archive()
             val metadata = metadata(server.url("/sample.cs3").toString(), bytes)
             val plugin = CsPlugin.parse(metadata)
             server.enqueue(MockResponse().setBody("""{"manifestVersion":1,"pluginLists":["${server.url("/plugins.json")}"]}"""))
             server.enqueue(MockResponse().setBody(JSONArray().put(metadata).toString()))
-            assertEquals(listOf(plugin), store.refresh(true))
+            assertEquals(listOf(plugin), store.refresh(true).entries.map { it.plugin })
             server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes)))
             val file = store.bundle(plugin)
             assertEquals(plugin.fileHash, sha256(file.readBytes()))
@@ -117,7 +120,7 @@ class CsPluginTest {
             try { store.bundle(plugin); fail("corrupt download must fail") } catch (_: IllegalArgumentException) { }
             assertFalse(file.exists())
             server.enqueue(MockResponse().setResponseCode(503))
-            assertEquals(listOf(plugin), store.refresh(true))
+            assertEquals(listOf(plugin), store.refresh(true).entries.map { it.plugin })
             assertNotNull(store.lastRefreshError)
             val invalid = directory.resolve("invalid.zip").apply { writeBytes(archive(version = 8)) }
             assertThrows(IllegalArgumentException::class.java) { store.inspect(invalid, plugin) }

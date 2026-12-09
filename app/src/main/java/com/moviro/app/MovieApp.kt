@@ -3,6 +3,7 @@ package com.moviro.app
 import android.app.Application
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.SourceSelection
+import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.data.local.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,9 +24,12 @@ class AppContainer(application: Application) {
         .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
     val downloads by lazy { com.moviro.app.data.download.OfflineDownloads(application, playerHttpClient) }
     val appearance = com.moviro.app.data.AppearancePreferences(application)
-    val sourceSelection = SourceSelection(application)
-    val pluginStore = com.moviro.app.data.cloudstream.CsPluginStore(File(application.filesDir, "cloudstream"), http)
-    val pluginRuntime = com.moviro.app.data.cloudstream.CsPluginRuntime(application, pluginStore)
+    private val sourceSelection = SourceSelection(application)
+    private val extensionRepositories = ExtensionRepositories(application)
+    private val pluginStore = com.moviro.app.data.cloudstream.CsPluginStore(
+        File(application.filesDir, "cloudstream"), http, extensionRepositories::repositories,
+    )
+    private val pluginRuntime = com.moviro.app.data.cloudstream.CsPluginRuntime(application, pluginStore, extensionRepositories)
     private val cloudstream = com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { sourceSelection.selectedId })
     val database: AppDatabase by lazy { AppDatabase.get(application) }
     val repository: MovieRepository by lazy {
@@ -34,6 +38,7 @@ class AppContainer(application: Application) {
             streamProvider = cloudstream, database = database,
             selectedSource = { sourceSelection.selectedId }, storeSelectedSource = sourceSelection::select,
             identitySource = { com.moviro.app.data.cloudstream.CsIdentity.parseSafe(it)?.plugin },
+            pluginRuntime = pluginRuntime,
         )
     }
 

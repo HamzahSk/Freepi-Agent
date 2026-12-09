@@ -21,26 +21,68 @@ import java.util.concurrent.ConcurrentHashMap
 interface CsProviderRegistry { suspend fun providers(id: String): List<MainAPI> }
 
 /** One process-wide API registry. DEX is trusted native code, not a JS/WebView sandbox. */
-class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : CsProviderRegistry {
+class CsPluginRuntime(
+    private val context: Context,
+    private val store: CsPluginStore,
+    private val repositories: ExtensionRepositories,
+) : CsProviderRegistry {
     enum class Status { NOT_LOADED, DISABLED, VERIFYING, LOADING, LOADED, CANCELLED, FAILED, UNLOAD_FAILED }
     private val preferences = context.getSharedPreferences("cs_plugins", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    private data class Loaded(val hash: String, val plugin: Plugin, val providers: List<MainAPI>)
+    private data class Loaded(val registration: CsRegisteredPlugin, val plugin: Plugin, val providers: List<MainAPI>)
     private val loaded = ConcurrentHashMap<String, Loaded>()
     private val _statuses = MutableStateFlow<Map<String, Status>>(emptyMap())
     val statuses = _statuses.asStateFlow()
     private fun publish(id: String, status: Status) { _statuses.update { it + (id to status) } }
     fun enabled(id: String) = preferences.getBoolean(id, true)
     fun status(id: String): Status = if (!enabled(id)) Status.DISABLED else _statuses.value[id] ?: Status.NOT_LOADED
-    suspend fun setEnabled(id: String, enabled: Boolean) = lock.withLock {
-        preferences.edit().putBoolean(id, enabled).apply()
+    suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            preferences.edit().putBoolean(id, enabled).apply()
+            unload(id)
+            publish(id, if (enabled) Status.NOT_LOADED else Status.DISABLED)
+        }
+    }
+
+    internal suspend fun syncRegistry(force: Boolean): CsRegistry = store.refresh(force).also { reconcileRegistry() }
+
+    internal suspend fun addRepository(url: String): CsRegistry = store.add(url) { repository ->
+        repositories.add(repository.url).getOrThrow()
+    }.also { reconcileRegistry() }
+
+    internal suspend fun removeRepository(repoId: String): CsRegistry = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (!repositories.remove(repoId)) return@withLock store.registryForRuntime()
+            loaded.filterValues { it.registration.repository.id == repoId }.keys.forEach(::invalidateLoaded)
+            store.remove(repoId).also(::reconcileLoaded)
+        }
+    }
+
+    internal suspend fun clearRegistry() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            loaded.keys.toList().forEach(::unload)
+            _statuses.value = emptyMap()
+            store.clear()
+        }
+    }
+
+    private suspend fun reconcileRegistry() = withContext(Dispatchers.IO) {
+        lock.withLock { reconcileLoaded(store.registryForRuntime()) }
+    }
+
+    private fun reconcileLoaded(registry: CsRegistry) {
+        val registrations = registry.entries.associateBy { it.plugin.id }
+        loaded.forEach { (id, previous) ->
+            if (previous.registration != registrations[id]) invalidateLoaded(id)
+        }
+        _statuses.update { current -> current.filterKeys(registrations::containsKey) }
+    }
+
+    private fun invalidateLoaded(id: String) {
         unload(id)
-        publish(id, if (enabled) Status.NOT_LOADED else Status.DISABLED)
+        if (_statuses.value[id] != Status.UNLOAD_FAILED) publish(id, Status.NOT_LOADED)
     }
-    suspend fun reset() = lock.withLock {
-        loaded.keys.toList().forEach(::unload)
-        _statuses.value = emptyMap()
-    }
+
     private fun unload(id: String) {
         val previous = loaded.remove(id) ?: return
         try { previous.plugin.beforeUnload() }
@@ -54,11 +96,13 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
     override suspend fun providers(id: String): List<MainAPI> {
         try {
             return withContext(Dispatchers.IO) { lock.withLock {
-                val metadata = store.refresh().firstOrNull { it.id == id } ?: error("Plugin unavailable; sync the extension registry")
+                val registration = store.registryForRuntime().entries.firstOrNull { it.plugin.id == id }
+                    ?: error("Plugin unavailable; sync the extension registry")
+                val metadata = registration.plugin
                 require(enabled(id)) { "Plugin disabled" }
                 require(metadata.status != 0) { "Plugin reported offline by repository" }
                 require(metadata.apiVersion == 1) { "Unsupported CloudStream API version" }
-                loaded[id]?.takeIf { it.hash == metadata.fileHash }?.let { return@withLock it.providers }
+                loaded[id]?.takeIf { it.registration == registration }?.let { return@withLock it.providers }
                 publish(id, Status.VERIFYING)
                 val file = store.bundle(metadata)
                 val manifest = store.inspect(file, metadata)
@@ -80,7 +124,7 @@ class CsPluginRuntime(private val context: Context, val store: CsPluginStore) : 
                     val providers = APIHolder.allProviders.toList().filterNot { it in before }
                     require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
                     require(providers.map { it.name }.distinct().size == providers.size) { "Plugin provider names must be unique" }
-                    loaded[id] = Loaded(metadata.fileHash, instance, providers)
+                    loaded[id] = Loaded(registration, instance, providers)
                     publish(id, Status.LOADED)
                     providers
                 } catch (e: Throwable) {

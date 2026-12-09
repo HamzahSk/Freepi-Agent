@@ -24,6 +24,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Sources & extensions page for managing multiple CloudStream repositories,
+  syncing each repository independently, and choosing the active catalog.
 - `.github/workflows/release.yml`: tag-driven release pipeline that builds the
   signed APK, verifies its package id, version name and version code against the
   tag, and publishes a GitHub Release with notes, APK and `SHA256SUMS.txt`.
@@ -35,6 +37,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Settings now summarizes repositories and sources; the previous repository
+  and its verified registry are migrated automatically.
 - `app/build.gradle.kts` accepts `-PappVersionName` / `-PappVersionCode`, so CI
   stamps the version from the git tag while local builds keep the defaults.
 
