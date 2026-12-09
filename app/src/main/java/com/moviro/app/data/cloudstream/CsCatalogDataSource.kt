@@ -5,11 +5,16 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import com.moviro.app.data.model.*
+import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.StreamResolutionException
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
@@ -438,14 +443,13 @@ class CsCatalogDataSource(
             if (runCatching { api.getVideoInterceptor(link) }.getOrNull() != null) return@mapNotNull null
             val mime = when (link.type) {
                 ExtractorLinkType.VIDEO -> "video/mp4"
-                ExtractorLinkType.M3U8 -> "application/x-mpegURL"
-                ExtractorLinkType.DASH -> "application/dash+xml"
+                ExtractorLinkType.M3U8 -> PlayerMetadata.HLS
+                ExtractorLinkType.DASH -> PlayerMetadata.DASH
                 else -> return@mapNotNull null
             }
             StreamCandidate(link.source.ifBlank { api.name }, link.name, link.url, extensionQuality(link.quality, link.name), mime,
                 link.getAllHeaders().filterValues { it.isNotBlank() },
-                link.audioTracks.orEmpty().filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
-                    .map { AudioTrack(it.url, it.headers.orEmpty()) },
+                link.audioTracks.orEmpty().map { AudioTrack(it.url, it.headers.orEmpty()) },
                 synchronized(subtitles) { subtitles.toList() })
         }.distinct().also {
             if (it.isEmpty()) throw StreamResolutionException("STREAM_EXTRACTION: extension returned no supported links" +
@@ -453,19 +457,13 @@ class CsCatalogDataSource(
         }
     }
 
-    override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = call {
-        val options = source.candidate?.let { listOf(it) } ?: candidates(detail, source)
-        var failure: Exception? = null
-        for (option in options) {
-            try {
-                val media = JSONArray().put(JSONObject().put("url", option.url).put("headers", JSONObject(option.headers)))
-                val validated = validator.resolve(JSONObject().put("media", media), source)
-                return@call validated.copy(provider = option.server, label = option.displayLabel,
-                    subtitles = option.subtitles, audioTracks = option.audioTracks,
-                    isLive = detail.contentType == TvType.Live.name, candidates = options)
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { failure = e }
+    override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = try {
+        call {
+            val options = source.candidate?.let { listOf(it) } ?: candidates(detail, source)
+            validator.resolve(options, isLive = detail.contentType == TvType.Live.name)
         }
-        throw failure ?: StreamResolutionException("STREAM_VALIDATION: no supported links")
+    } catch (_: TimeoutCancellationException) {
+        currentCoroutineContext().ensureActive()
+        throw NetworkUnavailableException("STREAM_RESOLUTION: extension or media probe timed out")
     }
 }

@@ -1,28 +1,24 @@
 package com.moviro.app.data.scrape
 
-import kotlinx.coroutines.CancellationException
+import com.moviro.app.data.model.AudioTrack
+import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.remote.AccessBlockedException
+import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.PlayerMetadata
+import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.StreamResolutionException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
-import com.moviro.app.data.model.ResolvedStream
-import com.moviro.app.data.model.StreamSource
-import com.moviro.app.data.remote.PlayerMetadata
-import com.moviro.app.data.remote.PlayerResponse
-import com.moviro.app.data.remote.StreamResolutionException
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/**
- * Extension URLs are candidates until their HTTP response proves media content.
- *
- * Servers frequently reject `HEAD` or a `Range` probe on playlists. We therefore
- * use a small ranged `GET` first (bounded body) and retry a plain `GET` when the
- * ranged request is rejected, so a valid MP4/HLS/DASH stream is not discarded
- * just because the host does not implement byte ranges.
- */
+/** Validates the extension's media resources, not the API response that supplied their URLs. */
 class StreamResponseValidator(
     private val http: OkHttpClient = OkHttpClient.Builder()
         .callTimeout(25, TimeUnit.SECONDS)
@@ -32,122 +28,128 @@ class StreamResponseValidator(
 ) {
     companion object {
         private const val PROBE_BYTES = 524_288
+        private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
         private const val RANGE = "bytes=0-524287"
-        private const val USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        private val zeroBasedRange = Regex("bytes 0-([0-9]+)/([0-9]+|\\*)", RegexOption.IGNORE_CASE)
+        private val rangeRejectedStatus = setOf(400, 405, 408, 416)
     }
 
-    private data class Probe(val mime: String, val response: PlayerResponse)
-    private data class Attempt(val status: Int, val probe: Probe?)
+    private data class Attempt(val status: Int, val mime: String? = null, val partialManifest: Boolean = false)
+    private data class ByteRange(val end: Long, val total: Long?)
 
-    private val rangeRejectedStatus = setOf(400, 405, 408, 416)
-
-    suspend fun resolve(data: JSONObject, source: StreamSource): ResolvedStream = withContext(Dispatchers.IO) {
-        val media = data.optJSONArray("media")
-            ?: throw StreamResolutionException("STREAM_VALIDATION: missing candidates")
-        val subtitles = PlayerMetadata.subtitles(data, data.optString("pageUrl"))
-        var lastFailure: String? = null
-        for (index in 0 until media.length()) {
-            ensureActive()
-            val item = media.optJSONObject(index) ?: continue
-            val rawUrl = item.optString("url").trim()
-            val url = normalizeUrl(rawUrl) ?: continue
-            if (subtitles.any { it.url == url }) continue
-            val rawHeaders = item.optJSONObject("headers")
-            val headers = rawHeaders?.keys()?.asSequence()
-                ?.associateWith { rawHeaders.getString(it) }
-                .orEmpty()
-                .filterValues { it.isNotBlank() }
-            try {
-                val ranged = attempt(url, headers, ranged = true)
-                // Only re-probe without a Range header when the server explicitly
-                // refused the byte range; an HTML/JSON body must consume just one probe.
-                val unRanged = if (ranged.probe == null && ranged.status in rangeRejectedStatus) {
-                    attempt(url, headers, ranged = false)
-                } else null
-                val probe = ranged.probe ?: unRanged?.probe
-                if (probe == null) {
-                    lastFailure = "candidate did not return media"
-                    continue
-                }
-                val body = probe.response.body
-                if ((probe.mime == "application/dash+xml" && body.contains("ContentProtection", true)) ||
-                    (probe.mime == "application/x-mpegURL" &&
-                        Regex("METHOD=SAMPLE-AES", RegexOption.IGNORE_CASE).containsMatchIn(body))
-                ) {
-                    throw StreamResolutionException("STREAM_VALIDATION: protected media requires authorized DRM playback")
-                }
-                val embedded = when (probe.mime) {
-                    "application/dash+xml" -> PlayerMetadata.dashSubtitles(body, probe.response.url)
-                    "application/x-mpegURL" -> PlayerMetadata.hlsSubtitles(body, probe.response.url)
-                    else -> emptyList()
-                }
-                // Retain the exact Referer/Origin/Cookie used for successful validation.
-                return@withContext ResolvedStream(
-                    provider = source.provider,
-                    url = probe.response.url,
-                    mimeType = probe.mime,
-                    headers = headers,
-                    subtitles = (subtitles + embedded).distinctBy { it.url },
-                    label = source.label,
-                    candidateUrl = url,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: StreamResolutionException) {
-                throw e
-            } catch (e: Exception) {
+    suspend fun resolve(candidates: List<StreamCandidate>, isLive: Boolean = false): ResolvedStream =
+        withContext(Dispatchers.IO) {
+            var lastFailure: SourceException? = null
+            for (candidate in candidates) {
                 ensureActive()
-                lastFailure = e.javaClass.simpleName
-                // Try the next candidate, without claiming success.
+                try {
+                    val url = mediaUrl(candidate.url)
+                    val headers = StreamRequestHeaders.merge(candidate.headers)
+                    val mime = validate(url, headers)
+                    val audio = mutableListOf<AudioTrack>()
+                    var audioFailure: SourceException? = null
+                    for (track in candidate.audioTracks.distinct()) {
+                        ensureActive()
+                        try {
+                            val audioUrl = mediaUrl(track.url)
+                            val inherited = if (audioUrl.scheme == url.scheme && audioUrl.host == url.host &&
+                                audioUrl.port == url.port) headers else emptyMap()
+                            val audioHeaders = StreamRequestHeaders.merge(inherited, track.headers)
+                            val audioMime = validate(audioUrl, audioHeaders, audio = true)
+                            audio += AudioTrack(audioUrl.toString(), audioHeaders, audioMime)
+                        } catch (failure: SourceException) {
+                            audioFailure = failure
+                        }
+                    }
+                    if (candidate.audioTracks.isNotEmpty() && audio.isEmpty()) {
+                        throw when (audioFailure) {
+                            is AccessBlockedException, is NetworkUnavailableException -> audioFailure
+                            else -> StreamResolutionException("STREAM_VALIDATION: no usable separate audio", audioFailure)
+                        }
+                    }
+                    return@withContext ResolvedStream(
+                        provider = candidate.server,
+                        url = url.toString(),
+                        mimeType = mime,
+                        headers = headers,
+                        subtitles = candidate.subtitles,
+                        label = candidate.displayLabel,
+                        isLive = isLive,
+                        audioTracks = audio.distinct(),
+                        candidateUrl = candidate.url,
+                        candidates = candidates,
+                    )
+                } catch (failure: SourceException) {
+                    lastFailure = failure
+                }
             }
+            throw lastFailure ?: StreamResolutionException("STREAM_VALIDATION: no supported links")
         }
-        throw StreamResolutionException(
-            "STREAM_VALIDATION: no candidate returned valid playable media" +
-                (lastFailure?.let { " ($it)" } ?: ""),
-        )
+
+    private fun mediaUrl(raw: String): HttpUrl {
+        val trimmed = raw.trim()
+        val url = (if (trimmed.startsWith("//")) "https:$trimmed" else trimmed).toHttpUrlOrNull()
+        if (url == null || url.username.isNotEmpty() || url.password.isNotEmpty()) {
+            throw StreamResolutionException("STREAM_VALIDATION: invalid media URL")
+        }
+        return url
     }
 
-    private fun normalizeUrl(raw: String): String? {
-        val candidate = when {
-            raw.startsWith("//") -> "https:$raw"
-            else -> raw
+    private fun validate(url: HttpUrl, headers: Map<String, String>, audio: Boolean = false): String {
+        val ranged = attempt(url, headers, audio, ranged = true)
+        val result = if (ranged.status in rangeRejectedStatus || ranged.partialManifest) {
+            attempt(url, headers, audio, ranged = false)
+        } else ranged
+        return result.mime ?: throw when (result.status) {
+            401, 403 -> AccessBlockedException("STREAM_VALIDATION: media request returned HTTP ${result.status}")
+            else -> StreamResolutionException("STREAM_VALIDATION: no supported manifest or standalone media (HTTP ${result.status})")
         }
-        val parsed = candidate.toHttpUrlOrNull() ?: return null
-        if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
-        return parsed.toString()
     }
 
-    private fun attempt(url: String, headers: Map<String, String>, ranged: Boolean): Attempt {
+    private fun attempt(url: HttpUrl, headers: Map<String, String>, audio: Boolean, ranged: Boolean): Attempt = try {
         val request = Request.Builder().url(url).apply {
-            val names = headers.keys.map { it.lowercase() }.toSet()
-            headers.forEach { (name, value) -> if (value.isNotBlank()) header(name, value) }
-            if ("user-agent" !in names) header("User-Agent", USER_AGENT)
-            if ("accept" !in names) header("Accept", "*/*")
+            headers.forEach { (name, value) -> header(name, value) }
             if (ranged) header("Range", RANGE)
         }.build()
         http.newCall(request).execute().use { response ->
-            val bytes = response.peekBody(PROBE_BYTES + 1L).bytes()
-            val rawType = response.header("Content-Type").orEmpty()
-            val type = when {
-                rawType.startsWith("binary/octet-stream", true) -> "application/octet-stream"
-                rawType.startsWith("application/mp4", true) -> "video/mp4"
-                else -> rawType
+            val status = response.code
+            if (!response.isSuccessful) return@use Attempt(status)
+            val range = if (status == 206) {
+                parseRange(response.header("Content-Range")) ?: return@use Attempt(status)
+            } else null
+            val limit = if (ranged) PROBE_BYTES else MAX_MANIFEST_BYTES
+            val bytes = response.peekBody(limit + 1L).bytes()
+            if (range != null && bytes.size.toLong() != minOf(range.end + 1, limit + 1L)) return@use Attempt(status)
+            val complete = bytes.size <= limit && (range == null || range.end + 1 == range.total)
+            val length = when {
+                complete -> bytes.size.toLong()
+                range != null -> range.total
+                else -> response.body.contentLength().takeIf { it >= 0 }
             }
-            val mp4Magic = bytes.size > 8 && String(bytes.copyOfRange(4, 8), Charsets.US_ASCII) == "ftyp"
-            val webmMagic = bytes.size > 4 && bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
-                bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
-            val binary = mp4Magic || webmMagic || type.startsWith("video/", true) ||
-                type.startsWith("application/octet-stream", true)
-            val parsed = PlayerResponse(
-                url = response.request.url.toString(),
-                body = String(bytes, if (binary) Charsets.ISO_8859_1 else Charsets.UTF_8),
-                contentType = type,
-                status = response.code,
-                truncated = bytes.size > PROBE_BYTES,
-            )
-            val mime = PlayerMetadata.validatedMime(parsed) ?: return Attempt(response.code, null)
-            return Attempt(response.code, Probe(mime, parsed))
+            val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+            val progressive = PlayerMetadata.progressiveMime(bytes, length, type, audio)
+            if (progressive != null) return@use Attempt(status, progressive)
+
+            val text = String(bytes, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+            val mime = PlayerMetadata.manifestMime(text, complete) ?: return@use Attempt(status)
+            if (!complete) return@use Attempt(status, partialManifest = true)
+            if (PlayerMetadata.isProtectedManifest(mime, text)) {
+                throw StreamResolutionException("STREAM_VALIDATION: protected media requires authorized DRM playback")
+            }
+            Attempt(status, mime)
         }
+    } catch (_: IOException) {
+        throw NetworkUnavailableException("STREAM_VALIDATION: media request failed")
+    } catch (_: IllegalArgumentException) {
+        throw StreamResolutionException("STREAM_VALIDATION: invalid request metadata")
+    }
+
+    private fun parseRange(header: String?): ByteRange? {
+        val match = header?.let(zeroBasedRange::matchEntire) ?: return null
+        val end = match.groupValues[1].toLongOrNull() ?: return null
+        val totalField = match.groupValues[2]
+        val total = if (totalField == "*") null else totalField.toLongOrNull() ?: return null
+        if (end == Long.MAX_VALUE || (total != null && end >= total)) return null
+        return ByteRange(end, total)
     }
 }

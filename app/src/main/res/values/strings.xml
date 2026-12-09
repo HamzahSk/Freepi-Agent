@@ -153,6 +153,8 @@
     <string name="stream_server">Server</string>
     <string name="no_stream_providers">No streaming providers were listed for this title.</string>
     <string name="player_error">Playback failed. Try again or choose another server.</string>
+    <string name="player_stream_unavailable">This server didn’t provide a playable stream. Try another server.</string>
+    <string name="player_format_unsupported">This stream’s format can’t be played on this device. Try another server.</string>
     <string name="player_unavailable">Playback unavailable</string>
     <string name="player_audio_warning">This audio format isn’t supported on your device. Try another server or quality.</string>
     <string name="player_loading">Loading title and providers…</string>

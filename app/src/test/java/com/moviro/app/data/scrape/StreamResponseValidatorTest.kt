@@ -1,27 +1,32 @@
 package com.moviro.app.data.scrape
 
+import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.model.SubtitleTrack
+import com.moviro.app.data.remote.AccessBlockedException
+import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.StreamResolutionException
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
-import org.json.JSONArray
-import org.json.JSONObject
+import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Test
-import com.moviro.app.data.model.StreamSource
-import com.moviro.app.data.remote.StreamResolutionException
+import java.net.SocketTimeoutException
 
 class StreamResponseValidatorTest {
-    private val source = StreamSource("MovieBox", "MovieBox", "https://site.test/detail", "https://site.test/detail", null, emptyList(), "moviebox")
-    private fun data(vararg items: JSONObject) = JSONObject().put("pageUrl", "https://site.test/detail").put("media", JSONArray(items.toList()))
-    private fun item(url: String) = JSONObject().put("url", url).put("headers", JSONObject()
-        .put("Referer", "https://site.test/detail").put("Origin", "https://site.test").put("Cookie", "signed=value"))
+    private fun item(url: String) = StreamCandidate(
+        "Server", "Test", url, 720, "video/mp4",
+        mapOf("Referer" to "https://site.test/detail", "Origin" to "https://site.test", "Cookie" to "signed=value"),
+    )
 
     @Test fun `HTML candidate is rejected and next stream is validated with original headers`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "video/mp4").setBody("<html>Unlock required</html>"))
             server.enqueue(MockResponse().setHeader("Content-Type", "text/plain").setBody("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n720.m3u8\n"))
-            val result = StreamResponseValidator(OkHttpClient()).resolve(data(item(server.url("/bad.mp4").toString()), item(server.url("/manifest?token=abc").toString())), source)
+            val result = StreamResponseValidator(OkHttpClient()).resolve(listOf(
+                item(server.url("/bad.mp4").toString()), item(server.url("/manifest?token=abc").toString()),
+            ))
             assertEquals("application/x-mpegURL", result.mimeType)
             assertTrue("resolved to ${result.url}", result.url.endsWith("/manifest?token=abc"))
             assertEquals("https://site.test/detail", result.headers["Referer"])
@@ -37,28 +42,143 @@ class StreamResponseValidatorTest {
 
     @Test fun `binary MP4 and subtitle metadata retain their actual identity`() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "video/mp4").setBody("\u0000\u0000\u0000\u0018ftypisom"))
-            val data = data(item(server.url("/movie").toString())).put("subtitles", JSONArray().put(JSONObject()
-                .put("url", "https://cdn.test/id.vtt").put("label", "Indonesia").put("language", "id")))
-            val result = StreamResponseValidator().resolve(data, source)
+            server.enqueue(MockResponse().setHeader("Content-Type", "video/mp4").setBody(mp4Fixture()))
+            val subtitle = SubtitleTrack("Indonesia", "https://cdn.test/id.vtt", "id", mapOf("Referer" to "https://subs.test"))
+            val candidate = item(server.url("/movie").toString()).copy(subtitles = listOf(subtitle))
+            val result = StreamResponseValidator().resolve(listOf(candidate))
             assertEquals("video/mp4", result.mimeType)
             assertEquals("id", result.subtitles.single().language)
+            assertEquals(subtitle, result.subtitles.single())
         }
     }
 
     @Test fun `JSON metadata is never accepted as a stream even when MIME says HLS`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/x-mpegURL").setBody("{\"url\":\"movie.m3u8\"}"))
-            val error = runCatching { StreamResponseValidator().resolve(data(item(server.url("/verify").toString())), source) }.exceptionOrNull()
+            val error = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/verify").toString()))) }.exceptionOrNull()
             assertTrue(error is StreamResolutionException)
+            assertEquals(1, server.requestCount)
         }
     }
 
     @Test fun `DRM manifests fail explicitly rather than selecting an unrestricted alias`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<MPD><Period><AdaptationSet><ContentProtection/><Representation/></AdaptationSet></Period></MPD>"))
-            val error = runCatching { StreamResponseValidator().resolve(data(item(server.url("/movie.mpd").toString())), source) }.exceptionOrNull()
+            val error = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/movie.mpd").toString()))) }.exceptionOrNull()
             assertTrue(error?.message.orEmpty().contains("DRM"))
         }
+    }
+
+    @Test fun `raw fragments and init-only objects are rejected before standalone fragmented MP4`() = runBlocking {
+        MockWebServer().use { server ->
+            val raw = mp4Fixture(fragmented = true, initialization = false)
+            val init = mp4Fixture(fragmented = true, media = false)
+            val playable = mp4Fixture(fragmented = true)
+            for (body in listOf(raw, init, playable)) {
+                val total = if (body === playable) body.size + 100 else body.size
+                server.enqueue(MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${body.size - 1}/$total")
+                    .setHeader("Content-Type", "application/octet-stream").setBody(body))
+            }
+            val candidates = listOf("/unnamed-segment", "/init.mp4", "/representation.m4s")
+                .map { item(server.url(it).toString()) }
+            val result = StreamResponseValidator().resolve(candidates)
+            assertEquals(candidates.last().url, result.url)
+            assertEquals("video/mp4", result.mimeType)
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test fun `nonzero ranges cannot validate a standalone stream even with recognizable bytes`(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            val body = mp4Fixture(fragmented = true)
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 10-${body.size + 9}/${body.size + 10}").setBody(body))
+            val failure = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/media").toString()))) }
+            assertTrue(failure.exceptionOrNull() is StreamResolutionException)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun `progressive MP4 may have a trailing movie box outside the probe`() = runBlocking {
+        MockWebServer().use { server ->
+            val prefix = Buffer().writeInt(20).writeUtf8("ftypisom").writeInt(0).writeUtf8("isom")
+                .writeInt(600_000).writeUtf8("mdat").writeByte(0)
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-${prefix.size - 1}/600036").setBody(prefix.clone()))
+            prefix.clear()
+            prefix.writeInt(20).writeUtf8("ftypisom").writeInt(0).writeUtf8("isom")
+                .writeInt(9).writeUtf8("mdat").writeByte(0).writeInt(8).writeUtf8("free")
+            server.enqueue(MockResponse().setBody(prefix))
+            val candidate = item(server.url("/video.mp4").toString())
+            val validator = StreamResponseValidator()
+            assertEquals("video/mp4", validator.resolve(listOf(candidate)).mimeType)
+            val failure = runCatching { validator.resolve(listOf(candidate)) }.exceptionOrNull()
+            assertTrue(failure is StreamResolutionException)
+        }
+    }
+
+    @Test fun `partial manifest gets one plain probe with the same user agent and no fixed range`() = runBlocking {
+        MockWebServer().use { server ->
+            val prefix = "#EXTM3U\n#EXTINF:10,\nsegment.m4s\n"
+            val manifest = prefix + "#EXT-X-ENDLIST\n"
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-${prefix.length - 1}/${manifest.length}").setBody(prefix))
+            server.enqueue(MockResponse().setBody(manifest))
+            val candidate = item(server.url("/opaque").toString())
+            val result = StreamResponseValidator().resolve(listOf(candidate.copy(headers = candidate.headers + mapOf(
+                "user-agent" to "extension-agent", "rAnGe" to "bytes=10-20",
+            ))))
+            assertEquals("application/x-mpegURL", result.mimeType)
+            assertEquals("extension-agent", result.headers["User-Agent"])
+            assertFalse(result.headers.containsKey("Range"))
+            val ranged = server.takeRequest()
+            val plain = server.takeRequest()
+            assertEquals("bytes=0-524287", ranged.getHeader("Range"))
+            assertNull(plain.getHeader("Range"))
+            assertEquals(listOf("extension-agent"), ranged.headers.values("User-Agent"))
+            assertEquals(listOf("extension-agent"), plain.headers.values("User-Agent"))
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun `redirected DASH is recognized without replacing the extension entry URL`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/asset"))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/octet-stream")
+                .setBody("<MPD><Period><AdaptationSet><Representation/></AdaptationSet></Period></MPD>"))
+            val candidate = item(server.url("/start").toString())
+            val result = StreamResponseValidator().resolve(listOf(candidate))
+            assertEquals(candidate.url, result.url)
+            assertEquals("application/dash+xml", result.mimeType)
+            assertEquals(listOf("/start", "/asset"), List(2) { server.takeRequest().path })
+        }
+    }
+
+    @Test fun `HTTP denial and network timeouts remain distinct typed errors`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403))
+            val candidates = listOf(item(server.url("/media").toString()))
+            val denied = runCatching { StreamResponseValidator().resolve(candidates) }.exceptionOrNull()
+            assertTrue(denied is AccessBlockedException)
+            assertEquals(1, server.requestCount)
+
+            val client = OkHttpClient.Builder().addInterceptor { throw SocketTimeoutException() }.build()
+            val timeout = runCatching { StreamResponseValidator(client).resolve(candidates) }.exceptionOrNull()
+            assertTrue(timeout is NetworkUnavailableException)
+        }
+    }
+
+    @Test fun `playback headers are case insensitive and leave transport headers to Media3`() {
+        val candidate = item("https://media.test/video")
+        val resolved = StreamRequestHeaders.merge(candidate.headers + ("uSeR-aGeNt" to "extension-agent"))
+        val playback = StreamRequestHeaders.merge(resolved, mapOf(
+            "REFERER" to "https://request.test", "range" to "bytes=0-99", "Accept-Encoding" to "gzip",
+        ))
+        assertEquals("extension-agent", playback["User-Agent"])
+        assertEquals(candidate.headers["Cookie"], playback["Cookie"])
+        assertEquals(listOf("https://request.test"), playback.filterKeys { it.equals("Referer", true) }.values.toList())
+        assertFalse(playback.containsKey("Range"))
+        assertFalse(playback.containsKey("Accept-Encoding"))
     }
 }

@@ -1,108 +1,100 @@
 package com.moviro.app.data.remote
 
-import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
-import com.moviro.app.data.model.SubtitleTrack
 import java.net.URI
+import java.nio.ByteBuffer
 
-/** One fetched player/manifest response, kept only for validation. */
-data class PlayerResponse(
-    val url: String,
-    val body: String,
-    val contentType: String = "",
-    val status: Int = 200,
-    val truncated: Boolean = false,
-)
+internal object PlayerMetadata {
+    const val HLS = "application/x-mpegURL"
+    const val DASH = "application/dash+xml"
+    private const val FTYP = 0x66747970
+    private const val MOOV = 0x6D6F6F76
+    private const val MOOF = 0x6D6F6F66
+    private const val MDAT = 0x6D646174
 
-/**
- * Media-URL and subtitle parsing that survives the CloudStream migration.
- *
- * The legacy LK21/MovieBox player pipeline is gone; what remains here is the
- * set of pure helpers [StreamResponseValidator] and the player UI still need.
- */
-object PlayerMetadata {
+    fun isManifestUrl(url: String): Boolean = runCatching {
+        URI(url).path.substringAfterLast('.').lowercase() in setOf("m3u8", "mpd")
+    }.getOrDefault(false)
 
-    fun absolute(raw: String, base: String): String? = raw.takeIf { it.isNotBlank() }?.let { runCatching {
-        URI(base).resolve(raw.replace("\\/", "/").trim()).normalize().let {
-            URI(it.toString().substringBefore("#"))
-        }.takeIf {
-            it.scheme in listOf("http", "https") && !it.host.isNullOrBlank() && it.userInfo == null
-        }?.toString()
-    }.getOrNull() }
-
-    fun mime(url: String): String? {
-        // Match the path, never a query parameter containing a media filename.
-        val path = runCatching { URI(url).path.lowercase() }.getOrNull() ?: return null
-        return when (path.substringAfterLast('.')) {
-            "m3u8" -> "application/x-mpegURL"
-            "mpd" -> "application/dash+xml"
-            "mp4", "m4v" -> "video/mp4"
-            "webm" -> "video/webm"
-            "mov" -> "video/quicktime"
-            else -> null // Includes individual ts/m4s/aac segments and iframe URLs.
-        }
-    }
-
-    fun subtitles(data: JSONObject, base: String): List<SubtitleTrack> {
-        val array = data.optJSONArray("subtitles") ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            val obj = array.optJSONObject(i) ?: return@mapNotNull null
-            val url = absolute(obj.optString("url"), base) ?: return@mapNotNull null
-            SubtitleTrack(obj.optString("label").ifBlank { "Subtitle" }, url,
-                (obj.opt("language") as? String)?.takeIf { it.isNotBlank() })
-        }
-    }
-
-    fun hlsSubtitles(body: String, base: String): List<SubtitleTrack> =
-        body.lineSequence().filter { it.startsWith("#EXT-X-MEDIA:") }.mapNotNull { line ->
-            val attrs = Regex("""([A-Z-]+)=(?:"([^"]*)"|([^,]*))""").findAll(line).associate {
-                it.groupValues[1] to it.groupValues[2].ifEmpty { it.groupValues[3] }
+    fun manifestMime(body: String, complete: Boolean): String? {
+        if (body.lineSequence().firstOrNull() == "#EXTM3U") {
+            return HLS.takeIf {
+                !complete || (Regex("(?m)^#EXT(?:INF:|-X-STREAM-INF:)").containsMatchIn(body) &&
+                    body.lineSequence().any { it.isNotBlank() && !it.startsWith("#") })
             }
-            if (attrs["TYPE"] != "SUBTITLES") return@mapNotNull null
-            val url = absolute(attrs["URI"] ?: return@mapNotNull null, base) ?: return@mapNotNull null
-            SubtitleTrack(attrs["NAME"] ?: "Subtitle", url, attrs["LANGUAGE"])
-        }.toList()
-
-    /** External DASH subtitle files only; segmented/embedded tracks remain Media3's responsibility. */
-    fun dashSubtitles(body: String, base: String): List<SubtitleTrack> {
-        val doc = Jsoup.parse(body, base, Parser.xmlParser())
-        return doc.select("AdaptationSet").flatMap { adaptation ->
-            val type = adaptation.attr("contentType") + " " + adaptation.attr("mimeType")
-            if (!Regex("text|ttml|vtt", RegexOption.IGNORE_CASE).containsMatchIn(type)) return@flatMap emptyList()
-            val language = adaptation.attr("lang").takeIf { it.isNotBlank() }
-            val rootBase = doc.selectFirst("MPD > BaseURL")?.text()?.let { absolute(it, base) } ?: base
-            val periodBase = adaptation.parent()?.children()?.firstOrNull { it.tagName() == "BaseURL" }
-                ?.text()?.let { absolute(it, rootBase) } ?: rootBase
-            val adaptationBase = adaptation.children().firstOrNull { it.tagName() == "BaseURL" }
-                ?.text()?.let { absolute(it, periodBase) } ?: periodBase
-            val urls = adaptation.select("Representation > BaseURL").mapNotNull { absolute(it.text(), adaptationBase) }
-                .ifEmpty { listOf(adaptationBase) }
-            urls.filter { Regex("""\.(vtt|srt|ttml)(?:\?|$)""").containsMatchIn(it) }
-                .map { SubtitleTrack(language ?: "Subtitle", it, language) }
+        }
+        if (!body.startsWith('<')) return null
+        val root = Jsoup.parse(body, "", Parser.xmlParser()).children().singleOrNull() ?: return null
+        if (root.tagName().substringAfterLast(':') != "MPD") return null
+        return DASH.takeIf {
+            !complete || root.allElements.any { element ->
+                element.tagName().substringAfterLast(':') == "Representation" &&
+                    element.parent()?.tagName()?.substringAfterLast(':') == "AdaptationSet"
+            }
         }
     }
 
-    fun validatedMime(response: PlayerResponse): String? {
-        if (response.status !in 200..299) return null
-        val path = runCatching { URI(response.url).path }.getOrDefault("")
-        if (Regex("""\.(?:ts|m4s|aac|m4a)$""", RegexOption.IGNORE_CASE).containsMatchIn(path)) return null
-        val body = response.body.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-        val type = response.contentType.substringBefore(';').lowercase()
-        if (!response.truncated && body.lineSequence().firstOrNull() == "#EXTM3U" &&
-            Regex("(?m)^#EXT(?:INF:|-X-STREAM-INF:)").containsMatchIn(body) &&
-            body.lineSequence().any { it.isNotBlank() && !it.startsWith("#") }) return "application/x-mpegURL"
-        if (!response.truncated && body.startsWith("<")) {
-            val doc = Jsoup.parse(body, response.url, Parser.xmlParser())
-            if (doc.children().singleOrNull()?.tagName()?.substringAfterLast(':') == "MPD" &&
-                doc.allElements.any { it.tagName().substringAfterLast(':') == "Representation" &&
-                    it.parent()?.tagName()?.substringAfterLast(':') == "AdaptationSet" }) return "application/dash+xml"
+    fun isProtectedManifest(mime: String, body: String): Boolean = when (mime) {
+        DASH -> body.contains("ContentProtection", ignoreCase = true)
+        HLS -> Regex("METHOD=SAMPLE-AES", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        else -> false
+    }
+
+    fun progressiveMime(bytes: ByteArray, length: Long?, type: String, audio: Boolean): String? {
+        if (hasMp4Media(bytes, length)) return when {
+            audio -> "audio/mp4"
+            type == "video/quicktime" -> type
+            else -> "video/mp4"
         }
-        if (body.startsWith("<") || body.startsWith("{")) return null
-        // A successful response with a recognizable container header is media even
-        // when a CDN mislabels it as text/plain or omits Content-Type.
-        if (response.body.drop(4).startsWith("ftyp")) return if (type == "video/quicktime") type else "video/mp4"
-        if (response.body.startsWith("\u001aE\u00df\u00a3")) return "video/webm"
-        return null
+        if (bytes.size > 4 && ByteBuffer.wrap(bytes).getInt(0) == 0x1A45DFA3) {
+            return if (audio) "audio/webm" else "video/webm"
+        }
+        if (!audio || bytes.size < 12) return null
+        val prefix = String(bytes, 0, 12, Charsets.ISO_8859_1)
+        return when {
+            prefix.startsWith("fLaC") -> "audio/flac"
+            prefix.startsWith("OggS") -> "audio/ogg"
+            prefix.startsWith("RIFF") && prefix.substring(8) == "WAVE" -> "audio/wav"
+            prefix.startsWith("ID3") || type == "audio/mpeg" && hasMpegAudioSync(bytes) -> "audio/mpeg"
+            hasMpegAudioSync(bytes) && (bytes[1].toInt() and 0xF6) == 0xF0 -> "audio/aac"
+            else -> null
+        }
+    }
+
+    private fun hasMpegAudioSync(bytes: ByteArray): Boolean =
+        bytes[0] == 0xFF.toByte() && (bytes[1].toInt() and 0xE0) == 0xE0
+
+    private fun hasMp4Media(bytes: ByteArray, length: Long?): Boolean {
+        val data = ByteBuffer.wrap(bytes)
+        if (data.remaining() < 16 || data.getInt(4) != FTYP) return false
+        var movie = false
+        var fragmented = false
+        var mediaEnd: Long? = null
+        while (data.remaining() >= 8) {
+            val start = data.position().toLong()
+            val size32 = data.int.toLong() and 0xFFFFFFFFL
+            val box = data.int
+            val size = when {
+                size32 == 0L -> (length ?: Long.MAX_VALUE) - start
+                size32 == 1L && data.remaining() >= 8 -> data.long
+                size32 == 1L -> return false
+                else -> size32
+            }
+            val headerSize = data.position() - start
+            if (size < headerSize || size > Long.MAX_VALUE - start) return false
+            val end = start + size
+            if (length != null && end > length) return false
+            when (box) {
+                FTYP -> if (size < headerSize + 8) return false
+                MOOV -> movie = size > headerSize
+                MOOF -> fragmented = true
+                MDAT -> if (size > headerSize && data.hasRemaining()) mediaEnd = end
+            }
+            if (movie && mediaEnd != null) return true
+            if (end > bytes.size) break
+            data.position(end.toInt())
+        }
+        return !fragmented && mediaEnd != null && (length == null || length > maxOf(mediaEnd, bytes.size.toLong()))
     }
 }

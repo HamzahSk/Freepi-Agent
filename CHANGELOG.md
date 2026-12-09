@@ -47,6 +47,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Accept standalone fragmented MP4 streams even when their URLs end in `.m4s`,
+  while rejecting isolated segments. Preserve request headers for playback and
+  separate audio, and show network, server and format failures more clearly.
 - Films and individual episodes share watch progress between streaming and
   downloads. Series details and the download list show the saved position,
   and existing watch history is preserved.

@@ -4,7 +4,9 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -14,7 +16,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.scrape.StreamResponseValidator
+import com.moviro.app.data.scrape.mp4Fixture
 import com.moviro.app.data.remote.StreamResolutionException
 
 /**
@@ -31,6 +35,7 @@ class CsStreamTest {
         private val quality: Int = 1080,
         private val subtitleUrl: String? = null,
         private val extra: Pair<String, Int>? = null,
+        private val separateAudio: List<AudioFile> = emptyList(),
     ) : MainAPI() {
         override suspend fun loadLinks(
             data: String,
@@ -45,6 +50,7 @@ class CsStreamTest {
                 quality = this@Provider.quality
                 referer = "https://referer.example/"
                 headers = mapOf("Referer" to "https://referer.example/", "Cookie" to "session=abc")
+                audioTracks = separateAudio
             })
             subtitleUrl?.let { subtitleCallback(SubtitleFile("Indonesian", it).apply { headers = mapOf("Referer" to "https://subs.example/") }) }
             return true
@@ -127,6 +133,7 @@ class CsStreamTest {
             assertEquals("https://referer.example/", resolved.headers["Referer"])
             assertEquals("session=abc", resolved.headers["Cookie"])
             assertTrue(resolved.subtitles.any { it.url.endsWith("/subs/id.srt") })
+            assertEquals("https://subs.example/", resolved.subtitles.single().headers["Referer"])
             // Ranged probe + plain GET fallback + subtitle file.
             assertTrue(server.requestCount >= 2)
         } finally { server.shutdown() }
@@ -134,16 +141,9 @@ class CsStreamTest {
 
     @Test fun mislabelledMp4IsAcceptedByContainerMagic(): Unit = runBlocking {
         val server = MockWebServer()
-        val bytes = ByteArray(64).also { body ->
-            body[0] = 0
-            body[1] = 0
-            body[2] = 0
-            body[3] = 0x20
-            "ftypisom".toByteArray().copyInto(body, 4)
-        }
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                MockResponse().setHeader("Content-Type", "text/plain").setBody(okio.Buffer().write(bytes))
+                MockResponse().setHeader("Content-Type", "text/plain").setBody(mp4Fixture())
         }
         server.start()
         try {
@@ -151,6 +151,59 @@ class CsStreamTest {
             val resolved = catalog(provider).resolve(detail(), source())
             assertEquals("video/mp4", resolved.mimeType)
         } finally { server.shutdown() }
+    }
+
+    @Test fun validatesSplitAudioWithOriginScopedHeadersAndSkipsBrokenTracks(): Unit = runBlocking {
+        MockWebServer().use { videoHost ->
+            MockWebServer().use { audioHost ->
+                videoHost.enqueue(MockResponse().setBody(mp4Fixture(fragmented = true)))
+                videoHost.enqueue(MockResponse().setResponseCode(404))
+                videoHost.enqueue(MockResponse().setBody(mp4Fixture(fragmented = true)))
+                audioHost.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:10,\naudio.m4s\n"))
+                val tracks = listOf(
+                    newAudioFile(videoHost.url("/missing").toString()),
+                    newAudioFile(videoHost.url("/audio.m4a").toString()) {
+                        headers = mapOf("rEfErEr" to "https://audio.example/")
+                    },
+                    newAudioFile(audioHost.url("/audio-playlist").toString()) {
+                        headers = mapOf("X-Audio" to "audio-only")
+                    },
+                )
+                val resolved = catalog(Provider("A", videoHost.url("/video.m4s").toString(), separateAudio = tracks))
+                    .resolve(detail(), source())
+                assertEquals("video/mp4", resolved.mimeType)
+                assertEquals(tracks.drop(1).map { it.url }, resolved.audioTracks.map { it.url })
+                assertEquals(listOf("audio/mp4", "application/x-mpegURL"), resolved.audioTracks.map { it.mimeType })
+                assertEquals("session=abc", resolved.audioTracks.first().headers["Cookie"])
+                assertEquals("https://audio.example/", resolved.audioTracks.first().headers["Referer"])
+                assertEquals("session=abc", videoHost.takeRequest().getHeader("Cookie"))
+                assertEquals("/missing", videoHost.takeRequest().path)
+                val audio = videoHost.takeRequest()
+                assertEquals("session=abc", audio.getHeader("Cookie"))
+                assertEquals(listOf("https://audio.example/"), audio.headers.values("Referer"))
+                val externalAudio = audioHost.takeRequest()
+                assertNull(externalAudio.getHeader("Cookie"))
+                assertNull(externalAudio.getHeader("Referer"))
+                assertEquals("audio-only", externalAudio.getHeader("X-Audio"))
+            }
+        }
+    }
+
+    @Test fun unusableRequiredAudioFallsBackToTheNextCandidate(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(mp4Fixture(fragmented = true)))
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.enqueue(MockResponse().setBody(mp4Fixture()))
+            val fallback = server.url("/fallback.mp4").toString()
+            val provider = Provider(
+                "A", server.url("/split.m4s").toString(), extra = fallback to 480,
+                separateAudio = listOf(newAudioFile(server.url("/audio.m4a").toString())),
+            )
+            val resolved = catalog(provider).resolve(detail(), source())
+            assertEquals(fallback, resolved.url)
+            assertTrue(resolved.audioTracks.isEmpty())
+            assertEquals(listOf("/split.m4s", "/audio.m4a", "/fallback.mp4"), List(3) { server.takeRequest().path })
+        }
     }
 
     @Test fun skipsHtmlCandidateAndFallsBackToNextQuality(): Unit = runBlocking {
@@ -192,6 +245,23 @@ class CsStreamTest {
             catalog(provider).resolve(detail(), source())
             fail("an empty loadLinks result must not resolve")
         } catch (_: StreamResolutionException) { }
+    }
+
+    @Test fun resolutionDeadlineReportsNetworkFailureWithoutSwallowingCallerCancellation(): Unit = runBlocking {
+        val provider = object : MainAPI() {
+            override var name = "A"
+            override suspend fun loadLinks(
+                data: String,
+                isCasting: Boolean,
+                subtitleCallback: (SubtitleFile) -> Unit,
+                callback: (ExtractorLink) -> Unit,
+            ): Boolean = withTimeout(0) { true }
+        }
+        val catalog = catalog(provider)
+        val failure = runCatching { catalog.resolve(detail(), source()) }.exceptionOrNull()
+        assertTrue(failure is NetworkUnavailableException)
+        val cancelled = runCatching { withTimeout(0) { catalog.resolve(detail(), source()) } }.exceptionOrNull()
+        assertTrue(cancelled is CancellationException)
     }
 
     @Test fun legacySourceCannotReachAnyPlugin(): Unit = runBlocking {

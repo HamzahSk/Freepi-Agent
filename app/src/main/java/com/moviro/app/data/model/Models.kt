@@ -145,7 +145,11 @@ data class SeriesInfo(
     val episodes: List<SeriesEpisode> get() = seasons.flatMap { it.episodes }
 }
 
-data class AudioTrack(val url: String, val headers: Map<String, String> = emptyMap())
+data class AudioTrack(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val mimeType: String? = null,
+)
 
 /** An extension callback, not proof of playable media. Credentials stay in private app state. */
 data class StreamCandidate(

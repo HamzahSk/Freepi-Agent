@@ -14,9 +14,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.FilteringMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
@@ -25,6 +29,10 @@ import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.remote.PlayerMetadata
+import com.moviro.app.data.scrape.StreamRequestHeaders
+import com.moviro.app.ui.player.playbackErrorMessage
+import com.moviro.app.ui.player.streamResolutionMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -82,16 +90,8 @@ class PlayerViewModel(
 
     private val appContext = context.applicationContext
 
-    private val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-        .setUserAgent(com.lagradost.cloudstream3.USER_AGENT)
-
-    private val mediaSourceFactory = DefaultMediaSourceFactory(
-        DefaultDataSource.Factory(appContext, androidx.media3.datasource.ResolvingDataSource.Factory(httpFactory, ::resolveRequest))
-    )
-
     val player: ExoPlayer = ExoPlayer.Builder(appContext, androidx.media3.exoplayer.DefaultRenderersFactory(appContext)
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
-        .setMediaSourceFactory(mediaSourceFactory)
         .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
@@ -105,6 +105,7 @@ class PlayerViewModel(
     private var currentSlug = slug
     private val rejectedUrls = mutableSetOf<String>()
     private var fallbackCount = 0
+    private var lastPlaybackFailure: Int? = null
     private var resolveJob: Job? = null
     private var loadJob: Job? = null
     private var progressJob: Job? = null
@@ -126,6 +127,14 @@ class PlayerViewModel(
                     ended = playbackState == Player.STATE_ENDED,
                 )
                 if (playbackState == Player.STATE_READY) {
+                    if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
+                        !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
+                    ) {
+                        handlePlaybackFailure(R.string.player_format_unsupported)
+                        if (_state.value.error != null) player.stop()
+                        return
+                    }
+                    lastPlaybackFailure = null
                     val duration = player.duration.takeIf { it > 0 } ?: _state.value.durationMs
                     if (!resumeApplied) {
                         resumeApplied = true
@@ -154,20 +163,8 @@ class PlayerViewModel(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                val failed = _state.value.resolved
-                val detail = _state.value.detail
-                if (failed != null && detail != null && detail.sources.getOrNull(_state.value.sourceIndex)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
-                    rejectedUrls += failed.url
-                    failed.candidateUrl?.let { rejectedUrls += it }
-                    fallbackCount++
-                    resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
-                    resolveAndPlay(_state.value.sourceIndex, preserveFallback = true)
-                    return
-                }
-                _state.value = _state.value.copy(
-                    buffering = false,
-                    error = R.string.player_error,
-                )
+                val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                handlePlaybackFailure(playbackErrorMessage(error.errorCode, httpStatus))
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -177,6 +174,23 @@ class PlayerViewModel(
 
         startPositionTicker()
         if (autoPlay) start()
+    }
+
+    private fun handlePlaybackFailure(@androidx.annotation.StringRes message: Int) {
+        val current = _state.value
+        val failed = current.resolved
+        val source = current.detail?.sources?.getOrNull(current.sourceIndex)
+        if (failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3) {
+            lastPlaybackFailure = message
+            rejectedUrls += failed.url
+            failed.candidateUrl?.let { rejectedUrls += it }
+            fallbackCount++
+            resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
+            playAfterPrepare = player.playWhenReady
+            resolveAndPlay(current.sourceIndex, preserveFallback = true)
+        } else {
+            _state.value = current.copy(buffering = false, isPlaying = false, error = message)
+        }
     }
 
     fun start() {
@@ -276,7 +290,12 @@ class PlayerViewModel(
     private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false, candidate: com.moviro.app.data.model.StreamCandidate? = null) {
         val detail = _state.value.detail ?: return
         if (index !in detail.sources.indices) return
-        if (!preserveFallback) { rejectedUrls.clear(); fallbackCount = 0 }
+        if (!preserveFallback) {
+            rejectedUrls.clear()
+            fallbackCount = 0
+            lastPlaybackFailure = null
+        }
+        val retainCandidates = candidate != null || (preserveFallback && index == _state.value.sourceIndex)
         resolveJob?.cancel()
         resumeApplied = false
         player.stop()
@@ -288,7 +307,7 @@ class PlayerViewModel(
             buffering = true,
             error = null,
             resolved = null,
-            candidates = if (candidate != null) _state.value.candidates else emptyList(),
+            candidates = if (retainCandidates) _state.value.candidates else emptyList(),
             selectedQualityHeight = null,
             qualities = emptyList(),
             subtitleOptions = emptyList(),
@@ -304,8 +323,8 @@ class PlayerViewModel(
                 _state.value = _state.value.copy(resolving = false, resolved = resolved,
                     candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
                 prepare(resolved)
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
                 // A provider may expose several sources; a failed extractor must
                 // not stop playback when another source is still resolvable.
                 val next = index + 1
@@ -317,26 +336,28 @@ class PlayerViewModel(
                 _state.value = _state.value.copy(
                     resolving = false,
                     buffering = false,
-                    error = t.userMessage(),
+                    resolved = null,
+                    error = streamResolutionMessage(failure, lastPlaybackFailure),
                 )
             }
         }
     }
 
-    private fun resolveRequest(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
-        val stream = _state.value.resolved ?: return spec
-        val subtitle = stream.subtitles.firstOrNull { it.url == spec.uri.toString() }
-        // External subtitle hosts receive their own credentials, not the video's Cookie/Authorization.
-        val headers = subtitle?.headers ?: stream.headers
-        return spec.withRequestHeaders(headers + spec.httpRequestHeaders)
-    }
+    private fun mediaSourceFactory(
+        headers: Map<String, String>,
+        subtitleHeaders: Map<String, Map<String, String>> = emptyMap(),
+    ) = DefaultMediaSourceFactory(DefaultDataSource.Factory(
+        appContext,
+        ResolvingDataSource.Factory(OkHttpDataSource.Factory(okHttpClient)) { spec ->
+            val requestHeaders = subtitleHeaders[spec.uri.toString()] ?: headers
+            spec.withRequestHeaders(StreamRequestHeaders.merge(requestHeaders, spec.httpRequestHeaders))
+        },
+    ))
 
     private fun prepare(resolved: ResolvedStream) {
-        val subtitles = resolved.subtitles.distinctBy { it.url }.filterNot {
-            // HLS/DASH subtitle renditions are selected through the parent manifest by Media3.
-            com.moviro.app.data.remote.PlayerMetadata.mime(it.url) in
-                listOf("application/x-mpegURL", "application/dash+xml")
-        }.mapIndexed { index, track ->
+        val externalSubtitles = resolved.subtitles.distinctBy { it.url }
+            .filterNot { it.url == resolved.url || PlayerMetadata.isManifestUrl(it.url) }
+        val subtitles = externalSubtitles.mapIndexed { index, track ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
                 .setMimeType(
                     when {
@@ -356,13 +377,13 @@ class PlayerViewModel(
             .setSubtitleConfigurations(subtitles)
             .build()
 
-        val primary = mediaSourceFactory.createMediaSource(item)
+        val primary = mediaSourceFactory(resolved.headers, externalSubtitles.associate { it.url to it.headers })
+            .createMediaSource(item)
         val audio = resolved.audioTracks.map { track ->
-            val factory = OkHttpDataSource.Factory(okHttpClient).setDefaultRequestProperties(track.headers)
-            DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, factory))
-                .createMediaSource(MediaItem.fromUri(track.url))
+            val audioItem = MediaItem.Builder().setUri(track.url).setMimeType(track.mimeType).build()
+            FilteringMediaSource(mediaSourceFactory(track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
         }
-        val mediaSource = if (audio.isEmpty()) primary else androidx.media3.exoplayer.source.MergingMediaSource(primary, *audio.toTypedArray())
+        val mediaSource = if (audio.isEmpty()) primary else MergingMediaSource(primary, *audio.toTypedArray())
         player.setMediaSource(mediaSource, resumePositionMs.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady = playAfterPrepare

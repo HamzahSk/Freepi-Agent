@@ -1,31 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 08b7f90934741a4e069caee01a50e9dbb11c29ad43d8032a6bc626cddd52eabc
-Session ID: 01a2585e-7cb3-7d01-90b1-d88677e893ac
-Resume tag: <codex: 01a2585e-7cb3-7d01-90b1-d88677e893ac>
+Prompt hash: 37da1df60083c0ce9264ec451b975bbb6e49c8f77357f6fc6bac0f00026eb439
+Session ID: 01a25a1f-28a6-70a1-9279-3473f4a033b9
+Resume tag: <codex: 01a25a1f-28a6-70a1-9279-3473f4a033b9>
 Last status: completed
 
 Final Codex response:
-PiP, kontrol kanan bawah, dan sinkronisasi progres streaming ↔ unduhan sudah diterapkan. **65 tes unit lulus**, dan APK debug serta APK instrumentasi berhasil dibangun dengan JDK 17 dan SDK 36.
+MoviRo kini menerima MP4 terfragmentasi mandiri meski URL-nya berakhiran `.m4s`, dan tetap menolak segmen lepas tanpa inisialisasi. Respons `200` dari `playurl` dan `206` pada segmen belum membuktikan playback berhasil; `206` itu bisa berasal dari probe validator sendiri.
 
-**Perubahan**
-- **PiP:** Tombol muncul tepat setelah Rotasi pada perangkat yang mendukung. Saat PiP aktif, overlay disembunyikan, orientasi tidak dipaksa, dan sesi pemutaran tetap sama. Kluster kontrol rata kanan bawah dan bisa digeser jika sempit. Berkas: `app/src/main/AndroidManifest.xml:30`, `PlayerPip.kt:12`, `PlayerScreen.kt:152`, `VideoSurface.kt:40`.
-- **Progres:** Streaming dan unduhan memakai slug film atau episode yang benar-benar diputar. ID unduhan menjadi kunci cadangan, bukan kunci utama. Migrasi Room 1 → 2 mempertahankan riwayat dan mengisi identitas episode yang dapat dikenali. Berkas: `WatchKeys.kt:17`, `Entities.kt:8`, `Daos.kt:11`, `AppDatabase.kt:22`, `MovieRepository.kt:185`, `OfflineDownloads.kt:115`, `PlayerViewModel.kt:444`.
-- **Tampilan riwayat:** Detail serial menampilkan episode terakhir, daftar unduhan menampilkan waktu tonton, dan Lanjut Menonton menampilkan satu entri per film atau serial tanpa menghapus episode lain dari riwayat. Berkas: `AppRoot.kt:193`, `DetailViewModel.kt:49`, `DetailScreen.kt:186`, `DownloadSelectionDialog.kt:30`, `DownloadsScreen.kt:63`, `HomeScreen.kt:325`, `LibraryScreen.kt:100`.
-- **Tes dan dokumentasi:** `WatchKeysTest.kt:14`, `WatchGroupingTest.kt:6`, `PlayerBottomActionsTest.kt:31`, `WatchHistoryMigrationTest.kt:26`, dan `DesignPreviewTest.kt:45`. Kedua locale memiliki 267 kunci yang sama; `app/src/main/res/values/strings.xml:174`, `app/src/main/res/values-in/strings.xml:174`, dan `CHANGELOG.md:23` diperbarui.
+- Probe dan Media3 kini memakai header yang konsisten. Audio terpisah divalidasi sebelum digabung; jika semua track audio gagal, aplikasi mencoba kandidat berikutnya alih-alih memutar video tanpa suara.
+- Fallback tetap dibatasi hingga tiga perpindahan otomatis. Jika tidak ada kandidat pengganti, pesan kegagalan playback tetap ditampilkan.
 
 **Verifikasi**
-Tes terfokus: 11 lulus. Suite penuh: 65 lulus, tanpa kegagalan atau skip. Pemeriksaan SQLite mempertahankan riwayat dan favorit, dan manifest APK mengonfirmasi dukungan PiP. Cuplikan output Gradle asli:
-
-```text
-> Task :app:testDebugUnitTest
-> Task :app:assembleDebug
-> Task :app:assembleDebugAndroidTest
-> Task :app:lintDebug
-BUILD SUCCESSFUL in 1m
-```
-
-Lint berjalan tetapi belum bersih: `9 errors, 57 warnings, 2 hints`. Kesembilan error adalah opt-in Media3 yang masih tersisa; konfigurasi lint tidak memblokir build. Lihat `app/build/reports/lint-results-debug.txt:1`.
-
-**Belum Terverifikasi:** Tidak ada perangkat atau emulator yang terhubung. Tes instrumentasi dikompilasi tetapi tidak dijalankan, sehingga PiP, rotasi, migrasi Room di perangkat, dan resume streaming ↔ unduhan belum diuji langsung.
+- `:app:testDebugUnitTest`: **79/79 lulus**. `:app:assembleDebug` dan `:app:assembleDebugAndroidTest` berhasil; paket dan tanda tangan APK debug terverifikasi.
+- `:app:lintDebug` melaporkan 9 error opt-in Media3 di file yang tidak diubah. `npm test` terhenti karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia.
+- Playback live dan tes instrumentasi belum dijalankan karena tidak ada perangkat Android terhubung. Rincian ada di `docs/STREAM_PLAYBACK_AUDIT_2026-12-09.md:1` dan `CHANGELOG.md:50`.

@@ -153,6 +153,8 @@
     <string name="stream_server">Server</string>
     <string name="no_stream_providers">Tidak ada penyedia streaming untuk judul ini.</string>
     <string name="player_error">Pemutaran gagal. Coba lagi atau pilih server lain.</string>
+    <string name="player_stream_unavailable">Server ini tidak menyediakan stream yang dapat diputar. Coba server lain.</string>
+    <string name="player_format_unsupported">Format stream ini tidak dapat diputar di perangkat ini. Coba server lain.</string>
     <string name="player_unavailable">Pemutaran tidak tersedia</string>
     <string name="player_audio_warning">Format audio tidak didukung perangkat ini. Coba server atau kualitas lain.</string>
     <string name="player_loading">Memuat judul dan penyedia…</string>
