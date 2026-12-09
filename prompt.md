@@ -1,5 +1,19 @@
 <freepi>
 
-tolong di sesuaikan untuk meload gambar nya itu jangan lupa pake referrer yah agar tidak di block, referrer nya baseurl dari source ny
+tolong perbaiki aplikasinya, kenapa aku tidak bisa inspect jaringan nya padahal sudah ada
 
-udah itu aja, jangan ubah kode yang tidak perlu
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config
+        cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates
+                src="user" />
+            <certificates
+                src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+
+
+tolong di perbaiki agar mempermudah analisis 

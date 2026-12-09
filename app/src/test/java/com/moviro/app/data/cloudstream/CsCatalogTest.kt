@@ -95,6 +95,29 @@ class CsCatalogTest {
         assertEquals("sub-1", sub.sources.single().decodedUrl)
         assertEquals("dub-1", dub.sources.single().decodedUrl)
     }
+    private class PosterProvider(override var name: String) : MainAPI() {
+        override var mainUrl = "https://nonton.example/"
+        override val hasMainPage = true
+        override val mainPage = listOf(MainPageData("Category", "opaque-category"))
+        override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse =
+            HomePageResponse(listOf(HomePageList("Shelf", listOf(MovieSearchResponse("P", "https://example.com/1", name, TvType.Movie)))), false)
+        override suspend fun search(query: String, page: Int): SearchResponseList = SearchResponseList(
+            listOf(MovieSearchResponse(query, "https://example.com/$page", name, TvType.Movie)), false)
+        override suspend fun load(url: String): LoadResponse = MovieLoadResponse("P", url, name, TvType.Movie, "opaque-movie-data")
+    }
+
+    @Test fun posterHeadersFallBackToMainUrlRefererWhenExtensionOmitsThem(): Unit = runBlocking {
+        val catalog = CsCatalogDataSource(object : CsProviderRegistry {
+            override suspend fun providers(id: String): List<MainAPI> = listOf(PosterProvider("P"))
+        }, { plugin })
+        val home = catalog.home()
+        assertEquals("https://nonton.example/", home.shelves.flatMap { it.movies }.single().posterHeaders["Referer"])
+        val list = catalog.search("x")
+        assertEquals("https://nonton.example/", list.items.single().posterHeaders["Referer"])
+        val detail = catalog.detail(CsIdentity(plugin, "P", "https://example.com/movie").slug())
+        assertEquals("https://nonton.example/", detail.posterHeaders["Referer"])
+    }
+
     @Test fun homeShelfCarriesOriginalSectionRouteForSeeAll(): Unit = runBlocking {
         val catalog = catalog()
         val home = catalog.home()

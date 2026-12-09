@@ -40,6 +40,18 @@ class CsCatalogDataSource(
             ?: throw IllegalStateException("Provider '$name' is not registered by this extension")
     }
 
+    /**
+     * Poster CDN headers. Some extensions ship their own Referer/User-Agent;
+     * when they don't, fall back to the provider's own base URL so hotlinked
+     * poster images are not rejected by the CDN.
+     */
+    private fun posterHeaders(api: MainAPI, headers: Map<String, String>): Map<String, String> {
+        if (headers.keys.any { it.equals("referer", true) || it.equals("referrer", true) }) return headers
+        val base = api.mainUrl
+        return if (base.startsWith("http://") || base.startsWith("https://")) headers + ("Referer" to base)
+        else headers
+    }
+
     private fun card(plugin: String, api: MainAPI, item: SearchResponse): MovieCard {
         val slug = CsIdentity(plugin, api.name, item.url).slug()
         val year = when (item) {
@@ -58,7 +70,7 @@ class CsCatalogDataSource(
             duration = null,
             genres = emptyList(),
             year = year,
-            posterHeaders = item.posterHeaders.orEmpty(),
+            posterHeaders = posterHeaders(api, item.posterHeaders.orEmpty()),
         )
     }
 
@@ -368,7 +380,7 @@ class CsCatalogDataSource(
             series = series,
             contentType = tvType.name,
             downloadSupported = api.hasDownloadSupport && tvType != TvType.Live,
-            posterHeaders = response.posterHeaders.orEmpty(),
+            posterHeaders = posterHeaders(api, response.posterHeaders.orEmpty()),
         )
     }
 
