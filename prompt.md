@@ -1,19 +1,12 @@
 <freepi>
 
-tolong perbaiki aplikasinya, kenapa aku tidak bisa inspect jaringan nya padahal sudah ada
+tolong di setting tambahkan pengaturan jaringan, kalo di pencet itu bakalan masuk ke halamannya itu bisa setting dns, setting user agent , dll.
 
-<?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <base-config
-        cleartextTrafficPermitted="true">
-        <trust-anchors>
-            <certificates
-                src="user" />
-            <certificates
-                src="system" />
-        </trust-anchors>
-    </base-config>
-</network-security-config>
-
-
-tolong di perbaiki agar mempermudah analisis 
+user agent default nya pake ini
+ 
+ Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36
+ 
+ atau menyesuaikan, intinya pastikan semua request menggunakan user agent.
+ 
+ 
+ lalu untuk dns itu default nya gk aktif, pake dropdown nya bisa pilih mau pake Cloudflare, google, adguard dll sebagainya 
