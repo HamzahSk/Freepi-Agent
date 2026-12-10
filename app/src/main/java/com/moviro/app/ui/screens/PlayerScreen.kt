@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -123,8 +124,7 @@ import java.text.NumberFormat
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle: Boolean = true) {
-    if (manageLifecycle) com.moviro.app.ui.components.PlaybackLifecycle(viewModel)
+fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -251,7 +251,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        com.moviro.app.ui.components.VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
+        com.moviro.app.ui.components.VideoSurface(viewModel, Modifier.fillMaxSize(), state.resizeMode.value)
         if (inPip) return@Box
         if (resizeNotice) Text(resizeLabel(state.resizeMode), color = CinemaText,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(CinemaControl, MaterialTheme.shapes.small).padding(Space.md))
@@ -372,6 +372,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, manageLifecycle
                     state.audioWarning?.let { warning ->
                         Text(stringResource(warning), color = CinemaText, style = MaterialTheme.typography.bodySmall,
                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = Space.sm))
+                    }
+                    if (onMinimize != null) IconButton(onClick = onMinimize) {
+                        Icon(Icons.Filled.VerticalAlignBottom, stringResource(R.string.player_minimize), tint = CinemaText)
                     }
                     IconButton(onClick = { controls = controls.rotate() }) {
                         val mode = when (controls.rotation) {

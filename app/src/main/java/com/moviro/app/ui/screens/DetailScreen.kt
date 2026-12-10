@@ -41,6 +41,7 @@ import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.theme.VideoAspectRatio
 import com.moviro.app.ui.util.formatMediaTime
 import com.moviro.app.ui.viewmodel.DetailUiState
 import com.moviro.app.ui.viewmodel.PlayerUiState
@@ -58,32 +59,29 @@ fun DetailScreen(
     onRetry: () -> Unit,
     onRemoveHistory: () -> Unit,
     inlinePlayer: PlayerViewModel? = null,
+    onInlinePlay: () -> Unit = {},
+    onSelectSource: ((Int) -> Unit)? = null,
     onDownload: ((MovieDetail, Int) -> Unit)? = null,
     downloading: Boolean = false,
     onWatchDownload: ((MovieDetail) -> Unit)? = null,
     downloadAvailable: Boolean = false,
-    fullscreen: Boolean = false,
-    onExitFullscreen: () -> Unit = {},
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // This effect remains composed while the surface moves between both layouts.
-    if (inlinePlayer != null) PlaybackLifecycle(inlinePlayer)
-    if (fullscreen && inlinePlayer != null) {
-        PlayerScreen(inlinePlayer, onExitFullscreen, manageLifecycle = false)
-        return
+    val playback by inlinePlayer?.state?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(PlayerUiState()) }
+    val detail = state.detail ?: playback.detail
+    LaunchedEffect(inlinePlayer, detail != null) {
+        if (inlinePlayer != null && detail != null) listState.scrollToItem(0)
     }
     when {
-        state.loading -> DetailSkeleton {
+        detail == null && state.loading -> DetailSkeleton {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         }
-        state.detail == null -> Column {
+        detail == null -> Column {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
             if (state.error != null) ErrorState(state.error, onRetry) else EmptyState(stringResource(R.string.details_unavailable))
         }
         else -> {
-            val detail = state.detail
-            val playback by inlinePlayer?.state?.collectAsStateWithLifecycle()
-                ?: remember { mutableStateOf(PlayerUiState()) }
             val playbackDetail = playback.detail ?: detail
             var expanded by rememberSaveable(detail.slug) { mutableStateOf(false) }
             val uri = LocalUriHandler.current
@@ -94,29 +92,17 @@ fun DetailScreen(
                 verticalArrangement = Arrangement.spacedBy(Space.gutter),
             ) {
                 item(key = "header") {
-                    if (inlinePlayer != null) {
-                        Column {
-                            Row(Modifier.fillMaxWidth().padding(end = Space.gutter), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                                Column(Modifier.weight(1f).padding(vertical = Space.sm)) {
-                                    Text(stringResource(if (playback.started) R.string.now_playing else R.string.player_native), style = MaterialTheme.typography.titleMedium)
-                                    Text(listOfNotNull(playbackDetail.sources.getOrNull(playback.sourceIndex)?.provider,
-                                        playback.resolved?.provider).distinct().joinToString(" • "),
-                                        style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            InlinePlayerSurface(inlinePlayer, playback, detail) { onPlay(playbackDetail, playback.sourceIndex) }
-                        }
-                    } else {
-                        Box(Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(1.6f)) {
-                            PosterImage(detail.backdrop ?: detail.poster, Modifier.matchParentSize(), headers = detail.posterHeaders,
-                                shape = RectangleShape, cropAlignment = Alignment.TopCenter)
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to CinemaInk.copy(alpha = 0.45f),
-                                0.62f to Color.Transparent, 1f to MaterialTheme.colorScheme.background)))
-                            IconButton(onClick = onBack, modifier = Modifier.padding(Space.sm).background(CinemaControl, CircleShape)) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = CinemaText)
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(end = Space.gutter), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                            Column(Modifier.weight(1f).padding(vertical = Space.sm)) {
+                                Text(stringResource(if (playback.started) R.string.now_playing else R.string.player_native), style = MaterialTheme.typography.titleMedium)
+                                Text(listOfNotNull(playbackDetail.sources.getOrNull(playback.sourceIndex)?.provider,
+                                    playback.resolved?.provider).distinct().joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        InlinePlayerSurface(inlinePlayer, playback, detail, onInlinePlay) { onPlay(playbackDetail, playback.sourceIndex) }
                     }
                 }
                 item(key = "title") {
@@ -197,14 +183,16 @@ fun DetailScreen(
                         state.progressError?.let { Text(stringResource(it), color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
-                if (!detail.series?.seasons.isNullOrEmpty()) item(key = "episodes") { EpisodePicker(detail, playbackDetail.slug, playback.isPlaying, { inlinePlayer?.openEpisode(it) ?: onOpenEpisode(it) }) }
+                if (!detail.series?.seasons.isNullOrEmpty()) item(key = "episodes") {
+                    EpisodePicker(detail, playback.contentId.ifBlank { detail.slug }, playback.isPlaying, onOpenEpisode)
+                }
                 if (playbackDetail.sources.isNotEmpty()) item(key = "providers") {
                     Column {
                         SectionHeader(stringResource(R.string.stream_providers))
                         LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             items(playbackDetail.sources.size) { index ->
                                 ChipLabel(playbackDetail.sources[index].provider, selected = index == playback.sourceIndex,
-                                    enabled = !playback.resolving, onClick = { inlinePlayer?.selectSource(index) ?: onPlay(playbackDetail, index) })
+                                    enabled = !playback.resolving, onClick = { onSelectSource?.invoke(index) ?: onPlay(playbackDetail, index) })
                             }
                         }
                     }
@@ -244,16 +232,24 @@ fun DetailScreen(
 }
 
 @Composable
-private fun InlinePlayerSurface(viewModel: PlayerViewModel, state: PlayerUiState, detail: MovieDetail, onFullscreen: () -> Unit) {
+internal fun InlinePlayerSurface(
+    viewModel: PlayerViewModel?,
+    state: PlayerUiState,
+    detail: MovieDetail?,
+    onInlinePlay: () -> Unit,
+    onFullscreen: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().background(CinemaInk)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            VideoSurface(viewModel.player, Modifier.fillMaxSize(), state.resizeMode.value)
-            if (!state.started) {
+        Box(Modifier.fillMaxWidth().aspectRatio(VideoAspectRatio)) {
+            if (viewModel != null && state.started) key(viewModel) {
+                VideoSurface(viewModel, Modifier.fillMaxSize(), state.resizeMode.value)
+            }
+            if (!state.started && detail != null) {
                 PosterImage(detail.backdrop ?: detail.poster, Modifier.fillMaxSize(), headers = detail.posterHeaders, shape = RectangleShape)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, CinemaInk.copy(alpha = 0.55f)))))
             }
             if (state.started && (state.loadingDetail || state.resolving || state.buffering)) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            if (state.error != null && !state.resolving) {
+            if (viewModel != null && state.error != null && !state.resolving) {
                 Surface(Modifier.align(Alignment.Center).padding(Space.sm), color = CinemaControl, contentColor = CinemaText, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.player_unavailable), style = MaterialTheme.typography.titleMedium)
@@ -268,24 +264,29 @@ private fun InlinePlayerSurface(viewModel: PlayerViewModel, state: PlayerUiState
         val duration = state.durationMs.coerceAtLeast(1L)
         val position = if (scrubbing) target else state.positionMs
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (!state.started) viewModel.start() else viewModel.togglePlay() }) {
-                Icon(if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    stringResource(if (state.isPlaying) R.string.pause else R.string.play), tint = CinemaText)
+            IconButton(
+                enabled = !state.started || (!state.loadingDetail && !state.resolving && state.error == null),
+                onClick = { if (viewModel == null) onInlinePlay() else if (!state.started) viewModel.start() else viewModel.togglePlay() },
+            ) {
+                Icon(if (state.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    stringResource(if (state.playWhenReady) R.string.pause else R.string.play), tint = CinemaText)
             }
-            SeekRoundButton(backward = true) { viewModel.seekBy(-15_000) }
-            SeekRoundButton(backward = false) { viewModel.seekBy(15_000) }
-            val seekLabel = stringResource(R.string.player_seek)
-            Slider(
-                value = position.coerceIn(0, duration).toFloat(),
-                onValueChange = { scrubbing = true; target = it.toLong() },
-                onValueChangeFinished = { viewModel.seekTo(target); scrubbing = false },
-                valueRange = 0f..duration.toFloat(),
-                enabled = state.resolved != null && state.durationMs > 0 && !state.resolving,
-                modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
-            )
+            if (viewModel != null && state.started) {
+                SeekRoundButton(backward = true) { viewModel.seekBy(-15_000) }
+                SeekRoundButton(backward = false) { viewModel.seekBy(15_000) }
+                val seekLabel = stringResource(R.string.player_seek)
+                Slider(
+                    value = position.coerceIn(0, duration).toFloat(),
+                    onValueChange = { scrubbing = true; target = it.toLong() },
+                    onValueChangeFinished = { viewModel.seekTo(target); scrubbing = false },
+                    valueRange = 0f..duration.toFloat(),
+                    enabled = state.resolved != null && state.durationMs > 0 && !state.resolving,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
+                )
+            } else Spacer(Modifier.weight(1f))
             IconButton(onClick = onFullscreen) { Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText) }
         }
-        Text(stringResource(R.string.watch_progress, formatMediaTime(position), formatMediaTime(state.durationMs)), color = CinemaMuted,
+        if (state.started) Text(stringResource(R.string.watch_progress, formatMediaTime(position), formatMediaTime(state.durationMs)), color = CinemaMuted,
             style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = Space.gutter, bottom = Space.sm))
     }
 }

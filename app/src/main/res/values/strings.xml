@@ -185,8 +185,12 @@
     <string name="player_unlock">Unlock screen</string>
     <string name="player_open_fullscreen">Open fullscreen player</string>
     <string name="player_exit_fullscreen">Exit fullscreen</string>
+    <string name="player_minimize">Minimize in MoviRo</string>
+    <string name="player_mini_details">Open playing title</string>
+    <string name="player_mini_close">Close mini player and stop playback</string>
+    <string name="player_mini_controls">Mini player controls</string>
     <string name="player_rotation">Rotate: %1$s</string>
-    <string name="player_pip">Pop-up player</string>
+    <string name="player_pip">System picture-in-picture</string>
     <string name="rotation_landscape">Landscape</string>
     <string name="rotation_portrait">Portrait</string>
     <string name="resize_fit">Fit</string>

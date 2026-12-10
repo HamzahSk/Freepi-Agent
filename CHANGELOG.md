@@ -24,6 +24,10 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Perkecil video menjadi pemutar mini mengambang 16:9 yang bisa digeser di dalam
+  MoviRo. Ketuk video untuk kembali ke detail judul atau episode yang diputar,
+  atau buka layar penuh tanpa memuat ulang stream. Video unduhan kembali ke
+  detail pemutaran lokal dan tidak memerlukan koneksi internet.
 - Sakelar ekstensi 18+ mati secara bawaan. Ekstensi bertanda NSFW di registry
   disembunyikan dan tidak dimuat saat sakelar mati; pustaka dan unduhan tetap tersimpan.
 - Lanjutkan pemutaran aktif di latar belakang dengan kontrol media Android, terpisah
@@ -43,6 +47,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Halaman detail tidak memutar otomatis secara bawaan. Autoplay yang diaktifkan
+  di pengaturan tidak mengambil alih sesi yang sudah berjalan.
 - Pengaturan menjadi enam halaman tersendiri untuk tampilan, ekstensi dan sumber,
   streaming dan player, unduhan dan penyimpanan, jaringan, serta kredit dan info.
 

@@ -1,18 +1,16 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 76485dbbf25483a414e18be59a6e0c0fd818560cf5926b8bb162467b4600dd28
-Session ID: 01a25c80-12ed-7591-9029-2df586870de1
-Resume tag: <codex: 01a25c80-12ed-7591-9029-2df586870de1>
+Prompt hash: e1bed9b2987fe2457423961e5b875b0b9f0810e39f851e27a0fd15b81363b3e0
+Session ID: 01a25d07-6346-7140-aed5-bfbff18816c7
+Resume tag: <codex: 01a25d07-6346-7140-aed5-bfbff18816c7>
 Last status: completed
 
 Final Codex response:
-**Perbaikan**
-- **DNS:** `evictAll()` tidak lagi dipanggil dari thread UI. Permintaan baru memakai DNS terbaru tanpa memutus pemutaran atau unduhan aktif; hasil pemeriksaan lama tidak menimpa status terbaru.
-- **Stream, player, dan unduhan:** Tautan kosong atau rusak, penolakan HTTP, timeout, manifest tidak valid, dan DRM kini dibedakan. Jumlah kandidat yang dicoba dibatasi; **Coba lagi** menjalankan resolusi baru.
-- **Katalog:** Kegagalan koneksi dan DNS dibedakan dari kegagalan verifikasi sertifikat TLS. Cache yang masih valid dipertahankan. Registry bawaan merespons via HTTPS dan tiga bundel sampel cocok dengan ukuran serta SHA-256 yang tercatat, tetapi log tidak mengidentifikasi endpoint yang gagal TLS.
-- **Subtitle:** Pencarian hanya berjalan setelah pengguna memilih **Cari**. Hasil usang dibatalkan, dan video serta subtitle tersimpan tetap bisa diputar offline. Pencarian online masih memerlukan ekstensi kompatibel yang tidak disertakan dalam checkout; lihat `docs/SUBTITLE_SERVICE.md:1`.
+MoviRo kini punya **Mini Player berupa popup video 180 dp, 16:9** yang bisa digeser tanpa menghalangi interaksi dengan halaman di belakangnya. Inline, mini, dan layar penuh memakai sesi pemutaran yang sama, sehingga posisi dan status jeda tetap terjaga.
 
-**Verifikasi**
-- **120 tes unit Android dan 3 tes adaptor subtitle lulus.** `testDebugUnitTest`, `assembleDebug`, dan `assembleDebugAndroidTest` berhasil; paket APK debug terverifikasi sebagai `com.moviro.app`.
-- Tes instrumentasi belum dijalankan karena tidak ada perangkat. Tes integrasi ekstensi Node terblokir karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia. Rincian diagnosis ada di `docs/LOG_REGRESSION_2026-12-09.md:1`.
+Ketuk video untuk kembali ke detail episode aktif, atau ketuk tombol layar penuh untuk langsung membuka pemutar. Menutup popup menghentikan sesi dan menyimpan progres. Untuk unduhan, popup kembali ke detail lokal tanpa akses jaringan.
+
+- **File utama:** `MiniPlayerPopup.kt:80`, `PlaybackHost.kt:114`, dan `PlaybackSessionViewModel.kt:26`.
+- **Verifikasi:** build APK debug dan APK instrumentasi berhasil; lint selesai tanpa error. **130 tes unit dan 6 tes emulator Android 15 lulus**, termasuk video bergerak di popup, drag, offline, latar belakang, dan PiP. Dua tes subtitle lama masih timeout; keduanya juga gagal pada baseline sebelum perubahan.
+- **Rekaman emulator (29 detik):** `/home/runner/work/_temp/moviro-mini-player.mp4`. Pengujian memakai video lokal, bukan provider live atau perangkat fisik.

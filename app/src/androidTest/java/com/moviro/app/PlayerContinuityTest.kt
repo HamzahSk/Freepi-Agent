@@ -1,22 +1,57 @@
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 package com.moviro.app
 
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Rect
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.ui.PlayerView
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleFile
 import com.moviro.app.data.subtitle.OnlineSubtitleProvider
@@ -44,30 +79,43 @@ import com.moviro.app.data.download.OfflinePlayback
 import com.moviro.app.data.download.offlineSubtitleQuery
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.watchKeyFromDownloadMetadata
+import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.model.*
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
+import com.moviro.app.ui.MainNavigation
+import com.moviro.app.ui.PlaybackHost
+import com.moviro.app.ui.Routes
+import com.moviro.app.ui.inlinePlayer
+import com.moviro.app.ui.navigateTab
+import com.moviro.app.ui.player.BackgroundPlaybackService
+import com.moviro.app.ui.player.PlaybackPage
+import com.moviro.app.ui.player.canEnterPip
 import com.moviro.app.ui.screens.DetailScreen
 import com.moviro.app.ui.screens.PlayerScreen
 import com.moviro.app.ui.theme.MoviRoTheme
 import com.moviro.app.ui.theme.AppLocale
+import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.viewModelFactory
 import com.moviro.app.ui.viewmodel.DetailUiState
+import com.moviro.app.ui.viewmodel.PlaybackSessionViewModel
 import com.moviro.app.ui.viewmodel.PlayerViewModel
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
+import org.junit.Assume.assumeTrue
 
-/** Synthetic local PCM/subtitle fixture tests session continuity, not provider/video playback. */
 @RunWith(AndroidJUnit4::class)
 class PlayerContinuityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -118,9 +166,9 @@ class PlayerContinuityTest {
                 compose.activity.setContent {
                     AppLocale(language) { MoviRoTheme {
                         var fullscreen by rememberSaveable { mutableStateOf(false) }
-                        DetailScreen(DetailUiState(loading = false, detail = detail), false, {},
-                            { _, _ -> fullscreen = true }, {}, {}, {}, {}, {}, inlinePlayer = vm,
-                            fullscreen = fullscreen, onExitFullscreen = { fullscreen = false })
+                        if (fullscreen) PlayerScreen(vm, onBack = { fullscreen = false })
+                        else DetailScreen(DetailUiState(loading = false, detail = detail), false, {},
+                            { _, _ -> fullscreen = true }, {}, vm::openEpisode, {}, {}, {}, inlinePlayer = vm)
                     } }
                 }
             }
@@ -366,6 +414,398 @@ class PlayerContinuityTest {
             scope.cancel()
             database.close()
             directory.deleteRecursively()
+        }
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun miniKeepsPlayingVideoAndReturnsToTheActiveEpisode() = withMiniFixture { fixture ->
+        compose.onNodeWithText("Open fixture series").performClick()
+        compose.runOnIdle { assertNull(fixture.sessions.active.value) }
+        compose.onNodeWithContentDescription("Play").performClick()
+        val session = fixture.awaitReady()
+        val player = session.player
+        val originalMedia = compose.runOnIdle { player.currentMediaItem }
+        val originalTimeline = compose.runOnIdle { player.currentTimeline }
+        val prepares = AtomicInteger()
+        compose.runOnIdle {
+            player.pause()
+            session.seekTo(7_000)
+            session.setSpeed(1.15f)
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_BUFFERING) prepares.incrementAndGet()
+                }
+            })
+        }
+        var expectedPosition = 7_000L
+        fun assertPausedContinuity() = compose.runOnIdle {
+            assertSame(player, fixture.sessions.active.value?.player?.player)
+            assertSame(originalMedia, player.currentMediaItem)
+            assertSame(originalTimeline, player.currentTimeline)
+            assertEquals(expectedPosition, player.currentPosition)
+            assertFalse(player.playWhenReady)
+            assertEquals(1.15f, player.playbackParameters.speed)
+            assertEquals(1, fixture.resolves.get())
+            assertEquals(0, prepares.get())
+        }
+
+        compose.onNodeWithContentDescription("Open fullscreen player").performClick()
+        assertOnlyVideoOutput(player, popup = false)
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("mini-player").assertDoesNotExist()
+        assertPausedContinuity()
+        compose.onNodeWithContentDescription("Open fullscreen player").performClick()
+        compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        assertPausedContinuity()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Open fixture series").assertIsDisplayed()
+        assertOnlyVideoOutput(player, popup = true)
+
+        val docked = boundsOnScreen(compose.onNodeWithTag("mini-player"))
+        assertTrue(docked.bottom < boundsOnScreen(compose.onNodeWithTag("fixture-bottom-navigation")).top)
+        assertEquals(16f / 9f, docked.width().toFloat() / docked.height(), 0.02f)
+        assertPopupWithinSafeWindow(docked)
+        assertMiniTouchTargets("Play", "Open fullscreen player", "Close mini player and stop playback")
+        miniControl("Play").performTouchInput { click(center) }
+        compose.waitUntil(5_000) { session.state.value.isPlaying }
+        val colors = mutableSetOf<Int>()
+        compose.waitUntil(6_000) {
+            colors += miniFrameColor()
+            1 in colors && 2 in colors
+        }
+        compose.onNodeWithTag("fixture-scroll").performTouchInput {
+            swipe(Offset(width * 0.25f, height * 0.70f), Offset(width * 0.25f, height * 0.30f))
+        }
+        compose.waitUntil(5_000) { fixture.scrollPosition() > 0 }
+        compose.onNodeWithText("Settings").performTouchInput { click(center) }
+        compose.onNodeWithText("Open unrelated detail").assertIsDisplayed()
+        miniControl("Pause").performTouchInput { click(center) }
+        expectedPosition = compose.runOnIdle { player.currentPosition }
+        assertPausedContinuity()
+
+        compose.runOnIdle { fixture.language = AppLanguage.INDONESIAN; fixture.fontScale = 1.6f }
+        assertMiniTouchTargets("Putar", "Buka pemutar layar penuh", "Tutup pemutar mini dan hentikan pemutaran")
+        val beforeDrag = boundsOnScreen(compose.onNodeWithTag("mini-player"))
+        compose.onNodeWithTag("mini-player-body").performTouchInput {
+            val start = Offset(width * 0.5f, height * 0.2f)
+            swipe(start, start - Offset(width * 0.6f, height * 1.6f))
+        }
+        val afterDrag = boundsOnScreen(compose.onNodeWithTag("mini-player"))
+        assertTrue("The popup must move on both axes", afterDrag.left < beforeDrag.left && afterDrag.top < beforeDrag.top)
+        compose.runOnIdle {
+            assertEquals(Routes.SETTINGS, fixture.nav.currentDestination?.route)
+            compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+        assertPopupWithinSafeWindow(boundsOnScreen(compose.onNodeWithTag("mini-player")))
+        compose.runOnIdle { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT }
+        compose.onNodeWithText("Open unrelated detail").performTouchInput { click(center) }
+        compose.onNodeWithText("Unrelated title").assertIsDisplayed()
+        miniControl("Buka pemutar layar penuh").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Perkecil di MoviRo").assertIsDisplayed()
+        compose.onNodeWithTag("mini-player").assertDoesNotExist()
+        assertPausedContinuity()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Unrelated title").assertIsDisplayed()
+        compose.onNodeWithTag("mini-player-body").performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
+        compose.onNodeWithTag("mini-player").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(fixture.episode.slug, fixture.nav.currentBackStackEntry?.arguments?.getString("slug")) }
+        assertOnlyVideoOutput(player, popup = false)
+        assertPausedContinuity()
+
+        compose.onNodeWithContentDescription("Buka pemutar layar penuh").performClick()
+        compose.onNodeWithContentDescription("Perkecil di MoviRo").performClick()
+        assertPausedContinuity()
+        compose.runOnIdle { session.seekTo(13_000) }
+        miniControl("Tutup pemutar mini dan hentikan pemutaran").performTouchInput { click(center) }
+        compose.onNodeWithTag("mini-player").assertDoesNotExist()
+        compose.runOnIdle { assertNull(fixture.sessions.active.value); assertFalse(player.isPlaying) }
+        compose.waitUntil(5_000) {
+            runBlocking { fixture.repository.getProgress(watchKeyFromDetail(fixture.episode))?.positionMs } == 13_000L
+        }
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun offlinePopupReturnsToTheCachedEpisodeAndPausesInBackground() = withMiniFixture { fixture ->
+        compose.onNodeWithText("Play fixture download").performClick()
+        val session = fixture.awaitReady()
+        compose.runOnIdle { session.player.pause(); session.seekTo(6_000) }
+        compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+        assertOnlyVideoOutput(session.player, popup = true)
+        compose.onNodeWithTag("mini-player-body").performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
+        compose.onNodeWithText("Cached episode").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(fixture.downloadId, fixture.nav.currentBackStackEntry?.arguments?.getString("id"))
+            assertEquals(3, session.state.value.offlineKey?.episode)
+            assertEquals(6_000L, session.player.currentPosition)
+            assertFalse(session.player.playWhenReady)
+            assertEquals(1, fixture.downloadLoads.get())
+            assertEquals(0, fixture.resolves.get())
+        }
+        compose.onNodeWithContentDescription("Back").performClick()
+        miniControl("Play").performTouchInput { click(center) }
+        compose.waitUntil(5_000) { session.state.value.isPlaying }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertFalse(session.state.value.playWhenReady)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        compose.waitUntil(5_000) { session.state.value.isPlaying }
+        assertOnlyVideoOutput(session.player, popup = true)
+        assertEquals(1, fixture.downloadLoads.get())
+
+        compose.onNodeWithText("Open fixture series").performTouchInput { click(center) }
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        compose.runOnIdle { assertSame(session, fixture.sessions.active.value?.player) }
+        compose.onNode(hasContentDescription("Play") and !hasAnyAncestor(hasTestTag("mini-player"))).performClick()
+        val replacement = fixture.awaitReady()
+        compose.runOnIdle {
+            assertNotSame(session.player, replacement.player)
+            assertFalse(session.player.isPlaying)
+            assertEquals(1, fixture.resolves.get())
+        }
+        assertOnlyVideoOutput(replacement.player, popup = false)
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun mediaSessionSurvivesMiniBackgroundAndSystemPip() = withMiniFixture(backgroundPlayback = true) { fixture ->
+        val activity = compose.activity
+        assumeTrue(canEnterPip(activity))
+        compose.onNodeWithText("Open fixture series").performClick()
+        compose.onNodeWithContentDescription("Play").performClick()
+        val session = fixture.awaitReady()
+        compose.waitUntil(5_000) { session.state.value.isPlaying }
+        val controllerFuture = compose.runOnIdle {
+            val service = ComponentName(activity, BackgroundPlaybackService::class.java)
+            MediaController.Builder(activity.applicationContext, SessionToken(activity, service)).buildAsync()
+        }
+        try {
+            val controller = controllerFuture.get(5, TimeUnit.SECONDS)
+            compose.onNodeWithContentDescription("Open fullscreen player").performClick()
+            compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+            assertOnlyVideoOutput(session.player, popup = true)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            val backgroundPosition = session.state.value.positionMs
+            compose.waitUntil(5_000) { session.state.value.isPlaying && session.state.value.positionMs > backgroundPosition }
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            assertOnlyVideoOutput(session.player, popup = true)
+            compose.runOnIdle { assertTrue(controller.isConnected) }
+
+            miniControl("Open fullscreen player").performTouchInput { click(center) }
+            compose.onNodeWithContentDescription("System picture-in-picture").performClick()
+            compose.waitUntil(8_000) { compose.runOnUiThread { activity.isInPictureInPictureMode } }
+            compose.runOnUiThread {
+                val views = boundPlayerViews(session.player)
+                assertEquals(1, views.size)
+                assertSame(activity.window.decorView, views.single().rootView)
+                assertTrue(controller.isConnected)
+                assertTrue(session.player.isPlaying)
+            }
+            val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            val launch = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                "am start -W -f $launchFlags -n ${activity.componentName.flattenToShortString()}",
+            )
+            val launchOutput = ParcelFileDescriptor.AutoCloseInputStream(launch).bufferedReader().use { it.readText() }
+            assertFalse(launchOutput, launchOutput.contains("Error"))
+            compose.waitUntil(8_000) { compose.runOnUiThread { !activity.isInPictureInPictureMode } }
+            compose.onNodeWithTag("mini-player").assertDoesNotExist()
+            assertOnlyVideoOutput(session.player, popup = false)
+            compose.runOnIdle {
+                assertSame(session, fixture.sessions.active.value?.player)
+                assertEquals(1, fixture.resolves.get())
+                controller.stop()
+            }
+            compose.waitUntil(5_000) { fixture.sessions.active.value == null }
+            compose.onNodeWithTag("mini-player").assertDoesNotExist()
+        } finally {
+            compose.runOnUiThread { MediaController.releaseFuture(controllerFuture) }
+        }
+    }
+
+    private class MiniFixture(
+        val sessions: PlaybackSessionViewModel,
+        val repository: MovieRepository,
+        val episode: MovieDetail,
+        val downloadId: String,
+        val resolves: AtomicInteger,
+        val downloadLoads: AtomicInteger,
+    ) {
+        lateinit var nav: NavHostController
+        var language by mutableStateOf(AppLanguage.ENGLISH)
+        var fontScale by mutableFloatStateOf(1f)
+        var scrollPosition: () -> Int = { 0 }
+    }
+
+    private fun MiniFixture.awaitReady(): PlayerViewModel {
+        compose.waitUntil(15_000) { sessions.active.value?.player?.state?.value?.let { it.resolved != null && !it.buffering } == true }
+        return requireNotNull(sessions.active.value).player
+    }
+
+    private fun withMiniFixture(backgroundPlayback: Boolean = false, block: (MiniFixture) -> Unit) {
+        val context = compose.activity.applicationContext
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val movie = File.createTempFile("mini-player-", ".mp4", context.cacheDir)
+        movie.writeBytes(assets.open("mini-player-motion.mp4.b64").use { Base64.decode(it.readBytes(), Base64.DEFAULT) })
+        val series = MovieDetail(
+            slug = "fixture/series", title = "Fixture series", url = "https://fixture.test/series",
+            poster = null, backdrop = null, synopsis = "Local fixture", year = null, durationText = null,
+            durationMs = 24_000, rating = null, ratingCount = null, imdbId = null, quality = null,
+            countries = emptyList(), genres = emptyList(), directors = emptyList(), cast = emptyList(), translator = null,
+            published = null, uploaded = null, trailerUrl = null,
+            sources = listOf(StreamSource("Fixture", "Fixture", "https://fixture.test/embed", "https://fixture.test/embed", null, emptyList())),
+            subtitles = emptyList(), related = emptyList(),
+            series = SeriesInfo(currentSeason = 2, firstSlug = "fixture/episode-3", seriesSlug = "fixture/series",
+                seasons = listOf(SeriesSeason(2, listOf(SeriesEpisode(3, "Active episode", "fixture/episode-3"))))),
+        )
+        val episode = series.copy(slug = "fixture/episode-3", title = "Active episode", series = series.series?.copy(currentEpisode = 3))
+        val unrelated = series.copy(slug = "fixture/unrelated", title = "Unrelated title", series = null)
+        val details = listOf(series, episode, unrelated).associateBy(MovieDetail::slug)
+        val downloadId = "fixture/cached-episode"
+        val resolves = AtomicInteger()
+        val downloadLoads = AtomicInteger()
+        val catalog = object : CatalogDataSource {
+            override suspend fun detail(slugOrUrl: String, forceRefresh: Boolean) = details.getValue(slugOrUrl)
+            override suspend fun home(forceRefresh: Boolean): HomeData = error("Unused")
+            override suspend fun list(pathOrUrl: String, forceRefresh: Boolean): ListPage = error("Unused")
+            override suspend fun search(query: String, forceRefresh: Boolean): ListPage = error("Unused")
+        }
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val repository = MovieRepository({ catalog }, object : StreamProvider {
+            override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream {
+                resolves.incrementAndGet()
+                return ResolvedStream("Fixture", movie.toURI().toString(), "video/mp4", emptyMap(), emptyList(), "Fixture")
+            }
+        }, database, { "fixture" }, {}, offlinePlayback = { id ->
+            assertEquals(downloadId, id)
+            downloadLoads.incrementAndGet()
+            val key = watchKeyFromDetail(episode).copy(downloadId = id, title = "Cached episode")
+            val item = MediaItem.fromUri(Uri.fromFile(movie))
+            OfflinePlayback(key, item, { DefaultMediaSourceFactory(context).createMediaSource(item) },
+                OnlineSubtitleQuery("Cached episode", null, 2, 3, "en"))
+        })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = ViewModelStore()
+        try {
+            val fixture = compose.runOnUiThread {
+                val sessions = ViewModelProvider(store, viewModelFactory {
+                    PlaybackSessionViewModel { request, stop ->
+                        PlayerViewModel(context, repository, OkHttpClient(), scope, request.contentId, request.sourceIndex,
+                            autoPlay = false, offline = request.page is PlaybackPage.Download,
+                            playbackSettings = { PlaybackSettings(backgroundPlayback = backgroundPlayback) }, onSessionStop = stop)
+                    }
+                })[PlaybackSessionViewModel::class.java]
+                val fixture = MiniFixture(sessions, repository, episode, downloadId, resolves, downloadLoads)
+                compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                compose.activity.setContent {
+                    val density = LocalDensity.current.density
+                    AppLocale(fixture.language) { MoviRoTheme {
+                        CompositionLocalProvider(LocalDensity provides Density(density, fixture.fontScale)) {
+                            val nav = rememberNavController()
+                            SideEffect { fixture.nav = nav }
+                            PlaybackHost(nav, sessions, backgroundPlayback = backgroundPlayback,
+                                hasBottomBar = { it in setOf(Routes.HOME, Routes.SETTINGS, Routes.FAVORITE, Routes.DOWNLOADS) },
+                                bottomBar = { route ->
+                                    Column(Modifier.testTag("fixture-bottom-navigation")) {
+                                        MainNavigation(route) { navigateTab(nav, it) }
+                                    }
+                                },
+                            ) { playback ->
+                                composable(Routes.HOME) {
+                                    val scroll = rememberScrollState()
+                                    SideEffect { fixture.scrollPosition = { scroll.value } }
+                                    Column(Modifier.fillMaxSize().testTag("fixture-scroll").verticalScroll(scroll)) {
+                                        TextButton(onClick = { nav.navigate("detail/${Uri.encode(series.slug)}") }) { Text("Open fixture series") }
+                                        TextButton(onClick = { playback.openDownload(downloadId) }) { Text("Play fixture download") }
+                                        repeat(30) { Text("Fixture row $it", Modifier.heightIn(min = Space.target)) }
+                                    }
+                                }
+                                composable(Routes.SETTINGS) {
+                                    TextButton(onClick = { nav.navigate("detail/${Uri.encode(unrelated.slug)}") }) { Text("Open unrelated detail") }
+                                }
+                                composable(Routes.FAVORITE) { Text("Fixture library") }
+                                composable(Routes.DOWNLOADS) { Text("Fixture downloads") }
+                                composable(Routes.DETAIL, listOf(navArgument("slug") { type = NavType.StringType })) { entry ->
+                                    val detail = details.getValue(requireNotNull(entry.arguments?.getString("slug")))
+                                    val page = PlaybackPage.Detail(detail.slug)
+                                    DetailScreen(
+                                        DetailUiState(loading = false, detail = detail), false, { nav.popBackStack() },
+                                        onPlay = { _, _ -> playback.playInline(entry.id, page); playback.fullscreen() },
+                                        onInlinePlay = { playback.playInline(entry.id, page) },
+                                        onOpenEpisode = { playback.playInline(entry.id, page, episode = it) },
+                                        onMovieClick = {}, onToggleFavorite = {}, onRetry = {}, onRemoveHistory = {},
+                                        inlinePlayer = inlinePlayer(entry.id),
+                                    )
+                                }
+                            }
+                        }
+                    } }
+                }
+                fixture
+            }
+            block(fixture)
+        } finally {
+            compose.runOnUiThread { store.clear() }
+            scope.cancel()
+            database.close()
+            movie.delete()
+        }
+    }
+
+    private fun miniControl(label: String) = compose.onNode(hasContentDescription(label) and hasAnyAncestor(hasTestTag("mini-player")))
+
+    private fun assertMiniTouchTargets(vararg labels: String) {
+        val density = compose.activity.resources.displayMetrics.density
+        val target = with(Density(density)) { Space.target.roundToPx() }
+        val bounds = labels.map { boundsOnScreen(miniControl(it)) }.sortedBy { it.left }
+        assertTrue(bounds.all { it.width() >= target && it.height() >= target })
+        assertTrue(bounds.zipWithNext().all { (left, right) -> left.right <= right.left })
+    }
+
+    private fun boundsOnScreen(interaction: SemanticsNodeInteraction): Rect {
+        val node = interaction.fetchSemanticsNode()
+        return compose.runOnIdle {
+            val origin = node.positionOnScreen
+            val left = origin.x.roundToInt()
+            val top = origin.y.roundToInt()
+            Rect(left, top, left + node.size.width, top + node.size.height)
+        }
+    }
+
+    private fun assertPopupWithinSafeWindow(bounds: Rect) = compose.runOnIdle {
+        val decor = compose.activity.window.decorView
+        val insets = checkNotNull(ViewCompat.getRootWindowInsets(decor)).getInsetsIgnoringVisibility(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+        )
+        val location = IntArray(2).also(decor::getLocationOnScreen)
+        assertTrue("$bounds overlaps window insets $insets", bounds.left >= location[0] + insets.left &&
+            bounds.top >= location[1] + insets.top && bounds.right <= location[0] + decor.width - insets.right &&
+            bounds.bottom <= location[1] + decor.height - insets.bottom)
+    }
+
+    private fun assertOnlyVideoOutput(player: Player, popup: Boolean) = compose.runOnIdle {
+        val views = boundPlayerViews(player)
+        assertEquals(1, views.size)
+        assertEquals(popup, views.single().rootView !== compose.activity.window.decorView)
+    }
+
+    private fun boundPlayerViews(player: Player) = WindowInspector.getGlobalWindowViews().asSequence()
+        .flatMap(::playerViews).filter { it.player === player }.toList()
+
+    private fun playerViews(view: View): Sequence<PlayerView> = sequence {
+        if (view is PlayerView) yield(view)
+        if (view is ViewGroup) yieldAll(view.children.flatMap(::playerViews))
+    }
+
+    private fun miniFrameColor(): Int {
+        val bounds = boundsOnScreen(compose.onNodeWithTag("mini-player"))
+        val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        val color = screenshot.getPixel(bounds.centerX(), bounds.top + bounds.height() / 5)
+        screenshot.recycle()
+        return when {
+            Color.blue(color) > Color.red(color) + 45 -> 1
+            Color.red(color) > Color.blue(color) + 55 -> 2
+            else -> 0
         }
     }
 

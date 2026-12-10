@@ -20,6 +20,14 @@ internal object Stroke {
     val border = 1.dp
 }
 
+internal object MiniPlayerMetrics {
+    val width = 180.dp
+    val margin = Space.sm
+    val shadowPadding = Space.sm
+    val elevation = Space.sm
+    val controlBackground = Space.xl
+}
+
 internal val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(12.dp),
@@ -35,3 +43,4 @@ internal val CinemaGold = Color(0xFFFFD588)
 internal val CinemaControl = Color(0xD6243042)
 internal val CinemaAccent = Color(0xFFA6CEF8)
 internal const val PosterRatio = 2f / 3f
+internal const val VideoAspectRatio = 16f / 9f

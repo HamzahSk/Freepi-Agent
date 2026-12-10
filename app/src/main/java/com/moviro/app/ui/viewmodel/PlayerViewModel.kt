@@ -55,6 +55,7 @@ import com.moviro.app.ui.player.selectTextTrack
 import com.moviro.app.ui.player.validateForPlayback
 import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
+import com.moviro.app.ui.components.VideoOutput
 import com.moviro.app.ui.player.preferredTracks
 import com.moviro.app.ui.player.streamResolutionMessage
 import kotlinx.coroutines.CancellationException
@@ -106,6 +107,9 @@ data class PlayerUiState(
     val selectedAudioId: String? = null,
     val controlsVisible: Boolean = true,
     val offline: Boolean = false,
+    val contentId: String = "",
+    val offlineKey: WatchKey? = null,
+    val playWhenReady: Boolean = false,
 )
 
 class PlayerViewModel(
@@ -118,6 +122,7 @@ class PlayerViewModel(
     private val autoPlay: Boolean = true,
     private val offline: Boolean = false,
     private val playbackSettings: () -> PlaybackSettings = { PlaybackSettings() },
+    private val onSessionStop: (() -> Unit)? = null,
 ) : ViewModel() {
 
     private val appContext = context.applicationContext
@@ -132,6 +137,7 @@ class PlayerViewModel(
         .setWakeMode(if (playbackSettings().backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         .build()
 
+    internal val videoOutput = VideoOutput(player)
     private val backgroundSession = BackgroundPlaybackConnection(appContext, player, ::stopFromSession)
     private val playbackVisible = MutableStateFlow(true)
     private var resumeOnStart = false
@@ -148,7 +154,7 @@ class PlayerViewModel(
     private var playbackSources: (() -> List<MediaSource>)? = null
     private val desiredHeight get() = if (manualQuality) manualVideoHeight else streamDefaults.videoHeight
 
-    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offline))
+    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offline, contentId = slug))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var currentSlug = slug
@@ -159,6 +165,7 @@ class PlayerViewModel(
     private var resolveJob: Job? = null
     private var loadJob: Job? = null
     private var progressJob: Job? = null
+    private var foregroundJob: Job? = null
     private var resumePositionMs: Long = 0L
     private var resumeApplied = false
     private var playAfterPrepare = true
@@ -173,80 +180,82 @@ class PlayerViewModel(
     )
     internal val onlineSubtitleSearch = subtitleSearch.state
 
-    init {
-        player.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                val buffering = playbackState == Player.STATE_BUFFERING
-                _state.value = _state.value.copy(
-                    buffering = buffering,
-                    ended = playbackState == Player.STATE_ENDED,
-                )
-                if (playbackState == Player.STATE_READY) {
-                    subtitleAttachment?.let { pending ->
-                        val available = player.currentTracks.groups.any { group ->
-                            group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any {
-                                group.isTrackSupported(it) && group.getTrackFormat(it).id == ONLINE_SUBTITLE_TRACK_ID
-                            }
-                        }
-                        if (!available) {
-                            DiagnosticLog.record(DiagnosticArea.SUBTITLE, SubtitleOperationException("Online subtitle track was not available in Media3"))
-                            if (restoreSubtitleSource()) return
-                        }
-                        subtitleAttachment = null
-                        if (available && pending.save && manualSubtitle == ManualSubtitle.Online) saveOfflineSubtitle()
-                    }
-                    if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
-                        !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
-                    ) {
-                        handlePlaybackFailure(R.string.player_format_unsupported)
-                        if (_state.value.error != null) player.stop()
-                        return
-                    }
-                    lastPlaybackFailure = null
-                    val duration = player.duration.takeIf { it > 0 } ?: _state.value.durationMs
-                    if (!resumeApplied) {
-                        resumeApplied = true
-                        if (resumePositionMs > 0 && duration > 0 &&
-                            resumePositionMs < duration
-                        ) {
-                            player.seekTo(resumePositionMs)
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val buffering = playbackState == Player.STATE_BUFFERING
+            _state.value = _state.value.copy(
+                buffering = buffering,
+                ended = playbackState == Player.STATE_ENDED,
+            )
+            if (playbackState == Player.STATE_READY) {
+                subtitleAttachment?.let { pending ->
+                    val available = player.currentTracks.groups.any { group ->
+                        group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any {
+                            group.isTrackSupported(it) && group.getTrackFormat(it).id == ONLINE_SUBTITLE_TRACK_ID
                         }
                     }
-                    _state.value = _state.value.copy(
-                        durationMs = duration,
-                        positionMs = player.currentPosition,
-                    )
+                    if (!available) {
+                        DiagnosticLog.record(DiagnosticArea.SUBTITLE, SubtitleOperationException("Online subtitle track was not available in Media3"))
+                        if (restoreSubtitleSource()) return
+                    }
+                    subtitleAttachment = null
+                    if (available && pending.save && manualSubtitle == ManualSubtitle.Online) saveOfflineSubtitle()
                 }
-                if (playbackState == Player.STATE_ENDED) {
-                    saveProgress(force = true)
-                    backgroundSession.release()
-                }
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.value = _state.value.copy(isPlaying = isPlaying)
-                if (isPlaying) connectBackgroundSession()
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady) saveProgress(force = true)
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                if (restoreSubtitleSource()) {
-                    DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+                if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
+                    !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
+                ) {
+                    handlePlaybackFailure(R.string.player_format_unsupported)
+                    if (_state.value.error != null) player.stop()
                     return
                 }
-                DiagnosticLog.record(DiagnosticArea.PLAYBACK, error)
-                val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-                handlePlaybackFailure(error.playbackMessage(httpStatus))
+                lastPlaybackFailure = null
+                val duration = player.duration.takeIf { it > 0 } ?: _state.value.durationMs
+                if (!resumeApplied) {
+                    resumeApplied = true
+                    if (resumePositionMs > 0 && duration > 0 &&
+                        resumePositionMs < duration
+                    ) {
+                        player.seekTo(resumePositionMs)
+                    }
+                }
+                _state.value = _state.value.copy(
+                    durationMs = duration,
+                    positionMs = player.currentPosition,
+                )
             }
-
-            override fun onTracksChanged(tracks: Tracks) {
-                updateTracks(tracks)
+            if (playbackState == Player.STATE_ENDED) {
+                saveProgress(force = true)
+                backgroundSession.release()
             }
-        })
+        }
 
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.value = _state.value.copy(isPlaying = isPlaying)
+            if (isPlaying) connectBackgroundSession()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _state.value = _state.value.copy(playWhenReady = playWhenReady)
+            if (!playWhenReady) saveProgress(force = true)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (restoreSubtitleSource()) {
+                DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
+                return
+            }
+            DiagnosticLog.record(DiagnosticArea.PLAYBACK, error)
+            val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            handlePlaybackFailure(error.playbackMessage(httpStatus))
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            updateTracks(tracks)
+        }
+    }
+
+    init {
+        player.addListener(listener)
         startPositionTicker()
         if (autoPlay) start()
     }
@@ -298,7 +307,7 @@ class PlayerViewModel(
                     subtitleAttachment = SubtitleAttachment(null, manualSubtitle, save = false)
                     onlineSubtitle = saved
                 }
-                _state.value = _state.value.copy(title = key.title, loadingDetail = false, error = null,
+                _state.value = _state.value.copy(title = key.title, offlineKey = key, loadingDetail = false, error = null,
                     resolved = ResolvedStream("Offline", download.item.localConfiguration?.uri.toString(),
                         download.item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
                 resetSourceTracks()
@@ -346,6 +355,7 @@ class PlayerViewModel(
                 _state.value = _state.value.copy(
                     loadingDetail = false,
                     detail = detail, title = detail.title,
+                    contentId = key.id,
                     durationMs = detail.durationMs ?: 0L,
                 )
                 // Resolve the essential source while Room independently loads optional resume metadata.
@@ -639,6 +649,7 @@ class PlayerViewModel(
     }
 
     fun onPlaybackHidden(inBackground: Boolean) {
+        foregroundJob?.cancel()
         playbackVisible.value = false
         if (inBackground && playbackSettings().backgroundPlayback && backgroundSession.ongoing &&
             player.playWhenReady && player.playbackState in setOf(Player.STATE_READY, Player.STATE_BUFFERING)
@@ -656,12 +667,15 @@ class PlayerViewModel(
         player.pause()
     }
 
-    suspend fun onPlaybackVisible() {
-        syncProgressOnStart()
-        playbackVisible.value = true
-        if (resumeOnStart && player.currentMediaItem != null) player.play()
-        resumeOnStart = false
-        connectBackgroundSession()
+    fun onPlaybackVisible() {
+        if (foregroundJob?.isActive == true) return
+        foregroundJob = viewModelScope.launch {
+            syncProgressOnStart()
+            playbackVisible.value = true
+            if (resumeOnStart && player.currentMediaItem != null) player.play()
+            resumeOnStart = false
+            connectBackgroundSession()
+        }
     }
 
     private fun connectBackgroundSession() {
@@ -671,7 +685,19 @@ class PlayerViewModel(
         }
     }
 
+    internal fun backgroundPlaybackChanged() {
+        if (playbackSettings().backgroundPlayback) connectBackgroundSession()
+        else {
+            backgroundSession.release()
+            player.setWakeMode(C.WAKE_MODE_NONE)
+        }
+    }
+
     private fun stopFromSession() {
+        if (onSessionStop != null) {
+            onSessionStop.invoke()
+            return
+        }
         subtitleSearch.close()
         resumeOnStart = false
         playAfterPrepare = false
@@ -891,7 +917,7 @@ class PlayerViewModel(
     }
 
     fun openEpisode(episodeSlug: String) {
-        if (episodeSlug == _state.value.detail?.slug) return
+        if (offline || episodeSlug == _state.value.contentId && _state.value.started) return
         if (!_state.value.started) streamDefaults = playbackSettings()
         saveProgress(force = true)
         watchKey = null
@@ -908,7 +934,7 @@ class PlayerViewModel(
         player.clearMediaItems()
         resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, false)
         playAfterPrepare = true
-        _state.value = PlayerUiState(started = true, speed = _state.value.speed, resizeMode = _state.value.resizeMode)
+        _state.value = PlayerUiState(started = true, speed = _state.value.speed, resizeMode = _state.value.resizeMode, contentId = episodeSlug)
         load(0, episodeSlug)
     }
 
@@ -921,6 +947,8 @@ class PlayerViewModel(
         resolveJob?.cancel()
         subtitleSearch.close()
         backgroundSession.release()
+        videoOutput.close()
+        player.removeListener(listener)
         player.release()
         super.onCleared()
     }

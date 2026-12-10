@@ -185,8 +185,12 @@
     <string name="player_unlock">Buka kunci layar</string>
     <string name="player_open_fullscreen">Buka pemutar layar penuh</string>
     <string name="player_exit_fullscreen">Keluar dari layar penuh</string>
+    <string name="player_minimize">Perkecil di MoviRo</string>
+    <string name="player_mini_details">Buka detail judul yang diputar</string>
+    <string name="player_mini_close">Tutup pemutar mini dan hentikan pemutaran</string>
+    <string name="player_mini_controls">Kontrol pemutar mini</string>
     <string name="player_rotation">Rotasi: %1$s</string>
-    <string name="player_pip">Pemutar jendela mengambang</string>
+    <string name="player_pip">Picture-in-picture sistem</string>
     <string name="rotation_landscape">Lanskap</string>
     <string name="rotation_portrait">Potret</string>
     <string name="resize_fit">Sesuaikan</string>

@@ -25,7 +25,7 @@ enum class AudioCodec(val mimeType: String?) {
 enum class SubtitleMode { AUTOMATIC, OFF, PREFERRED_LANGUAGE }
 
 data class PlaybackSettings(
-    val autoPlayInline: Boolean = true,
+    val autoPlayInline: Boolean = false,
     val backgroundPlayback: Boolean = false,
     val videoHeight: Int? = null,
     val videoCodec: VideoCodec = VideoCodec.AUTOMATIC,
@@ -39,7 +39,7 @@ class PlaybackPreferences(context: Context) {
         .getSharedPreferences("playback_preferences", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
         PlaybackSettings(
-            autoPlayInline = preferences.getBoolean("auto_play_inline", true),
+            autoPlayInline = preferences.getBoolean("auto_play_inline", false),
             backgroundPlayback = preferences.getBoolean("background_playback", false),
             videoHeight = preferences.getInt("video_height", 0).takeIf { it in videoHeights },
             videoCodec = VideoCodec.entries.firstOrNull { it.name == preferences.getString("video_codec", null) }
