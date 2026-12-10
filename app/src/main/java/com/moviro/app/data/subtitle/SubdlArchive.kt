@@ -3,9 +3,6 @@ package com.moviro.app.data.subtitle
 import com.moviro.app.data.remote.SubtitleOperationException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipInputStream
 
 /** No archive paths are written to disk; all entries count toward the expansion budget. */
@@ -41,12 +38,5 @@ internal fun extractSubdlArchive(bytes: ByteArray): ByteArray {
     }
     // Multiple episode/release files need a file picker; do not silently choose the wrong one.
     if (candidates.size != 1) throw SubtitleOperationException("Expected one SubRip file in archive")
-    val raw = candidates.single()
-    val text = try {
-        Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw)).toString()
-    } catch (_: CharacterCodingException) {
-        String(raw, charset("windows-1252"))
-    }
-    return text.toByteArray(Charsets.UTF_8).also(::requireSubRip)
+    return normalizeSubRip(candidates.single())
 }

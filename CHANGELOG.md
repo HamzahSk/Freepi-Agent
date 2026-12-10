@@ -54,6 +54,13 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Transfer video aktif tidak dibatasi durasi total. Jeda koneksi, pembatalan,
+  dan batas waktu penyiapan unduhan kini dibedakan. DNS terenkripsi punya
+  waktu respons lebih longgar tanpa beralih diam-diam ke DNS sistem.
+- Pencarian dan pengambilan subtitle memberi waktu untuk beberapa permintaan.
+  SubRip UTF-16 dan Windows-1252 dapat dibaca; subtitle online dikenali oleh
+  pemutar dan trek sebelumnya dipulihkan tanpa peringatan palsu jika pemasangan gagal.
+
 - Pencarian subtitle online kini memakai parser dan alur unduhan SubDL dari
   `subdl-toolkit.js`, termasuk pencocokan judul, musim/episode, bahasa, serta
   ekstraksi arsip SubRip di memori tanpa bergantung pada ekstensi subtitle.

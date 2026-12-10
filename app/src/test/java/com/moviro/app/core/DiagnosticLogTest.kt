@@ -1,5 +1,6 @@
 package com.moviro.app.core
 
+import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
 import org.junit.Assert.assertEquals
@@ -10,6 +11,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.Instant
 
 class DiagnosticLogTest {
@@ -67,5 +69,19 @@ class DiagnosticLogTest {
         assertEquals(setOf("moviro.log", "moviro.log.1", "moviro.log.2"), logs.map { it.name }.toSet())
         assertTrue(logs.all { it.length() <= 140 })
         assertTrue(File(external, "logs/moviro.log").readText().startsWith(timestamp.plusSeconds(19).toString()))
+    }
+
+    @Test fun `timeout diagnostics keep only operation host and DNS provider`() {
+        val external = temp.newFolder("external")
+        val files = DiagnosticFiles({ external }, { error("No fallback expected") })
+        val secretUrl = "https://fixture.test/track.srt?token=fixture-secret"
+        val error = SocketTimeoutException(secretUrl)
+        files.append(timestamp, DiagnosticArea.SUBTITLE_DOWNLOAD, error, NetworkDiagnostic("fixture.test", DnsProvider.QUAD9))
+        files.append(timestamp, DiagnosticArea.SUBTITLE_DOWNLOAD, error, NetworkDiagnostic(secretUrl, DnsProvider.QUAD9))
+        val log = File(external, "logs/moviro.log").readText()
+        assertTrue(log.contains("SUBTITLE_DOWNLOAD host=fixture.test dns=QUAD9"))
+        assertTrue(log.contains("SUBTITLE_DOWNLOAD host=[redacted] dns=QUAD9"))
+        assertFalse(log.contains("fixture-secret"))
+        assertFalse(log.contains("track.srt"))
     }
 }

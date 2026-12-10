@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.moviro.app.data.model.*
-import com.moviro.app.data.remote.NetworkTimeoutException
+import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.error
@@ -39,7 +39,7 @@ class CsCatalogDataSource(
 
     private suspend fun <T : Any> call(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         withTimeoutOrNull(90_000) { block() }
-            ?: throw NetworkTimeoutException()
+            ?: throw SourceOperationTimeoutException()
     }
 
     private suspend fun provider(pluginId: String, name: String?): MainAPI {
@@ -473,6 +473,6 @@ class CsCatalogDataSource(
         }
     } catch (error: TimeoutCancellationException) {
         currentCoroutineContext().ensureActive()
-        throw NetworkTimeoutException(error)
+        throw SourceOperationTimeoutException()
     }
 }

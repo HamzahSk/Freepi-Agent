@@ -16,7 +16,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.StreamSource
-import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.scrape.StreamResponseValidator
 import com.moviro.app.data.scrape.mp4Fixture
 import com.moviro.app.data.remote.StreamResolutionException
@@ -250,7 +250,7 @@ class CsStreamTest {
         }
     }
 
-    @Test fun resolutionDeadlineReportsNetworkFailureWithoutSwallowingCallerCancellation(): Unit = runBlocking {
+    @Test fun resolutionDeadlineReportsOperationLimitWithoutSwallowingCallerCancellation(): Unit = runBlocking {
         val provider = object : MainAPI() {
             override var name = "A"
             override suspend fun loadLinks(
@@ -262,7 +262,7 @@ class CsStreamTest {
         }
         val catalog = catalog(provider)
         val failure = runCatching { catalog.resolve(detail(), source()) }.exceptionOrNull()
-        assertTrue(failure is NetworkUnavailableException)
+        assertTrue(failure is SourceOperationTimeoutException)
         val cancelled = runCatching { withTimeout(0) { catalog.resolve(detail(), source()) } }.exceptionOrNull()
         assertTrue(cancelled is CancellationException)
     }

@@ -9,9 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.network.diagnosticArea
 import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.SourceException
@@ -36,7 +38,7 @@ suspend fun downloadChoices(http: OkHttpClient, stream: ResolvedStream): List<Do
         throw StreamFailure.OFFLINE_FORMAT.error()
     }
     suspend fun parse(url: String): androidx.media3.exoplayer.hls.playlist.HlsPlaylist = try {
-        val request = Request.Builder().url(requireMediaUrl(url)).apply {
+        val request = Request.Builder().url(requireMediaUrl(url)).diagnosticArea(DiagnosticArea.DOWNLOAD_PREPARE).apply {
             stream.headers.forEach { (name, value) -> header(name, value) }
         }.build()
         http.readResponse(request) { response ->

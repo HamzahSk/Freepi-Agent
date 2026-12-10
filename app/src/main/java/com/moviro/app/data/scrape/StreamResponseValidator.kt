@@ -10,6 +10,7 @@ import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
 import com.moviro.app.data.remote.error
@@ -190,7 +191,7 @@ internal fun preferredStreamFailure(failures: List<SourceException>): SourceExce
     val primary = failures.minByOrNull { error ->
         when {
             error.hasDnsProviderFailure() || error.isTlsFailure() || error.isNetworkTimeout() -> 0
-            error.transportFailure() != null || error is AccessBlockedException -> 1
+            error.transportFailure() != null || error is AccessBlockedException || error is SourceOperationTimeoutException -> 1
             error is StreamResolutionException && error.reason != StreamFailure.NO_LINKS -> 2
             else -> 3
         }

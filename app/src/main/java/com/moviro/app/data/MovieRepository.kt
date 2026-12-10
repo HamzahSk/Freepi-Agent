@@ -32,11 +32,12 @@ import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.NetworkUnavailableException
-import com.moviro.app.data.remote.NetworkTimeoutException
 import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.SubtitleProviderUnavailableException
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.cancellationCause
 import com.moviro.app.data.remote.error
 import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.scrape.CatalogDataSource
@@ -54,6 +55,7 @@ import com.moviro.app.data.subtitle.SubtitleSearchHit
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,9 +94,9 @@ class MovieRepository(
 
     internal suspend fun searchSubtitles(slug: String, query: OnlineSubtitleQuery): List<SubtitleSearchHit> = subtitleNetworkOperation {
         val subtitles = onlineSubtitles ?: throw SubtitleProviderUnavailableException()
-        val provider = withTimeoutOrNull(15_000L) {
+        val provider = withTimeoutOrNull(45_000L) {
             findSubtitleProvider(slug) ?: throw SubtitleProviderUnavailableException()
-        } ?: throw NetworkTimeoutException()
+        } ?: throw SourceOperationTimeoutException()
         requireActive(provider)
         subtitles.search(provider, query).map { SubtitleSearchHit(it, provider) }.also { requireActive(provider) }
     }
@@ -117,6 +119,8 @@ class MovieRepository(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            ensureActive()
+            error.cancellationCause()?.let { throw it }
             if (!hasNetwork()) throw NetworkUnavailableException(cause = error)
             throw error
         }
@@ -130,9 +134,9 @@ class MovieRepository(
         val failures = mutableListOf<SourceException>()
         detail.sources.take(MAX_STREAM_PROBES).flatMap { source ->
             try {
-                withTimeoutOrNull(12_000L) {
+                withTimeoutOrNull(45_000L) {
                     streamCandidates(detail, source).map { DownloadCandidate(it, source) }
-                } ?: throw NetworkTimeoutException()
+                } ?: throw SourceOperationTimeoutException()
             } catch (error: SourceException) {
                 failures += error
                 emptyList()
@@ -147,7 +151,7 @@ class MovieRepository(
                     val stream = resolve(detail, entry.source.copy(candidate = entry.candidate))
                     findDownloadChoices(stream).ifEmpty { throw StreamFailure.OFFLINE_FORMAT.error() }
                 }
-            } ?: throw NetworkTimeoutException()
+            } ?: throw SourceOperationTimeoutException()
         }
 
     internal suspend fun queueDownload(detail: MovieDetail, stream: ResolvedStream) = enqueueDownload(detail, stream)

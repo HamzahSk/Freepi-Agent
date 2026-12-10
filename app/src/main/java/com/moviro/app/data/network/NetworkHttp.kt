@@ -2,7 +2,9 @@ package com.moviro.app.data.network
 
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.NetworkDiagnostic
 import com.moviro.app.data.remote.DnsResolutionException
+import com.moviro.app.data.remote.isNetworkTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -15,15 +17,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Dns
+import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocketListener
 import okhttp3.dnsoverhttps.DnsOverHttps
+import java.io.IOException
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -58,6 +63,8 @@ internal class NetworkHttp(
     private var activePolicy: Policy? = null
     private val template = OkHttpClient.Builder()
         .addInterceptor(userAgent)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
         .build()
     val client: OkHttpClient = SwitchingClient { policy().client }
@@ -78,7 +85,7 @@ internal class NetworkHttp(
         val checked = policy()
         if (checked.selection.dnsRevision != revision) return null
         val operation = checked.beginLookup()
-        val result = withTimeoutOrNull(12_000L) {
+        val result = withTimeoutOrNull(24_000L) {
             suspendCancellableCoroutine { continuation ->
                 val work = checkScope.launch {
                     try {
@@ -94,7 +101,7 @@ internal class NetworkHttp(
             }
         } ?: Result.failure(checked.dnsError(false, SocketTimeoutException("DNS check timed out")))
         coroutineContext.ensureActive()
-        if (!checked.completeLookup(operation, result.exceptionOrNull() as? DnsResolutionException)) return null
+        if (!checked.completeLookup(operation, host, result.exceptionOrNull() as? DnsResolutionException)) return null
         return result
     }
 
@@ -103,23 +110,27 @@ internal class NetworkHttp(
         private var startedLookup = 0L
         private var completedLookup = 0L
         private val resolver by lazy {
-            if (provider == DnsProvider.SYSTEM) systemDns else resolverFor(provider,
+            if (provider == DnsProvider.SYSTEM) systemDns else resolverFor(
+                provider,
                 template.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool()).dns(systemDns)
-                    .callTimeout(10, TimeUnit.SECONDS).followRedirects(false).build())
+                    .connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
+                    .followRedirects(false).eventListener(timeoutListener(provider, DiagnosticArea.NETWORK_SETTINGS)).build(),
+            )
         }
-        val client: OkHttpClient = template.newBuilder().connectionPool(ConnectionPool()).dns(::lookup).build()
+        val client: OkHttpClient = template.newBuilder().connectionPool(ConnectionPool()).dns(::lookup)
+            .eventListener(timeoutListener(provider, DiagnosticArea.NETWORK_HTTP)).build()
 
         fun matches(settings: NetworkSettings) = provider == settings.dnsProvider && selection.dnsRevision == settings.dnsRevision
 
         fun beginLookup(): Long = synchronized(lock) { ++startedLookup }
 
-        fun completeLookup(operation: Long, error: DnsResolutionException?): Boolean = synchronized(lock) {
+        fun completeLookup(operation: Long, host: String, error: DnsResolutionException?): Boolean = synchronized(lock) {
             if (activePolicy !== this || !matches(settings()) || operation < completedLookup) return@synchronized false
             completedLookup = operation
             failure.value = error
             if (error != null) {
                 val stage = if (error.initializing) "CREATE" else "LOOKUP"
-                DiagnosticLog.record(DiagnosticArea.valueOf("${provider.name}_DNS_$stage"), error)
+                DiagnosticLog.record(DiagnosticArea.valueOf("${provider.name}_DNS_$stage"), error, NetworkDiagnostic(host, provider))
             }
             true
         }
@@ -127,9 +138,9 @@ internal class NetworkHttp(
         private fun lookup(hostname: String): List<InetAddress> {
             val operation = beginLookup()
             return try {
-                resolve(hostname).also { completeLookup(operation, null) }
+                resolve(hostname).also { completeLookup(operation, hostname, null) }
             } catch (error: DnsResolutionException) {
-                completeLookup(operation, error)
+                completeLookup(operation, hostname, error)
                 throw error
             }
         }
@@ -175,6 +186,23 @@ internal fun OkHttpClient.withNetworkOptions(configure: OkHttpClient.Builder.() 
                 configured = base to it
             }
         }
+    }
+}
+
+internal fun OkHttpClient.forMediaTransfer(area: DiagnosticArea): Call.Factory {
+    val client = withNetworkOptions {
+        callTimeout(0, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+    }
+    return Call.Factory { request -> client.newCall(request.newBuilder().diagnosticArea(area).build()) }
+}
+
+internal fun Request.Builder.diagnosticArea(area: DiagnosticArea): Request.Builder = tag(DiagnosticArea::class.java, area)
+
+private fun timeoutListener(provider: DnsProvider, defaultArea: DiagnosticArea): EventListener = object : EventListener() {
+    override fun callFailed(call: Call, ioe: IOException) {
+        if (!ioe.isNetworkTimeout()) return
+        val request = call.request()
+        DiagnosticLog.record(request.tag(DiagnosticArea::class.java) ?: defaultArea, ioe, NetworkDiagnostic(request.url.host, provider))
     }
 }
 

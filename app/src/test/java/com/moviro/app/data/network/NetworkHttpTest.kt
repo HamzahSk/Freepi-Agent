@@ -1,6 +1,8 @@
 package com.moviro.app.data.network
 
+import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.data.remote.DnsResolutionException
+import com.moviro.app.data.remote.isNetworkTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -17,6 +19,8 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Dns
+import okhttp3.EventListener
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -24,6 +28,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
+import okio.Buffer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +38,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
@@ -41,6 +48,60 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class NetworkHttpTest {
+    @Test fun `media download keeps reading past the short call limit`() = runBlocking {
+        MockWebServer().use { server ->
+            val bytes = ByteArray(256 * 1024) { it.toByte() }
+            repeat(2) {
+                server.enqueue(MockResponse().setBody(Buffer().write(bytes)).throttleBody(64 * 1024L, 200, TimeUnit.MILLISECONDS))
+            }
+            val shared = NetworkHttp({ NetworkSettings() }).client.withNetworkOptions { callTimeout(300, TimeUnit.MILLISECONDS) }
+            val request = Request.Builder().url(server.url("/video.mp4")).build()
+            val shortFailure = runCatching { shared.readResponse(request) { it.body.bytes() } }.exceptionOrNull()
+            assertTrue(shortFailure?.isNetworkTimeout() == true)
+
+            val transfer = shared.forMediaTransfer(DiagnosticArea.DOWNLOAD).newCall(request)
+            assertEquals(0L, transfer.timeout().timeoutNanos())
+            assertEquals(DiagnosticArea.DOWNLOAD, transfer.request().tag(DiagnosticArea::class.java))
+            val downloaded = transfer.execute().use { it.body.bytes() }
+            assertArrayEquals(bytes, downloaded)
+        }
+    }
+
+    @Test fun `a stalled response body still produces a socket timeout without a total deadline`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("response").setBodyDelay(1, TimeUnit.SECONDS))
+            val client = OkHttpClient.Builder().readTimeout(250, TimeUnit.MILLISECONDS).build()
+            val request = Request.Builder().url(server.url("/")).build()
+            val failure = runCatching { client.readResponse(request) { it.body.string() } }.exceptionOrNull()
+            assertTrue(failure is SocketTimeoutException)
+            assertTrue(failure!!.isNetworkTimeout())
+        }
+    }
+
+    @Test fun `cancelling while reading a response body cancels the call without a timeout`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("response").setBodyDelay(1, TimeUnit.SECONDS))
+            val readingBody = CompletableDeferred<Unit>()
+            val cancelledCall = CompletableDeferred<Unit>()
+            val client = OkHttpClient.Builder().eventListener(object : EventListener() {
+                override fun canceled(call: Call) { cancelledCall.complete(Unit) }
+            }).build()
+            val request = Request.Builder().url(server.url("/")).build()
+            val reading = async {
+                client.readResponse(request) { response ->
+                    readingBody.complete(Unit)
+                    response.body.string()
+                }
+            }
+            withTimeout(5_000) { readingBody.await() }
+            reading.cancel()
+            withTimeout(5_000) { cancelledCall.await() }
+            val failure = runCatching { reading.await() }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+            assertFalse(failure!!.isNetworkTimeout())
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test fun `checks are dispatched and typed failures can be retried after rapid changes`() = runTest {
         var settings = NetworkSettings()
@@ -48,7 +109,11 @@ class NetworkHttpTest {
         var created = 0
         var lookups = 0
         val refused = UnknownHostException("Fixture lookup failed")
-        val network = NetworkHttp({ settings }, Dns { listOf(loopback) }, StandardTestDispatcher(testScheduler)) { _, _ ->
+        val systemDns = Dns { listOf(loopback) }
+        val network = NetworkHttp({ settings }, systemDns, StandardTestDispatcher(testScheduler)) { _, client ->
+            assertEquals(20_000, client.callTimeoutMillis)
+            assertFalse(client.followRedirects)
+            assertSame(systemDns, client.dns)
             if (created++ == 0) throw IllegalStateException("Fixture resolver creation failed")
             Dns { if (lookups++ == 0) throw refused else listOf(loopback) }
         }

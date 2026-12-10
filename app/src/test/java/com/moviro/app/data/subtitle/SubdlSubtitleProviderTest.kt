@@ -1,10 +1,19 @@
 package com.moviro.app.data.subtitle
 
 import com.moviro.app.data.remote.SubtitleOperationException
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import okio.Buffer
 import org.jsoup.Jsoup
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -43,6 +52,47 @@ class SubdlSubtitleProviderTest {
         assertTrue(SubdlParser.seasonUrl(doc, 2)!!.endsWith("/second-season"))
         assertTrue(SubdlParser.seasonUrl(doc, 0)!!.endsWith("/special-season"))
         assertNull(SubdlParser.seasonUrl(doc, 5))
+    }
+
+    @Test fun `slow pages search through a same-host redirect and download a UTF-16 archive`() = runBlocking {
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val trust = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        MockWebServer().use { server ->
+            server.useHttps(serverTls.sslSocketFactory(), false)
+            val budgets = CopyOnWriteArrayList<Long>()
+            val client = OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager)
+                .addInterceptor { chain ->
+                    budgets.add(TimeUnit.NANOSECONDS.toSeconds(chain.call().timeout().timeoutNanos()))
+                    val request = chain.request()
+                    chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
+                }.build()
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/search/canonical").setBody("Redirect"))
+            server.enqueue(MockResponse().setBody("<a href='/subtitle/sd123/fixture'><h3>Fixture (2024)</h3></a>")
+                .setBodyDelay(100, TimeUnit.MILLISECONDS))
+            server.enqueue(MockResponse().setBody("""
+                <div data-language-name="Indonesian" data-language="indonesian"></div>
+                <li data-n-id="abcdefgh"><h4>Fixture release</h4></li>
+            """.trimIndent()))
+            server.enqueue(MockResponse().setBody("<a href='https://dl.subdl.com/subtitle/123-456'>Download</a>"))
+            val archive = zip("release.srt" to srt.decodeToString().toByteArray(Charsets.UTF_16))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/zip").setBody(Buffer().write(archive))
+                .setBodyDelay(100, TimeUnit.MILLISECONDS))
+
+            val provider = SubdlSubtitleProvider(client)
+            val service = OnlineSubtitles(client)
+            val item = service.search(provider, OnlineSubtitleQuery("Fixture", languageCode = "id")).single()
+            assertEquals("abcdefgh", item.id)
+            assertArrayEquals(srt, service.download(provider, item).bytes)
+            assertEquals(listOf(30L, 30L, 30L, 30L, 60L), budgets.toList())
+            assertEquals(listOf("/search/Fixture", "/search/canonical", "/subtitle/sd123/fixture", "/s/info/abcdefgh", "/subtitle/123-456"),
+                List(5) { server.takeRequest(1, TimeUnit.SECONDS)?.path })
+
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://other.test/invalid"))
+            val failure = runCatching { provider.searchSubtitles(OnlineSubtitleQuery("Fixture")) }.exceptionOrNull()
+            assertTrue(failure is SubtitleOperationException)
+            assertEquals(6, server.requestCount)
+        }
     }
 
     @Test fun `zip is extracted in memory and rejects ambiguous paths and oversized entries`() {

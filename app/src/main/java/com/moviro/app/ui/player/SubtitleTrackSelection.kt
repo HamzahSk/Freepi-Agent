@@ -11,6 +11,9 @@ import com.moviro.app.data.subtitle.SubtitleLanguage
 
 internal const val ONLINE_SUBTITLE_TRACK_ID = "moviro-external-subtitle"
 internal const val SOURCE_SUBTITLE_TRACK_PREFIX = "moviro-source-subtitle:"
+private val MERGED_TRACK_ID_PREFIX = Regex("^(?:[0-9]+:)+")
+
+internal fun Format.subtitleTrackId(): String? = id?.replaceFirst(MERGED_TRACK_ID_PREFIX, "")
 
 internal sealed interface ManualSubtitle {
     data object Off : ManualSubtitle
@@ -53,5 +56,5 @@ internal fun selectTextTrack(
 
 private data class TextTrack(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)
-    val online get() = format.id == ONLINE_SUBTITLE_TRACK_ID
+    val online get() = format.subtitleTrackId() == ONLINE_SUBTITLE_TRACK_ID
 }

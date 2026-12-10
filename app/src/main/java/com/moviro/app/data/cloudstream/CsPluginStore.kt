@@ -4,7 +4,7 @@ import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.remote.HttpResponseException
-import com.moviro.app.data.remote.NetworkTimeoutException
+import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.transportFailure
 
@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import com.moviro.app.data.network.diagnosticArea
 import com.moviro.app.data.network.withNetworkOptions
 import okhttp3.Request
 import org.json.JSONArray
@@ -163,7 +164,7 @@ class CsPluginStore(
                 repeat(list.length()) { index -> combined.put(list.getJSONObject(index)) }
             }
             VerifiedRegistry(combined.toString(), parse(combined))
-        } ?: throw NetworkTimeoutException()
+        } ?: throw SourceOperationTimeoutException()
     } catch (error: CancellationException) {
         throw error
     } catch (error: IOException) {
@@ -283,7 +284,7 @@ class CsPluginStore(
 
     private suspend fun fetch(url: String, limit: Long): ByteArray {
         coroutineContext.ensureActive()
-        return http.readResponse(Request.Builder().url(https(url)).build()) { response ->
+        return http.readResponse(Request.Builder().url(https(url)).diagnosticArea(DiagnosticArea.EXTENSIONS).build()) { response ->
             if (!response.isSuccessful) throw HttpResponseException(response.code)
             require(response.request.url.isHttps)
             require(response.body.contentLength() <= limit)

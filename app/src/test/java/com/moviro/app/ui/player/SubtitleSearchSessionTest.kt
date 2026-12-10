@@ -108,6 +108,29 @@ class SubtitleSearchSessionTest {
         assertTrue(attachments.isEmpty())
     }
 
+    @Test fun `valid subtitle blocked by playback state remains retryable without a load failure`() = runTest {
+        var playbackReady = false
+        val sourceTracks = listOf(original)
+        val attached = mutableListOf<DownloadedSubtitle>()
+        val session = SubtitleSearchSession(this, { _, _ -> listOf(hit) }, {
+            DownloadedSubtitle(it.result, byteArrayOf(1))
+        }, { _, subtitle -> playbackReady && attachFixtureSubtitle(sourceTracks, attached, subtitle) })
+        session.open("episode", query)
+        session.submit()
+        advanceUntilIdle()
+        session.select(hit)
+        advanceUntilIdle()
+        assertEquals(R.string.subtitle_attach_unavailable, session.state.value?.downloadError)
+        assertEquals(hit, session.state.value?.failedDownload)
+        assertTrue(attached.isEmpty())
+
+        playbackReady = true
+        session.select(hit)
+        advanceUntilIdle()
+        assertNull(session.state.value)
+        assertEquals(listOf(result), attached.map { it.result })
+    }
+
     @Test fun `opening and reopening are passive and rapid submits share one search`() = runTest {
         var requests = 0
         val session = SubtitleSearchSession(this, { identity, request ->

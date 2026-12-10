@@ -7,6 +7,7 @@ import com.moviro.app.core.userMessage
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
 import com.moviro.app.data.remote.dnsProviderFailure
+import com.moviro.app.data.remote.isNetworkTimeout
 import com.moviro.app.data.remote.isTlsFailure
 import com.moviro.app.data.remote.mediaHttpFailure
 
@@ -19,11 +20,11 @@ internal fun streamResolutionMessage(failure: Throwable, @StringRes playbackFail
 
 @StringRes
 internal fun PlaybackException.playbackMessage(httpStatus: Int?): Int =
-    if (isTlsFailure() || dnsProviderFailure() != null) userMessage() else playbackErrorMessage(errorCode, httpStatus)
+    if (isTlsFailure() || dnsProviderFailure() != null || isNetworkTimeout()) userMessage() else playbackErrorMessage(errorCode, httpStatus)
 
 @StringRes
 internal fun playbackErrorMessage(errorCode: Int, httpStatus: Int? = null): Int = when (errorCode) {
-    PlaybackException.ERROR_CODE_TIMEOUT,
+    PlaybackException.ERROR_CODE_TIMEOUT -> R.string.error_operation_timeout
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> R.string.error_network_timeout
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> R.string.error_network
 

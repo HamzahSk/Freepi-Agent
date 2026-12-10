@@ -1,16 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: e1bed9b2987fe2457423961e5b875b0b9f0810e39f851e27a0fd15b81363b3e0
-Session ID: 01a25d07-6346-7140-aed5-bfbff18816c7
-Resume tag: <codex: 01a25d07-6346-7140-aed5-bfbff18816c7>
+Prompt hash: 0f23a46de9173257e31643f28b7da91fc951114d2fddcdd589d7b8e03d5f772a
+Session ID: 01a25d50-71de-79c2-b511-f2a90417c811
+Resume tag: <codex: 01a25d50-71de-79c2-b511-f2a90417c811>
 Last status: completed
 
 Final Codex response:
-MoviRo kini punya **Mini Player berupa popup video 180 dp, 16:9** yang bisa digeser tanpa menghalangi interaksi dengan halaman di belakangnya. Inline, mini, dan layar penuh memakai sesi pemutaran yang sama, sehingga posisi dan status jeda tetap terjaga.
+Audit riwayat tidak menemukan regresi batas 45 detik pada transfer video: unduhan sudah berjalan tanpa batas total. Batas yang terlalu pendek ada pada penyiapan unduhan dan operasi subtitle.
 
-Ketuk video untuk kembali ke detail episode aktif, atau ketuk tombol layar penuh untuk langsung membuka pemutar. Menutup popup menghentikan sesi dan menyimpan progres. Untuk unduhan, popup kembali ke detail lokal tanpa akses jaringan.
+- **Jaringan dan unduhan:** `app/src/main/java/com/moviro/app/data/network/NetworkHttp.kt:192` memisahkan profil transfer dari request pendek. Penyiapan unduhan kini mendapat 45 detik per sumber, bukan 12. Pembatalan dan stream yang ditutup tidak lagi dilaporkan sebagai timeout jaringan.
+- **Subtitle:** `app/src/main/java/com/moviro/app/data/subtitle/OnlineSubtitles.kt:28` memberi waktu lebih longgar dan mendukung SubRip UTF-16 serta Windows-1252. `app/src/main/java/com/moviro/app/ui/viewmodel/PlayerViewModel.kt:193` mengenali ID trek Media3 dan memulihkan pilihan sebelumnya tanpa notice palsu jika pemasangan gagal.
+- Validasi HTTPS, hash, dan integritas ekstensi tetap berlaku. Diagnostik mencatat operasi, host, dan penyedia DNS tanpa URL lengkap atau token. Perubahan dicatat di `CHANGELOG.md:57`.
 
-- **File utama:** `MiniPlayerPopup.kt:80`, `PlaybackHost.kt:114`, dan `PlaybackSessionViewModel.kt:26`.
-- **Verifikasi:** build APK debug dan APK instrumentasi berhasil; lint selesai tanpa error. **130 tes unit dan 6 tes emulator Android 15 lulus**, termasuk video bergerak di popup, drag, offline, latar belakang, dan PiP. Dua tes subtitle lama masih timeout; keduanya juga gagal pada baseline sebelum perubahan.
-- **Rekaman emulator (29 detik):** `/home/runner/work/_temp/moviro-mini-player.mp4`. Pengujian memakai video lokal, bukan provider live atau perangkat fisik.
+**Verifikasi:** 142 tes unit lulus. APK debug dan APK instrumentasi berhasil dibangun; `lintDebug` melaporkan 0 error dan 69 peringatan.
+
+**Batasan:** Tes instrumentasi dan playback langsung belum dijalankan karena tidak ada perangkat atau emulator terhubung. `npm test` untuk integrasi ekstensi terhalang karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia.

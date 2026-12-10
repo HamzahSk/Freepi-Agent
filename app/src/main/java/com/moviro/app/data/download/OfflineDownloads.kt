@@ -37,11 +37,13 @@ import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.local.watchKeyFromDownloadMetadata
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.network.forMediaTransfer
 import java.io.File
 import java.util.Locale
 
 @UnstableApi
 class OfflineDownloads(private val context: Context, private val http: OkHttpClient, private val appScope: CoroutineScope) {
+    private val transferCalls = http.forMediaTransfer(DiagnosticArea.DOWNLOAD)
     private val privateContext = object : ContextWrapper(context) {
         override fun openOrCreateDatabase(name: String, mode: Int, factory: android.database.sqlite.SQLiteDatabase.CursorFactory?): android.database.sqlite.SQLiteDatabase =
             android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name), factory)
@@ -63,7 +65,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         val headers = metadata.getJSONObject("headers").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
         val public = mirror(request)
         val upstream = androidx.media3.datasource.DataSource.Factory {
-            val delegate = OkHttpDataSource.Factory(http).setDefaultRequestProperties(headers).createDataSource()
+            val delegate = OkHttpDataSource.Factory(transferCalls).setDefaultRequestProperties(headers).createDataSource()
             object : androidx.media3.datasource.DataSource by delegate {
                 override fun open(spec: androidx.media3.datasource.DataSpec): Long {
                     try { public.register(spec.key ?: spec.uri.toString()) }

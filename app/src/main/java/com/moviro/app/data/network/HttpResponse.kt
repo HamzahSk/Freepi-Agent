@@ -13,15 +13,18 @@ internal suspend fun <T> OkHttpClient.readResponse(request: Request, read: (Resp
         val call = newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) = continuation.resumeWith(Result.failure(e))
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWith(Result.failure(e))
+            }
 
             override fun onResponse(call: Call, response: Response) {
-                val result = try {
-                    response.use { if (!continuation.isActive) return else Result.success(read(it)) }
-                } catch (error: Exception) {
-                    Result.failure(error)
+                val result = runCatching {
+                    response.use {
+                        if (!continuation.isActive) return
+                        read(it)
+                    }
                 }
-                continuation.resumeWith(result)
+                if (continuation.isActive) continuation.resumeWith(result)
             }
         })
     }

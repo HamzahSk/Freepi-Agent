@@ -26,6 +26,7 @@
     <string name="error_blocked">Sumber ini sementara memblokir permintaan. Coba sumber lain.</string>
     <string name="error_network">Periksa koneksi internet lalu coba lagi.</string>
     <string name="error_network_timeout">Waktu koneksi habis. Coba lagi.</string>
+    <string name="error_operation_timeout">Operasi terlalu lama. Coba lagi.</string>
     <string name="error_tls">Koneksi aman tidak dapat diverifikasi. Periksa tanggal dan waktu perangkat atau hubungi pengelola sumber atau repositori.</string>
     <string name="error_http">Server tidak dapat menyediakan data yang diminta. Coba lagi atau pilih sumber lain.</string>
     <string name="error_dns_init">Penyedia DNS yang dipilih gagal dimulai. Coba lagi atau pilih DNS sistem di Pengaturan Jaringan.</string>
@@ -228,6 +229,7 @@
     <string name="subtitle_downloading">Memuat subtitle yang dipilih…</string>
     <string name="subtitle_search_failed">Pencarian subtitle gagal. Coba lagi.</string>
     <string name="subtitle_load_failed">Subtitle ini gagal dimuat. Trek subtitle lain tidak berubah.</string>
+    <string name="subtitle_attach_unavailable">Subtitle ini belum bisa dipasang dalam kondisi pemutaran saat ini.</string>
     <string name="subtitle_no_results">Subtitle tidak ditemukan. Coba judul atau bahasa lain.</string>
     <string name="subtitle_season_episode">Musim %1$d · Episode %2$d</string>
     <string name="subtitle_season">Musim %1$d</string>

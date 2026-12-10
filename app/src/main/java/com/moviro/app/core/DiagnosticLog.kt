@@ -1,5 +1,6 @@
 package com.moviro.app.core
 
+import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.StreamResolutionException
@@ -13,9 +14,12 @@ import java.util.concurrent.TimeUnit
 
 internal enum class DiagnosticArea {
     STARTUP, CATALOG, EXTENSIONS, STREAM, PLAYBACK, WATCH_PROGRESS, DOWNLOAD, SUBTITLE, NETWORK_SETTINGS, CRASH,
+    NETWORK_HTTP, DOWNLOAD_PREPARE, SUBTITLE_SEARCH, SUBTITLE_LOOKUP, SUBTITLE_DOWNLOAD,
     SYSTEM_DNS_CREATE, SYSTEM_DNS_LOOKUP, CLOUDFLARE_DNS_CREATE, CLOUDFLARE_DNS_LOOKUP, GOOGLE_DNS_CREATE, GOOGLE_DNS_LOOKUP,
     ADGUARD_DNS_CREATE, ADGUARD_DNS_LOOKUP, QUAD9_DNS_CREATE, QUAD9_DNS_LOOKUP,
 }
+
+internal data class NetworkDiagnostic(val host: String, val provider: DnsProvider)
 
 internal object DiagnosticLog {
     @Volatile private var writer: DiagnosticWriter? = null
@@ -35,8 +39,8 @@ internal object DiagnosticLog {
         }
     }
 
-    fun record(area: DiagnosticArea, error: Throwable) {
-        if (error !is CancellationException) writer?.record(area, error)
+    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null) {
+        if (error !is CancellationException) writer?.record(area, error, network)
     }
 }
 
@@ -46,11 +50,11 @@ private class DiagnosticWriter(private val files: DiagnosticFiles) {
         { task -> Thread(task, "moviro-diagnostics").apply { isDaemon = true } },
     )
 
-    fun record(area: DiagnosticArea, error: Throwable, fatal: Boolean = false) {
+    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, fatal: Boolean = false) {
         runCatching {
             val timestamp = Instant.now()
             if (fatal) worker.queue.clear()
-            val pending = worker.submit { files.append(timestamp, area, error) }
+            val pending = worker.submit { files.append(timestamp, area, error, network) }
             if (fatal) {
                 try {
                     pending.get(150, TimeUnit.MILLISECONDS)
@@ -68,8 +72,8 @@ internal class DiagnosticFiles(
     private val maxBytes: Int = 128 * 1024,
 ) {
     @Synchronized
-    fun append(timestamp: Instant, area: DiagnosticArea, error: Throwable) {
-        val entry = format(timestamp, area, error).encodeToByteArray().let { bytes ->
+    fun append(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null) {
+        val entry = format(timestamp, area, error, network).encodeToByteArray().let { bytes ->
             if (bytes.size <= maxBytes) bytes else bytes.copyOfRange(0, maxBytes - 1) + '\n'.code.toByte()
         }
         if (!tryWrite(external, entry)) tryWrite(internalRoot, entry)
@@ -98,8 +102,12 @@ internal class DiagnosticFiles(
         log.appendBytes(entry)
     }
 
-    private fun format(timestamp: Instant, area: DiagnosticArea, error: Throwable): String = buildString {
+    private fun format(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic?): String = buildString {
         append(timestamp).append(' ').append(area.name)
+        if (network != null) {
+            append(" host=").append(network.host.takeIf(HOST::matches) ?: "[redacted]")
+                .append(" dns=").append(network.provider.name)
+        }
         generateSequence(error) { it.cause }.take(4).forEachIndexed { depth, cause ->
             append(if (depth == 0) ' ' else '\n').append(identifier(cause.javaClass.name))
             appendDetails(cause)
@@ -131,5 +139,6 @@ internal class DiagnosticFiles(
 
     private companion object {
         val IDENTIFIER = Regex("[A-Za-z0-9_.$<>-]+")
+        val HOST = Regex("[A-Za-z0-9.:-]{1,253}")
     }
 }

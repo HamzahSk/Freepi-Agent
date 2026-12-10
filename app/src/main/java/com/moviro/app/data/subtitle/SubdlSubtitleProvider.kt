@@ -1,5 +1,7 @@
 package com.moviro.app.data.subtitle
 
+import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.data.network.diagnosticArea
 import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.network.withNetworkOptions
 import com.moviro.app.data.remote.AccessBlockedException
@@ -20,13 +22,14 @@ import java.util.concurrent.TimeUnit
  */
 internal class SubdlSubtitleProvider(http: OkHttpClient) : OnlineSubtitleProvider {
     private val client = http.withNetworkOptions {
-        callTimeout(6, TimeUnit.SECONDS)
+        callTimeout(30, TimeUnit.SECONDS)
+        readTimeout(20, TimeUnit.SECONDS)
         followRedirects(false)
         followSslRedirects(false)
     }
 
     override suspend fun searchSubtitles(query: OnlineSubtitleQuery): List<OnlineSubtitleResult> {
-        val search = page(SITE.newBuilder().addPathSegment("search").addPathSegment(query.title).build())
+        val search = page(SITE.newBuilder().addPathSegment("search").addPathSegment(query.title).build(), DiagnosticArea.SUBTITLE_SEARCH)
         val titles = SubdlParser.titles(search)
             .filter { query.season == null && query.episode == null || it.type != "movie" }
             .sortedByDescending { title ->
@@ -36,10 +39,10 @@ internal class SubdlSubtitleProvider(http: OkHttpClient) : OnlineSubtitleProvide
         val results = mutableListOf<OnlineSubtitleResult>()
         for (title in titles) {
             currentCoroutineContext().ensureActive()
-            var listing = page(checkedUrl(title.url))
+            var listing = page(checkedUrl(title.url), DiagnosticArea.SUBTITLE_SEARCH)
             if (query.season != null && SubdlParser.season(listing) != query.season) {
                 val seasonUrl = SubdlParser.seasonUrl(listing, query.season) ?: continue
-                listing = page(checkedUrl(seasonUrl))
+                listing = page(checkedUrl(seasonUrl), DiagnosticArea.SUBTITLE_SEARCH)
             }
             results += SubdlParser.rows(listing, query)
             if (results.size >= 50) break
@@ -50,7 +53,7 @@ internal class SubdlSubtitleProvider(http: OkHttpClient) : OnlineSubtitleProvide
     override suspend fun subtitleFile(id: String): OnlineSubtitleFile {
         // IDs are the toolkit's /s/info/{n_id} identity, never an arbitrary URL.
         if (!Regex("[A-Za-z0-9]{8,14}").matches(id)) throw SubtitleOperationException("Invalid SubDL ID")
-        val info = page(SITE.newBuilder().addPathSegment("s").addPathSegment("info").addPathSegment(id).build())
+        val info = page(SITE.newBuilder().addPathSegment("s").addPathSegment("info").addPathSegment(id).build(), DiagnosticArea.SUBTITLE_LOOKUP)
         val url = info.select("a[href]").asSequence().mapNotNull { anchor ->
             runCatching { anchor.absUrl("href").toHttpUrl() }.getOrNull()
         }.firstOrNull { it.isHttps && it.host == "dl.subdl.com" && it.port == 443 &&
@@ -61,11 +64,11 @@ internal class SubdlSubtitleProvider(http: OkHttpClient) : OnlineSubtitleProvide
         return OnlineSubtitleFile(url.toString(), archiveAllowed = true)
     }
 
-    private suspend fun page(initial: HttpUrl): Document {
+    private suspend fun page(initial: HttpUrl, area: DiagnosticArea): Document {
         var url = initial
         repeat(3) {
             currentCoroutineContext().ensureActive()
-            val response = client.readResponse(Request.Builder().url(url).build()) { response ->
+            val response = client.readResponse(Request.Builder().url(url).diagnosticArea(area).build()) { response ->
                 if (response.code in setOf(301, 302, 303, 307, 308)) {
                     return@readResponse response.header("Location")?.let { location ->
                         url.resolve(location)?.let { checkedUrl(it.toString()) }

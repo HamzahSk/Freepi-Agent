@@ -52,6 +52,7 @@ import com.moviro.app.ui.player.ONLINE_SUBTITLE_TRACK_ID
 import com.moviro.app.ui.player.SOURCE_SUBTITLE_TRACK_PREFIX
 import com.moviro.app.ui.player.mediaSource
 import com.moviro.app.ui.player.selectTextTrack
+import com.moviro.app.ui.player.subtitleTrackId
 import com.moviro.app.ui.player.validateForPlayback
 import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
@@ -70,7 +71,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
+import okhttp3.Call
 
 data class VideoQuality(val label: String, val height: Int)
 
@@ -115,7 +116,7 @@ data class PlayerUiState(
 class PlayerViewModel(
     context: Context,
     private val repository: MovieRepository,
-    private val okHttpClient: OkHttpClient,
+    private val okHttpClient: Call.Factory,
     private val appScope: CoroutineScope,
     private val slug: String,
     initialSourceIndex: Int,
@@ -191,12 +192,13 @@ class PlayerViewModel(
                 subtitleAttachment?.let { pending ->
                     val available = player.currentTracks.groups.any { group ->
                         group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any {
-                            group.isTrackSupported(it) && group.getTrackFormat(it).id == ONLINE_SUBTITLE_TRACK_ID
+                            group.isTrackSupported(it) && group.getTrackFormat(it).subtitleTrackId() == ONLINE_SUBTITLE_TRACK_ID
                         }
                     }
                     if (!available) {
                         DiagnosticLog.record(DiagnosticArea.SUBTITLE, SubtitleOperationException("Online subtitle track was not available in Media3"))
                         if (restoreSubtitleSource()) return
+                        _state.value = _state.value.copy(subtitleNotice = R.string.subtitle_load_failed)
                     }
                     subtitleAttachment = null
                     if (available && pending.save && manualSubtitle == ManualSubtitle.Online) saveOfflineSubtitle()
@@ -416,6 +418,7 @@ class PlayerViewModel(
             qualities = emptyList(),
             subtitleOptions = emptyList(),
             selectedSubtitleId = null,
+            subtitleNotice = null,
             audioWarning = null, audioOptions = emptyList(), selectedAudioId = null,
         )
         resolveJob = viewModelScope.launch {
@@ -547,9 +550,10 @@ class PlayerViewModel(
             if (group.type == C.TRACK_TYPE_TEXT || group.type == C.TRACK_TYPE_AUDIO) {
                 for (i in 0 until group.length) if (group.isTrackSupported(i)) {
                     val format = group.getTrackFormat(i)
+                    val trackId = format.subtitleTrackId()
                     val origin = when {
-                        format.id == ONLINE_SUBTITLE_TRACK_ID -> SubtitleOrigin.ONLINE
-                        format.id?.startsWith(SOURCE_SUBTITLE_TRACK_PREFIX) == true -> SubtitleOrigin.SOURCE
+                        trackId == ONLINE_SUBTITLE_TRACK_ID -> SubtitleOrigin.ONLINE
+                        trackId?.startsWith(SOURCE_SUBTITLE_TRACK_PREFIX) == true -> SubtitleOrigin.SOURCE
                         else -> SubtitleOrigin.MEDIA
                     }
                     val option = SubtitleOption("$groupIndex:$i", format.label ?: format.language, i + 1, origin)
@@ -793,7 +797,7 @@ class PlayerViewModel(
             val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return
             if (group.type != C.TRACK_TYPE_TEXT || trackIndex !in 0 until group.length || !group.isTrackSupported(trackIndex)) return
             val format = group.getTrackFormat(trackIndex)
-            if (format.id == ONLINE_SUBTITLE_TRACK_ID) ManualSubtitle.Online
+            if (format.subtitleTrackId() == ONLINE_SUBTITLE_TRACK_ID) ManualSubtitle.Online
             else ManualSubtitle.Track(format, group.mediaTrackGroup.id, trackIndex)
         }
         subtitleSearch.close()
@@ -842,13 +846,14 @@ class PlayerViewModel(
             onlineSubtitle = subtitle
             manualSubtitle = ManualSubtitle.Online
             subtitleAttachment = previous
+            _state.value = current.copy(subtitleNotice = null)
             prepareMedia(position, keepPlaying)
             true
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
-            restoreSubtitleSource(position, keepPlaying, showNotice = false)
+            restoreSubtitleSource(position, keepPlaying)
             false
         }
     }
@@ -863,14 +868,12 @@ class PlayerViewModel(
     private fun restoreSubtitleSource(
         position: Long = player.currentPosition,
         shouldPlay: Boolean = player.playWhenReady,
-        showNotice: Boolean = true,
     ): Boolean {
         if (subtitleAttachment == null) return false
         if (playbackSources == null) return false
         rollbackSubtitleAttachment()
         return try {
             prepareMedia(position, shouldPlay)
-            if (showNotice) _state.value = _state.value.copy(subtitleNotice = R.string.subtitle_load_failed)
             true
         } catch (error: CancellationException) {
             throw error

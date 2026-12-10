@@ -1,8 +1,10 @@
 package com.moviro.app.data.remote
 
 import com.moviro.app.data.network.DnsProvider
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
@@ -17,6 +19,8 @@ open class NetworkUnavailableException(message: String = "No internet connection
 
 internal class NetworkTimeoutException(cause: Throwable? = null) :
     NetworkUnavailableException("Network operation timed out", cause)
+
+internal class SourceOperationTimeoutException : SourceException("Source operation exceeded its time budget")
 
 internal class TlsVerificationException(cause: Throwable) : SourceException("Could not verify a secure connection", cause)
 
@@ -41,15 +45,23 @@ internal fun Throwable.isTlsFailure(): Boolean = causes().any { error ->
 private fun Throwable.isCertificateError(): Boolean = this is TlsVerificationException || this is SSLHandshakeException ||
     this is SSLPeerUnverifiedException || this is CertificateException || this is CertPathValidatorException
 
-internal fun Throwable.isNetworkTimeout(): Boolean = causes().any { it is NetworkTimeoutException || it is InterruptedIOException }
+internal fun Throwable.cancellationCause(): CancellationException? = causes().filterIsInstance<CancellationException>().firstOrNull()
 
-internal fun Exception.transportFailure(): SourceException? = when {
-    hasDnsProviderFailure() -> if (this is NetworkUnavailableException) this else NetworkUnavailableException(cause = this)
-    isTlsFailure() -> if (this is TlsVerificationException) this else TlsVerificationException(this)
-    isNetworkTimeout() -> if (this is NetworkTimeoutException) this else NetworkTimeoutException(this)
-    this is NetworkUnavailableException -> this
-    causes().any { it is IOException || it is NetworkUnavailableException } -> NetworkUnavailableException(cause = this)
-    else -> null
+internal fun Throwable.isNetworkTimeout(): Boolean = cancellationCause() == null && causes().any { error ->
+    error is NetworkTimeoutException || error is SocketTimeoutException ||
+        (error.javaClass == InterruptedIOException::class.java && error.message == "timeout")
+}
+
+internal fun Exception.transportFailure(): SourceException? {
+    cancellationCause()?.let { throw it }
+    return when {
+        hasDnsProviderFailure() -> if (this is NetworkUnavailableException) this else NetworkUnavailableException(cause = this)
+        isTlsFailure() -> if (this is TlsVerificationException) this else TlsVerificationException(this)
+        isNetworkTimeout() -> if (this is NetworkTimeoutException) this else NetworkTimeoutException(this)
+        this is NetworkUnavailableException -> this
+        causes().any { it is IOException || it is NetworkUnavailableException } -> NetworkUnavailableException(cause = this)
+        else -> null
+    }
 }
 
 class AccessBlockedException(

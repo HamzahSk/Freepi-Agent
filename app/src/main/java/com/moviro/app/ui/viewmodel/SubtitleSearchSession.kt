@@ -89,7 +89,7 @@ internal class SubtitleSearchSession(
                 ensureActive()
                 if (mutableState.value !== request) return@launch
                 if (attach(current.content, subtitle)) mutableState.value = null
-                else mutableState.value = request.copy(downloadingId = null, downloadError = R.string.subtitle_load_failed, failedDownload = result)
+                else mutableState.value = request.copy(downloadingId = null, downloadError = R.string.subtitle_attach_unavailable, failedDownload = result)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

@@ -7,8 +7,10 @@ import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.cancellationCause
 import com.moviro.app.data.remote.dnsProviderFailure
 import com.moviro.app.data.remote.isNetworkTimeout
 import com.moviro.app.data.remote.isTlsFailure
@@ -17,6 +19,7 @@ import java.io.IOException
 
 @StringRes
 fun Throwable.userMessage(): Int {
+    cancellationCause()?.let { throw it }
     val dnsFailure = dnsProviderFailure()
     return when {
         this is AdultExtensionBlockedException -> R.string.error_adult_extension_blocked
@@ -24,6 +27,7 @@ fun Throwable.userMessage(): Int {
         dnsFailure?.initializing == true -> R.string.error_dns_init
         dnsFailure != null -> R.string.error_dns_lookup
         isNetworkTimeout() -> R.string.error_network_timeout
+        this is SourceOperationTimeoutException -> R.string.error_operation_timeout
         this is AccessBlockedException -> if (httpStatus != null) R.string.error_stream_denied else R.string.error_blocked
         this is HttpResponseException -> R.string.error_http
         this is StreamResolutionException -> when (reason) {

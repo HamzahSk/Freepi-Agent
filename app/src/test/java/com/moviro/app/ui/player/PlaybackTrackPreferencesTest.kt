@@ -44,10 +44,17 @@ class PlaybackTrackPreferencesTest {
 
     private val english = Format.Builder().setSampleMimeType(MimeTypes.TEXT_VTT).setLanguage("en-US").setLabel("English").build()
     private val indonesian = Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("in-ID").build()
-    private val online = indonesian.buildUpon().setId(ONLINE_SUBTITLE_TRACK_ID).build()
+    private val online = indonesian.buildUpon().setId("2:$ONLINE_SUBTITLE_TRACK_ID").build()
     private val sourceGroup = TrackGroup("source", english)
     private val preferredGroup = TrackGroup("source-preferred", indonesian)
     private val onlineGroup = TrackGroup("online", online)
+
+    @Test fun recognizesSubtitleIdsFromNestedMedia3Sources() {
+        val sourceId = "${SOURCE_SUBTITLE_TRACK_PREFIX}0"
+        assertEquals(sourceId, english.buildUpon().setId("0:1:$sourceId").build().subtitleTrackId())
+        assertEquals(ONLINE_SUBTITLE_TRACK_ID, online.subtitleTrackId())
+        assertEquals("other:$ONLINE_SUBTITLE_TRACK_ID", english.buildUpon().setId("other:$ONLINE_SUBTITLE_TRACK_ID").build().subtitleTrackId())
+    }
 
     private fun textTracks(includeOnline: Boolean, supportIndonesian: Boolean = true): Tracks = Tracks(buildList {
         if (includeOnline) add(Tracks.Group(onlineGroup, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(false)))

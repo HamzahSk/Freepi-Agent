@@ -23,7 +23,7 @@ import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.network.NetworkHttp
 import com.moviro.app.data.network.NetworkPreferences
 import com.moviro.app.data.network.NetworkSettings
-import com.moviro.app.data.network.withNetworkOptions
+import com.moviro.app.data.network.forMediaTransfer
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.scrape.StreamResponseValidator
@@ -34,7 +34,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttp
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Manual dependency container (small app, no DI framework required).
@@ -51,11 +50,9 @@ class AppContainer(application: Application) {
     internal val imageCache = ImageCacheCoordinator()
     internal val dnsFailure = networkHttp.dnsFailure
     internal val http = networkHttp.client
-    val playerHttpClient = http.withNetworkOptions {
-        callTimeout(0, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-    }
+    val playerHttpClient = http.forMediaTransfer(DiagnosticArea.PLAYBACK)
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    val downloads by lazy { com.moviro.app.data.download.OfflineDownloads(application, playerHttpClient, appScope) }
+    val downloads by lazy { com.moviro.app.data.download.OfflineDownloads(application, http, appScope) }
     val appearance = com.moviro.app.data.AppearancePreferences(application)
     val playback = PlaybackPreferences(application)
     private val sourceSelection = SourceSelection(application)
@@ -99,7 +96,7 @@ class AppContainer(application: Application) {
             imageCacheRevision = imageCache.revisions,
             hasNetwork = ::hasNetwork,
             offlinePlayback = { downloads.playback(it) },
-            findDownloadChoices = { com.moviro.app.data.download.downloadChoices(playerHttpClient, it) },
+            findDownloadChoices = { com.moviro.app.data.download.downloadChoices(http, it) },
             enqueueDownload = { detail, stream -> downloads.enqueue(detail, stream) },
             clearImageCache = {
                 imageCache.clear {
