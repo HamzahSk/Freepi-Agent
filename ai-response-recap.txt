@@ -1,18 +1,17 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 0f23a46de9173257e31643f28b7da91fc951114d2fddcdd589d7b8e03d5f772a
-Session ID: 01a25d50-71de-79c2-b511-f2a90417c811
-Resume tag: <codex: 01a25d50-71de-79c2-b511-f2a90417c811>
+Prompt hash: ecc210ddd98431b8108f152001fd079aa78f74c2b094211573e965d8ffe066c9
+Session ID: 01a260ba-ca34-7982-a5dd-e3a6e2715f4c
+Resume tag: <codex: 01a260ba-ca34-7982-a5dd-e3a6e2715f4c>
 Last status: completed
 
 Final Codex response:
-Audit riwayat tidak menemukan regresi batas 45 detik pada transfer video: unduhan sudah berjalan tanpa batas total. Batas yang terlalu pendek ada pada penyiapan unduhan dan operasi subtitle.
+- **Crash donasi:** DEX terverifikasi menunjuk ke `AppCompatActivity` yang tidak tersedia di host lama. Dependensi ditambahkan di `app/build.gradle.kts:125`, dan kelasnya terkonfirmasi di APK debug serta release. Bundle persis yang memicu crash di perangkat belum diketahui.
+- **Detail katalog:** `app/src/main/java/com/moviro/app/data/MovieRepository.kt:279` membedakan identitas tidak valid, ekstensi tidak tersedia, respons kosong, dan kegagalan jaringan atau provider. Autoplay menunggu detail berhasil; tombol **Coba lagi** tetap memuat ulang. Respons kosong dari provider tidak dianggap sukses.
+- **Stream dan unduhan:** `app/src/main/java/com/moviro/app/data/remote/PlayerMetadata.kt:80` kini menerima MP4 valid dengan padding sebelum `ftyp`. Tes regresi memastikan HTML, JSON, media terpotong, manifest rusak, dan DRM pada manifest tetap ditolak. Penyebab dua `INVALID_MEDIA` di log asli belum terbukti.
+- **Diagnostik:** `app/src/main/java/com/moviro/app/core/DiagnosticLog.kt:31` mencatat tahap, kategori, status HTTP, dan MIME yang aman tanpa menulis URL, kredensial, atau isi respons. Pencatatan ganda pada jalur detail dan persiapan unduhan dikurangi.
 
-- **Jaringan dan unduhan:** `app/src/main/java/com/moviro/app/data/network/NetworkHttp.kt:192` memisahkan profil transfer dari request pendek. Penyiapan unduhan kini mendapat 45 detik per sumber, bukan 12. Pembatalan dan stream yang ditutup tidak lagi dilaporkan sebagai timeout jaringan.
-- **Subtitle:** `app/src/main/java/com/moviro/app/data/subtitle/OnlineSubtitles.kt:28` memberi waktu lebih longgar dan mendukung SubRip UTF-16 serta Windows-1252. `app/src/main/java/com/moviro/app/ui/viewmodel/PlayerViewModel.kt:193` mengenali ID trek Media3 dan memulihkan pilihan sebelumnya tanpa notice palsu jika pemasangan gagal.
-- Validasi HTTPS, hash, dan integritas ekstensi tetap berlaku. Diagnostik mencatat operasi, host, dan penyedia DNS tanpa URL lengkap atau token. Perubahan dicatat di `CHANGELOG.md:57`.
+**Verifikasi:** 74 tes terfokus dan 152 tes unit penuh lulus. Build debug, APK instrumentasi, dan release universal lulus. Tanpa perangkat terhubung, instrumentasi belum dijalankan dan crash asli maupun playback live belum direproduksi. `npm test --prefix tools/extension-integration` terblokir karena fixture lama `app/src/test/resources/extensions/REVISION` tidak ada.
 
-**Verifikasi:** 142 tes unit lulus. APK debug dan APK instrumentasi berhasil dibangun; `lintDebug` melaporkan 0 error dan 69 peringatan.
-
-**Batasan:** Tes instrumentasi dan playback langsung belum dijalankan karena tidak ada perangkat atau emulator terhubung. `npm test` untuk integrasi ekstensi terhalang karena fixture `app/src/test/resources/extensions/REVISION` tidak tersedia.
+Bukti dan perintah verifikasi dicatat di `docs/LOG_REGRESSION_2026-12-10.md:1`.

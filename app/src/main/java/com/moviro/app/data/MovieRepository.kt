@@ -4,6 +4,9 @@ import androidx.room.withTransaction
 import com.moviro.app.core.CacheGeneration
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.DiagnosticOperation
+import com.moviro.app.core.DiagnosticStage
+import com.moviro.app.core.SourceDiagnostic
 import com.moviro.app.core.TtlCache
 import com.moviro.app.core.SingleFlight
 import com.moviro.app.data.cloudstream.CsIdentity
@@ -31,6 +34,8 @@ import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.remote.CatalogDetailException
+import com.moviro.app.data.remote.DetailFailure
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SourceOperationTimeoutException
@@ -55,6 +60,7 @@ import com.moviro.app.data.subtitle.SubtitleSearchHit
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,7 +83,7 @@ class MovieRepository(
     private val database: AppDatabase,
     private val selectedSource: () -> String,
     private val storeSelectedSource: (String) -> Unit,
-    private val identitySource: (String) -> String? = { null },
+    private val catalogIdentity: (String) -> CsIdentity? = CsIdentity.Companion::parseSafe,
     private val pluginRuntime: CsPluginRuntime? = null,
     private val clearImageCache: suspend () -> Unit = {},
     subtitleHttp: OkHttpClient? = null,
@@ -130,12 +136,14 @@ class MovieRepository(
 
     internal suspend fun saveDownloadSubtitle(playback: OfflinePlayback, subtitle: DownloadedSubtitle) = playback.saveSubtitle(subtitle)
 
-    internal suspend fun downloadCandidates(detail: MovieDetail): List<DownloadCandidate> = sourceOperation(DiagnosticArea.DOWNLOAD) {
+    internal suspend fun downloadCandidates(detail: MovieDetail): List<DownloadCandidate> = sourceOperation(
+        DiagnosticArea.DOWNLOAD, detailDiagnostic(detail.slug, DiagnosticOperation.DOWNLOAD_CANDIDATES),
+    ) {
         val failures = mutableListOf<SourceException>()
         detail.sources.take(MAX_STREAM_PROBES).flatMap { source ->
             try {
                 withTimeoutOrNull(45_000L) {
-                    streamCandidates(detail, source).map { DownloadCandidate(it, source) }
+                    loadStreamCandidates(detail, source).map { DownloadCandidate(it, source) }
                 } ?: throw SourceOperationTimeoutException()
             } catch (error: SourceException) {
                 failures += error
@@ -145,10 +153,10 @@ class MovieRepository(
     }
 
     internal suspend fun downloadChoices(detail: MovieDetail, candidates: List<DownloadCandidate>): List<DownloadChoice> =
-        sourceOperation(DiagnosticArea.DOWNLOAD) {
+        sourceOperation(DiagnosticArea.DOWNLOAD, detailDiagnostic(detail.slug, DiagnosticOperation.DOWNLOAD_CHOICES)) {
             withTimeoutOrNull(90_000L) {
                 firstUsableStream(candidates) { entry ->
-                    val stream = resolve(detail, entry.source.copy(candidate = entry.candidate))
+                    val stream = resolveStream(detail, entry.source.copy(candidate = entry.candidate))
                     findDownloadChoices(stream).ifEmpty { throw StreamFailure.OFFLINE_FORMAT.error() }
                 }
             } ?: throw SourceOperationTimeoutException()
@@ -240,7 +248,7 @@ class MovieRepository(
     /** Load an opaque provider route; its embedded source wins over global selection. */
     suspend fun list(pathOrUrl: String, forceRefresh: Boolean = false): ListPage {
         val generation = catalogGeneration.current
-        val source = identitySource(pathOrUrl) ?: selectedSourceId
+        val source = catalogIdentity(pathOrUrl)?.plugin ?: selectedSourceId
         requireCatalogContentAllowed(source, forceRefresh)
         val key = CatalogKey(generation, "$source:$pathOrUrl")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
@@ -269,15 +277,23 @@ class MovieRepository(
     }
 
     suspend fun detail(slugOrUrl: String, forceRefresh: Boolean = false): MovieDetail {
+        currentCoroutineContext().ensureActive()
         val generation = catalogGeneration.current
-        val source = identitySource(slugOrUrl) ?: selectedSourceId
-        requireCatalogContentAllowed(source, forceRefresh)
-        val url = slugOrUrl
-        val key = CatalogKey(generation, "$source:$url")
-        if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return it }
+        val id = catalogIdentity(slugOrUrl)?.takeIf(CsIdentity::hasDetailRoute) ?: run {
+            val error = CatalogDetailException(DetailFailure.INVALID_IDENTITY)
+            DiagnosticLog.record(DiagnosticArea.CATALOG, error, source = SourceDiagnostic(DiagnosticOperation.DETAIL, DiagnosticStage.IDENTITY))
+            throw error
+        }
+        val source = id.plugin
+        val diagnostic = SourceDiagnostic(DiagnosticOperation.DETAIL, DiagnosticStage.EXTENSION_LOOKUP, source, id.provider)
+        val key = CatalogKey(generation, "$source:$slugOrUrl")
         return detailFlight.run(key to forceRefresh) {
-            if (!forceRefresh) detailCache.get(key)?.let { return@run it }
-            fromCatalog(source) { it.detail(url, forceRefresh) }.also { result ->
+            requireCatalogContentAllowed(source, forceRefresh, diagnostic)
+            if (!forceRefresh) detailCache.get(key)?.let { cacheHit(ScrapeKind.DETAIL); return@run it }
+            sourceOperation(DiagnosticArea.CATALOG, diagnostic.copy(stage = DiagnosticStage.LOAD_DETAIL)) {
+                sourceCatalog(source).detail(slugOrUrl, forceRefresh).also { requireContentAllowed(source) }
+            }.also { result ->
+                currentCoroutineContext().ensureActive()
                 catalogGeneration.commit(generation) { detailCache.put(key, result, TTL_DETAIL) }
             }
         }
@@ -288,7 +304,11 @@ class MovieRepository(
         return if (playableId == detail.slug) detail else this.detail(playableId)
     }
 
-    suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = sourceOperation(DiagnosticArea.STREAM) {
+    suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = sourceOperation(
+        DiagnosticArea.STREAM, detailDiagnostic(detail.slug, DiagnosticOperation.RESOLVE_STREAM),
+    ) { resolveStream(detail, source) }
+
+    private suspend fun resolveStream(detail: MovieDetail, source: StreamSource): ResolvedStream = sourceOperation {
         val generation = streamGeneration.current
         requireContentAllowed(source.sourceId)
         streamFlight.run(Triple(generation, detail.slug, source)) {
@@ -296,9 +316,18 @@ class MovieRepository(
         }.also { requireContentAllowed(source.sourceId) }
     }
 
-    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = sourceOperation(DiagnosticArea.STREAM) {
+    suspend fun streamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = sourceOperation(
+        DiagnosticArea.STREAM, detailDiagnostic(detail.slug, DiagnosticOperation.EXTRACT_STREAMS),
+    ) { loadStreamCandidates(detail, source) }
+
+    private suspend fun loadStreamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = sourceOperation {
         requireContentAllowed(source.sourceId)
         streamProvider.candidates(detail, source).also { requireContentAllowed(source.sourceId) }
+    }
+
+    private fun detailDiagnostic(slug: String, operation: DiagnosticOperation): SourceDiagnostic {
+        val id = catalogIdentity(slug)
+        return SourceDiagnostic(operation, pluginId = id?.plugin, provider = id?.provider)
     }
 
     private fun cacheHit(kind: ScrapeKind) = ScrapeLogger.stage("catalog", kind, "cache", detail = "model hit")
@@ -328,8 +357,8 @@ class MovieRepository(
         }
     }
 
-    private suspend fun requireCatalogContentAllowed(sourceId: String, forceRefresh: Boolean) =
-        sourceOperation(DiagnosticArea.CATALOG) {
+    private suspend fun requireCatalogContentAllowed(sourceId: String, forceRefresh: Boolean, diagnostic: SourceDiagnostic? = null) =
+        sourceOperation(DiagnosticArea.CATALOG, diagnostic) {
             if (forceRefresh) pluginRuntime?.retryUnavailableRegistry(sourceId)
             requireContentAllowed(sourceId)
         }
@@ -338,16 +367,22 @@ class MovieRepository(
     private suspend fun <T> fromCatalog(sourceId: String, block: suspend (CatalogDataSource) -> T): T =
         sourceOperation(DiagnosticArea.CATALOG) { block(sourceCatalog(sourceId)).also { requireContentAllowed(sourceId) } }
 
-    private suspend inline fun <T> sourceOperation(area: DiagnosticArea, block: () -> T): T = try {
+    private suspend inline fun <T> sourceOperation(
+        area: DiagnosticArea? = null, diagnostic: SourceDiagnostic? = null, block: () -> T,
+    ): T = try {
         block()
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        DiagnosticLog.record(area, error)
-        throw if (error is StreamResolutionException) error else
+        currentCoroutineContext().ensureActive()
+        error.cancellationCause()?.let { throw it }
+        val failure = if (error is StreamResolutionException) error else
             error.transportFailure() ?: error as? SourceException ?: SourceException("Source operation failed", error)
+        if (area != null) DiagnosticLog.record(area, failure, source = diagnostic)
+        throw failure
     } catch (error: LinkageError) {
-        DiagnosticLog.record(area, error)
+        currentCoroutineContext().ensureActive()
+        if (area != null) DiagnosticLog.record(area, error, source = diagnostic)
         throw SourceException("Extension ABI is incompatible", error)
     }
 

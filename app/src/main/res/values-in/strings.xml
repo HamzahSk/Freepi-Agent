@@ -38,6 +38,8 @@
     <string name="error_stream_offline_format">Format video ini tidak dapat disimpan offline. Coba server atau kualitas lain.</string>
     <string name="error_dns_lookup">Penyedia DNS yang dipilih tidak dapat menemukan alamat. Coba lagi atau pilih DNS sistem di Pengaturan Jaringan.</string>
     <string name="error_source">Sumber ini tidak tersedia. Coba sumber lain atau sinkronkan daftar di Pengaturan.</string>
+    <string name="error_detail_identity">Tautan judul ini tidak lagi valid. Buka kembali judul dari katalog ekstensinya.</string>
+    <string name="error_detail_provider">Ekstensi gagal memuat judul ini. Coba lagi atau periksa pembaruan ekstensi.</string>
     <string name="error_unexpected">Silakan coba lagi sebentar lagi.</string>
     <string name="hero_tagline">Teman nontonmu</string>
     <string name="hero_pick">PILIHAN UTAMA</string>

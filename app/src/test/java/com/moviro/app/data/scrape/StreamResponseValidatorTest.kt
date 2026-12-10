@@ -3,6 +3,7 @@ package com.moviro.app.data.scrape
 import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.data.remote.AccessBlockedException
+import com.moviro.app.data.remote.MediaCheck
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.NetworkTimeoutException
 import com.moviro.app.data.remote.StreamFailure
@@ -18,6 +19,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.nio.ByteBuffer
+import java.util.Base64
 
 class StreamResponseValidatorTest {
     private fun item(url: String) = StreamCandidate(
@@ -158,6 +161,70 @@ class StreamResponseValidatorTest {
             val failure = runCatching { StreamResponseValidator().resolve(listOf(item(server.url("/media").toString()))) }
             assertTrue(failure.exceptionOrNull() is StreamResolutionException)
             assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun `zero based range accepts MP4 with a free box before ftyp under a generic MIME`(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            val encoded = requireNotNull(javaClass.getResourceAsStream("/mini-player-motion.mp4.b64")).use { it.readBytes() }
+            val media = Base64.getMimeDecoder().decode(encoded)
+            val atoms = ByteBuffer.wrap(media)
+            val moov = atoms.getInt(0)
+            val padding = moov + atoms.getInt(moov)
+            val paddingSize = atoms.getInt(padding)
+            assertEquals(0x66726565, atoms.getInt(padding + 4))
+            val mediaStart = padding + paddingSize
+            val body = Buffer().write(media, padding, paddingSize).write(media, 0, padding)
+                .write(media, mediaStart, media.size - mediaStart)
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/opaque"))
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-${body.size - 1}/${body.size}")
+                .setHeader("Content-Type", "application/octet-stream").setBody(body))
+            val candidate = item(server.url("/start").toString())
+            val result = StreamResponseValidator().resolve(listOf(candidate))
+            assertEquals(candidate.url, result.url)
+            assertEquals("video/mp4", result.mimeType)
+            for (path in listOf("/start", "/opaque")) {
+                val request = server.takeRequest()
+                assertEquals(path, request.path)
+                assertEquals("bytes=0-524287", request.getHeader("Range"))
+                assertEquals(candidate.headers["Referer"], request.getHeader("Referer"))
+            }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun `misleading content types cannot validate challenges errors or truncated media`(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            val validator = StreamResponseValidator()
+            val candidate = item(server.url("/media.mp4").toString())
+            val invalidMedia = listOf(
+                Buffer().writeUtf8("<!doctype html><title>Just a moment</title>"),
+                Buffer().writeUtf8("{\"error\":\"not available\"}"),
+                Buffer().writeInt(4096).writeUtf8("free").write(mp4Fixture().readByteArray()),
+                mp4Fixture(media = false, leadingPadding = true),
+            )
+            for (body in invalidMedia) {
+                server.enqueue(MockResponse().setHeader("Content-Type", "video/mp4").setBody(body))
+                val failure = runCatching { validator.resolve(listOf(candidate)) }.exceptionOrNull() as StreamResolutionException
+                assertEquals(StreamFailure.INVALID_MEDIA, failure.reason)
+                assertEquals(200, failure.httpStatus)
+                assertEquals(MediaCheck.SIGNATURE, failure.mediaResponse?.check)
+            }
+
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody("#EXTM3U\n#EXTINF:10,\n"))
+            val invalidManifest = runCatching { validator.resolve(listOf(candidate)) }.exceptionOrNull() as StreamResolutionException
+            assertEquals(StreamFailure.UNSUPPORTED_MANIFEST, invalidManifest.reason)
+            assertEquals(MediaCheck.MANIFEST, invalidManifest.mediaResponse?.check)
+
+            val validBody = mp4Fixture(leadingPadding = true)
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-${validBody.size}/${validBody.size + 1}").setBody(validBody))
+            val shortBody = runCatching { validator.resolve(listOf(candidate)) }.exceptionOrNull() as StreamResolutionException
+            assertEquals(StreamFailure.INVALID_MEDIA, shortBody.reason)
+            assertEquals(206, shortBody.httpStatus)
+            assertEquals(MediaCheck.RANGE_LENGTH, shortBody.mediaResponse?.check)
+            assertEquals(invalidMedia.size + 2, server.requestCount)
         }
     }
 

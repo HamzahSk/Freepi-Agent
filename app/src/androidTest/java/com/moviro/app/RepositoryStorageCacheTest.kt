@@ -1,10 +1,17 @@
 package com.moviro.app
 
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.TvType
 import com.moviro.app.data.AppCacheScope
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.cloudstream.CsCatalogDataSource
+import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.model.MovieDetail
@@ -13,10 +20,14 @@ import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.StreamResolutionException
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.StreamProvider
+import com.moviro.app.ui.viewmodel.DetailViewModel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +37,43 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 class RepositoryStorageCacheTest {
+    @Suppress("DEPRECATION_ERROR")
+    @Test fun failedDetailStaysVisibleUntilTheUserRetries(): Unit = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val route = CsIdentity("cs-" + "d".repeat(24), "Fixture", "opaque-detail")
+        val loads = AtomicInteger()
+        val provider = object : MainAPI() {
+            override var name = route.provider
+            override suspend fun load(url: String): LoadResponse? {
+                assertEquals(route.url, url)
+                return if (loads.incrementAndGet() == 1) null
+                else MovieLoadResponse("Recovered title", url, name, TvType.Movie, "opaque-playback")
+            }
+        }
+        val catalog = CsCatalogDataSource({ id -> assertEquals(route.plugin, id); listOf(provider) }, { error("Unexpected selection") })
+        val repository = MovieRepository({ id -> assertEquals(route.plugin, id); catalog }, object : StreamProvider {
+            override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream = error("Unexpected playback")
+        }, database, { error("Must use the persisted identity") }, {})
+        val vm = withContext(Dispatchers.Main) { DetailViewModel(repository, route.slug()) }
+        try {
+            val failed = withTimeout(5_000L) { vm.state.first { !it.loading } }
+            assertEquals(R.string.details_unavailable, failed.error)
+            assertEquals(null, failed.detail)
+            assertEquals(1, loads.get())
+
+            withContext(Dispatchers.Main) { vm.load(forceRefresh = true) }
+            val recovered = withTimeout(5_000L) { vm.state.first { !it.loading && it.detail != null } }
+            assertEquals(null, recovered.error)
+            assertEquals("Recovered title", recovered.detail?.title)
+            assertEquals(recovered.detail?.title, repository.detail(route.slug()).title)
+            assertEquals(2, loads.get())
+        } finally {
+            withContext(Dispatchers.Main) { vm.viewModelScope.cancel() }
+            database.close()
+        }
+    }
+
     @Test fun cacheScopesResolveAgainAndKeepLibraryData() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -57,7 +105,8 @@ class RepositoryStorageCacheTest {
                 if (attempt == 3) { started.complete(Unit); finishOld.await() }
                 return ResolvedStream("fixture", "https://fixture.invalid/$attempt.mp4", "video/mp4", emptyMap(), emptyList(), attempt.toString())
             }
-        }, database, { "fixture" }, {}, clearImageCache = { imageClears.incrementAndGet() })
+        }, database, { "fixture" }, {}, catalogIdentity = { CsIdentity("fixture", "Fixture", it) },
+            clearImageCache = { imageClears.incrementAndGet() })
         try {
             assertTrue(repository.toggleFavorite(detail))
             val key = watchKeyFromDetail(detail)

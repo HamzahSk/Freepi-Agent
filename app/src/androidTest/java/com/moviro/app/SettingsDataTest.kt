@@ -124,7 +124,7 @@ class SettingsDataTest {
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val viewModels = ViewModelStore()
         val repository = MovieRepository({ error("Blocked catalog must not be opened") }, noStream, database,
-            { selection.selectedId }, selection::select, { CsIdentity.parseSafe(it)?.plugin }, runtime)
+            { selection.selectedId }, selection::select, pluginRuntime = runtime)
         try {
             val vm = withContext(Dispatchers.Main) {
                 ViewModelProvider(viewModels, viewModelFactory { ExtensionsViewModel(repository) })[ExtensionsViewModel::class.java]

@@ -8,14 +8,22 @@ import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.DiagnosticOperation
+import com.moviro.app.core.DiagnosticStage
+import com.moviro.app.core.SourceDiagnostic
 import com.moviro.app.data.remote.AdultExtensionBlockedException
+import com.moviro.app.data.remote.ExtensionUnavailableException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.cancellationCause
+import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.subtitle.OnlineSubtitleProvider
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -104,7 +112,7 @@ class CsPluginRuntime(
     override suspend fun requireContentAllowed(id: String) {
         val plugin = store.registryForRuntime().registration(id).plugin
         requireContentAllowed(plugin)
-        if (!enabled(id) || plugin.status == 0 || plugin.apiVersion != 1) throw SourceException("Extension unavailable")
+        if (!enabled(id) || plugin.status == 0 || plugin.apiVersion != 1) throw ExtensionUnavailableException()
     }
 
     private fun requireContentAllowed(plugin: CsPlugin) {
@@ -164,33 +172,32 @@ class CsPluginRuntime(
         val previous = loaded.remove(id) ?: return
         try { previous.plugin.beforeUnload() }
         catch (error: CancellationException) { throw error }
-        catch (error: Exception) { reportPluginError(id, Status.UNLOAD_FAILED, error) }
-        catch (error: LinkageError) { reportPluginError(id, Status.UNLOAD_FAILED, error) }
+        catch (error: Exception) { reportPluginError(id, Status.UNLOAD_FAILED, DiagnosticStage.UNLOAD, error) }
+        catch (error: LinkageError) { reportPluginError(id, Status.UNLOAD_FAILED, DiagnosticStage.UNLOAD, error) }
         finally {
-            previous.providers.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
-            com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == previous.plugin.filename }
+            removePluginRegistrations(previous.plugin.filename, previous.providers)
         }
     }
     override suspend fun providers(id: String): List<MainAPI> = loadProviders(id, allowDownload = true)
 
     private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> = withContext(Dispatchers.IO) {
         lock.withLock {
+            var stage = DiagnosticStage.EXTENSION_LOOKUP
             try {
                 val registry = if (allowDownload) store.registryForRuntime() else store.cachedRegistryForRuntime()
                 val registration = registry.registration(id)
                 val metadata = registration.plugin
                 requireContentAllowed(metadata)
-                require(enabled(id)) { "Plugin disabled" }
-                require(metadata.status != 0) { "Plugin reported offline by repository" }
-                require(metadata.apiVersion == 1) { "Unsupported CloudStream API version" }
+                if (!enabled(id) || metadata.status == 0 || metadata.apiVersion != 1) throw ExtensionUnavailableException()
                 loaded[id]?.takeIf { it.registration == registration }?.let { return@withLock it.providers }
+                stage = DiagnosticStage.VERIFY_BUNDLE
                 publish(id, Status.VERIFYING)
                 val file = store.bundle(metadata, allowDownload) ?: return@withLock emptyList<MainAPI>().also { publish(id, Status.NOT_LOADED) }
                 requireContentAllowed(metadata)
                 val manifest = store.inspect(file, metadata)
                 unload(id)
-                val before = APIHolder.allProviders.toList().toSet()
-                try {
+                stage = DiagnosticStage.ENTRY_POINT
+                withPluginRegistration(file.absolutePath) { before ->
                     ensureBridge()
                     requireContentAllowed(metadata)
                     val loader = PathClassLoader(file.absolutePath, context.classLoader)
@@ -203,12 +210,15 @@ class CsPluginRuntime(
                         @Suppress("DEPRECATION")
                         instance.resources = Resources(assets, context.resources.displayMetrics, context.resources.configuration)
                     }
+                    stage = DiagnosticStage.PLUGIN_LOAD
                     publish(id, Status.LOADING)
                     withContext(Dispatchers.Main) {
                         requireContentAllowed(metadata)
                         withTimeoutOrNull(30_000) { instance.load(context); true }
                             ?: throw NetworkUnavailableException("Extension initialization timed out")
                     }
+                    currentCoroutineContext().ensureActive()
+                    stage = DiagnosticStage.REGISTRATION
                     val providers = APIHolder.allProviders.toList().filterNot { it in before }
                     require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
                     require(providers.map { it.name }.distinct().size == providers.size) { "Plugin provider names must be unique" }
@@ -219,10 +229,6 @@ class CsPluginRuntime(
                     }
                     publish(id, Status.LOADED)
                     providers
-                } catch (e: Throwable) {
-                    APIHolder.allProviders.toList().filterNot { it in before }.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
-                    com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == file.absolutePath }
-                    throw if (e is InvocationTargetException) e.targetException ?: e else e
                 }
             } catch (e: CancellationException) {
                 publish(id, Status.CANCELLED)
@@ -230,21 +236,40 @@ class CsPluginRuntime(
             } catch (e: AdultExtensionBlockedException) {
                 throw e
             } catch (e: Exception) {
-                reportPluginError(id, Status.FAILED, e)
-                throw if (e is SourceException) e else SourceException("Extension unavailable", e)
+                e.cancellationCause()?.let { publish(id, Status.CANCELLED); throw it }
+                reportPluginError(id, Status.FAILED, stage, e)
+                throw if (e is SourceException) e else e.transportFailure() ?: ExtensionUnavailableException(e)
             } catch (e: LinkageError) {
-                reportPluginError(id, Status.FAILED, e)
-                throw SourceException("Extension ABI is incompatible", e)
+                reportPluginError(id, Status.FAILED, stage, e)
+                throw ExtensionUnavailableException(e)
             }
         }
     }
 
-    private fun reportPluginError(id: String, status: Status, error: Throwable) {
-        DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error)
+    private fun reportPluginError(id: String, status: Status, stage: DiagnosticStage, error: Throwable) {
+        val operation = if (stage == DiagnosticStage.UNLOAD) DiagnosticOperation.UNLOAD_EXTENSION else DiagnosticOperation.LOAD_EXTENSION
+        DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error, source = SourceDiagnostic(operation, stage, id))
         publish(id, status)
     }
 
     private companion object {
         const val ADULT_EXTENSIONS_KEY = "allow_adult_extensions"
     }
+}
+
+internal suspend fun <T> withPluginRegistration(path: String, load: suspend (Set<MainAPI>) -> T): T {
+    val before = APIHolder.allProviders.toList().toSet()
+    var registered = false
+    try {
+        return load(before).also { registered = true }
+    } catch (error: InvocationTargetException) {
+        throw error.targetException ?: error
+    } finally {
+        if (!registered) removePluginRegistrations(path, APIHolder.allProviders.toList().filterNot { it in before })
+    }
+}
+
+private fun removePluginRegistrations(path: String?, providers: List<MainAPI>) {
+    providers.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
+    if (path != null) com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == path }
 }

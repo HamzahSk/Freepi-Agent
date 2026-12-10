@@ -15,6 +15,8 @@ import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.network.diagnosticArea
 import com.moviro.app.data.network.readResponse
+import com.moviro.app.data.remote.MediaCheck
+import com.moviro.app.data.remote.MediaResponseInfo
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.StreamFailure
@@ -42,17 +44,19 @@ suspend fun downloadChoices(http: OkHttpClient, stream: ResolvedStream): List<Do
             stream.headers.forEach { (name, value) -> header(name, value) }
         }.build()
         http.readResponse(request) { response ->
-            if (!response.isSuccessful) throw mediaHttpFailure(response.code)
-            if (response.code == 206) throw StreamFailure.UNSUPPORTED_MANIFEST.error()
+            val info = MediaResponseInfo(MediaCheck.DOWNLOAD_MANIFEST, null, response.header("Content-Type"))
+            fun failure(reason: StreamFailure, cause: Throwable? = null) = reason.error(cause, response.code, info)
+            if (!response.isSuccessful) throw mediaHttpFailure(response.code, info)
+            if (response.code == 206) throw failure(StreamFailure.UNSUPPORTED_MANIFEST)
             val bytes = response.peekBody(2L * 1024 * 1024 + 1).bytes()
-            if (bytes.size > 2 * 1024 * 1024) throw StreamFailure.UNSUPPORTED_MANIFEST.error()
-            if (PlayerMetadata.isProtectedManifest(PlayerMetadata.HLS, bytes.decodeToString())) throw StreamFailure.DRM.error()
+            if (bytes.size > 2 * 1024 * 1024) throw failure(StreamFailure.UNSUPPORTED_MANIFEST)
+            if (PlayerMetadata.isProtectedManifest(PlayerMetadata.HLS, bytes.decodeToString())) throw failure(StreamFailure.DRM)
             try {
                 HlsPlaylistParser().parse(Uri.parse(response.request.url.toString()), bytes.inputStream())
             } catch (error: IOException) {
-                throw StreamFailure.UNSUPPORTED_MANIFEST.error(error)
+                throw failure(StreamFailure.UNSUPPORTED_MANIFEST, error)
             } catch (error: IllegalArgumentException) {
-                throw StreamFailure.UNSUPPORTED_MANIFEST.error(error)
+                throw failure(StreamFailure.UNSUPPORTED_MANIFEST, error)
             }
         }
     } catch (error: IOException) {

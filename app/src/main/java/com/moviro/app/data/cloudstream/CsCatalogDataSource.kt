@@ -14,9 +14,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.moviro.app.data.model.*
+import com.moviro.app.data.remote.AccessBlockedException
+import com.moviro.app.data.remote.CatalogDetailException
+import com.moviro.app.data.remote.DetailFailure
+import com.moviro.app.data.remote.ExtensionUnavailableException
+import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.StreamFailure
+import com.moviro.app.data.remote.cancellationCause
 import com.moviro.app.data.remote.error
 import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.scrape.CatalogDataSource
@@ -45,10 +51,8 @@ class CsCatalogDataSource(
     private suspend fun provider(pluginId: String, name: String?): MainAPI {
         require(pluginId.matches(Regex("cs-[a-f0-9]{24}"))) { "Unknown extension plugin identity" }
         val providers = runtime.providers(pluginId)
-        require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
-        if (name.isNullOrBlank()) return providers.first()
-        return providers.firstOrNull { it.name == name }
-            ?: throw IllegalStateException("Provider '$name' is not registered by this extension")
+        val api = if (name.isNullOrBlank()) providers.firstOrNull() else providers.firstOrNull { it.name == name }
+        return api ?: throw ExtensionUnavailableException()
     }
 
     /**
@@ -257,10 +261,22 @@ class CsCatalogDataSource(
     }
 
     override suspend fun detail(slugOrUrl: String, forceRefresh: Boolean): MovieDetail = call {
-        val id = CsIdentity.parseSafe(slugOrUrl)
-            ?: error("Legacy library item retained; reopen this title from an active extension")
-        val api = provider(id.plugin, id.provider.takeIf { it.isNotBlank() })
-        val response = api.load(id.url) ?: error("Plugin returned no detail")
+        val id = CsIdentity.parseSafe(slugOrUrl)?.takeIf(CsIdentity::hasDetailRoute)
+            ?: throw CatalogDetailException(DetailFailure.INVALID_IDENTITY)
+        val api = provider(id.plugin, id.provider)
+        val response = try {
+            api.load(id.url)
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            error.cancellationCause()?.let { throw it }
+            throw when (error) {
+                is AccessBlockedException, is HttpResponseException, is SourceOperationTimeoutException -> error
+                else -> error.transportFailure() ?: CatalogDetailException(DetailFailure.PROVIDER_FAILURE, error)
+            }
+        } catch (error: LinkageError) {
+            currentCoroutineContext().ensureActive()
+            throw CatalogDetailException(DetailFailure.PROVIDER_FAILURE, error)
+        } ?: throw CatalogDetailException(DetailFailure.EMPTY_RESPONSE)
 
         val referenceEpisodes: List<Pair<String, Episode>> = when (response) {
             is TvSeriesLoadResponse -> response.episodes.orEmpty().map { "" to it }

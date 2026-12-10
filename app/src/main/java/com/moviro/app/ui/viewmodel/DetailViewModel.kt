@@ -69,7 +69,6 @@ class DetailViewModel(
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 ensureActive()
-                DiagnosticLog.record(DiagnosticArea.CATALOG, error)
                 _state.value = _state.value.copy(loading = false, error = error.userMessage())
             }
         }

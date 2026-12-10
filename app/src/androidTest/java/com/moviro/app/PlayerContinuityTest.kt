@@ -71,6 +71,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.cloudstream.CsIdentity
 import com.moviro.app.data.AppLanguage
 import com.moviro.app.data.PlaybackSettings
 import com.moviro.app.data.SubtitleMode
@@ -152,7 +153,7 @@ class PlayerContinuityTest {
                 return ResolvedStream("Fixture", wav.toURI().toString(), "audio/wav", emptyMap(),
                     listOf(SubtitleTrack("English", vtt.toURI().toString(), "en")), "Fixture")
             }
-        }, database, { "fixture" }, {})
+        }, database, { "fixture" }, {}, catalogIdentity = { CsIdentity("fixture", "Fixture", it) })
         val store = ViewModelStore()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         lateinit var vm: PlayerViewModel
@@ -676,7 +677,7 @@ class PlayerContinuityTest {
                 resolves.incrementAndGet()
                 return ResolvedStream("Fixture", movie.toURI().toString(), "video/mp4", emptyMap(), emptyList(), "Fixture")
             }
-        }, database, { "fixture" }, {}, offlinePlayback = { id ->
+        }, database, { "fixture" }, {}, catalogIdentity = { CsIdentity("fixture", "Fixture", it) }, offlinePlayback = { id ->
             assertEquals(downloadId, id)
             downloadLoads.incrementAndGet()
             val key = watchKeyFromDetail(episode).copy(downloadId = id, title = "Cached episode")

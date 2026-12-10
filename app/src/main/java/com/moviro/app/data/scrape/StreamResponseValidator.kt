@@ -8,6 +8,8 @@ import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.network.withNetworkOptions
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.AdultExtensionBlockedException
+import com.moviro.app.data.remote.MediaCheck
+import com.moviro.app.data.remote.MediaResponseInfo
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SourceOperationTimeoutException
@@ -49,8 +51,10 @@ class StreamResponseValidator(
 
     private data class Attempt(
         val status: Int,
+        val contentType: String,
         val mime: String? = null,
         val invalid: StreamFailure = StreamFailure.INVALID_MEDIA,
+        val check: MediaCheck = MediaCheck.STATUS,
         val partialManifest: Boolean = false,
     )
     private data class ByteRange(val end: Long, val total: Long?)
@@ -94,10 +98,14 @@ class StreamResponseValidator(
 
     private suspend fun validate(url: HttpUrl, headers: Map<String, String>, mimeHint: String?, audio: Boolean = false): String {
         val ranged = attempt(url, headers, mimeHint, audio, ranged = true)
-        val result = if (ranged.status in rangeRejectedStatus || ranged.partialManifest) {
+        val retry = ranged.status in rangeRejectedStatus || ranged.partialManifest
+        val result = if (retry) {
             attempt(url, headers, mimeHint, audio, ranged = false)
         } else ranged
-        return result.mime ?: throw if (result.status in 200..299) result.invalid.error() else mediaHttpFailure(result.status)
+        result.mime?.let { return it }
+        val response = MediaResponseInfo(result.check, !retry, result.contentType)
+        throw if (result.status in 200..299) result.invalid.error(httpStatus = result.status, mediaResponse = response)
+        else mediaHttpFailure(result.status, response)
     }
 
     private suspend fun attempt(url: HttpUrl, headers: Map<String, String>, mimeHint: String?, audio: Boolean, ranged: Boolean): Attempt = try {
@@ -107,34 +115,38 @@ class StreamResponseValidator(
         }.build()
         http.readResponse(request) { response ->
             val status = response.code
-            if (!response.isSuccessful) return@readResponse Attempt(status)
+            val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+            if (!response.isSuccessful) return@readResponse Attempt(status, type)
             val range = if (status == 206) {
-                parseRange(response.header("Content-Range")) ?: return@readResponse Attempt(status)
+                parseRange(response.header("Content-Range")) ?: return@readResponse Attempt(status, type, check = MediaCheck.CONTENT_RANGE)
             } else null
             val limit = if (ranged) PROBE_BYTES else MAX_MANIFEST_BYTES
             val bytes = response.peekBody(limit + 1L).bytes()
-            if (range != null && bytes.size.toLong() != minOf(range.end + 1, limit + 1L)) return@readResponse Attempt(status)
+            if (range != null && bytes.size.toLong() != minOf(range.end + 1, limit + 1L)) {
+                return@readResponse Attempt(status, type, check = MediaCheck.RANGE_LENGTH)
+            }
             val complete = bytes.size <= limit && (range == null || range.end + 1 == range.total)
             val length = when {
                 complete -> bytes.size.toLong()
                 range != null -> range.total
                 else -> response.body.contentLength().takeIf { it >= 0 }
             }
-            val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
             val progressive = PlayerMetadata.progressiveMime(bytes, length, type, audio)
-            if (progressive != null) return@readResponse Attempt(status, progressive)
+            if (progressive != null) return@readResponse Attempt(status, type, mime = progressive)
 
             val text = String(bytes, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-            val mime = PlayerMetadata.manifestMime(text, complete) ?: return@readResponse Attempt(status, invalid =
-                if (isManifestType(type) || isManifestType(mimeHint) || text.startsWith("#EXTM3U") || text.startsWith("<MPD")) {
-                    StreamFailure.UNSUPPORTED_MANIFEST
-                } else StreamFailure.INVALID_MEDIA,
-            )
-            if (!complete) return@readResponse Attempt(status, invalid = StreamFailure.UNSUPPORTED_MANIFEST, partialManifest = true)
-            if (PlayerMetadata.isProtectedManifest(mime, text)) {
-                throw StreamFailure.DRM.error()
+            val mime = PlayerMetadata.manifestMime(text, complete) ?: return@readResponse when {
+                isManifestType(type) || isManifestType(mimeHint) || text.startsWith("#EXTM3U") || text.startsWith("<MPD") ->
+                    Attempt(status, type, invalid = StreamFailure.UNSUPPORTED_MANIFEST, check = MediaCheck.MANIFEST)
+                else -> Attempt(status, type, check = MediaCheck.SIGNATURE)
             }
-            Attempt(status, mime)
+            if (!complete) return@readResponse Attempt(
+                status, type, invalid = StreamFailure.UNSUPPORTED_MANIFEST, check = MediaCheck.MANIFEST, partialManifest = true,
+            )
+            if (PlayerMetadata.isProtectedManifest(mime, text)) {
+                return@readResponse Attempt(status, type, invalid = StreamFailure.DRM, check = MediaCheck.ENCRYPTION)
+            }
+            Attempt(status, type, mime = mime)
         }
     } catch (error: IOException) {
         throw requireNotNull(error.transportFailure())

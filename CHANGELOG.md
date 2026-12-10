@@ -54,6 +54,14 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Lengkapi kelas AndroidX yang dirujuk dialog donasi ekstensi agar pengecekan
+  Activity tidak menyebabkan crash karena kelas yang hilang.
+- Detail judul membedakan tautan lama, sumber yang tidak tersedia, respons
+  kosong, dan kegagalan ekstensi. Autoplay tidak meminta detail lagi setelah
+  gagal dimuat; tombol coba lagi tetap tersedia.
+- Pemutaran dan penyiapan unduhan mengenali MP4 valid dengan padding di awal.
+  Log diagnostik mencatat tahap dan hasil probe tanpa mengungkap URL, query,
+  header, atau isi respons.
 - Transfer video aktif tidak dibatasi durasi total. Jeda koneksi, pembatalan,
   dan batas waktu penyiapan unduhan kini dibedakan. DNS terenkripsi punya
   waktu respons lebih longgar tanpa beralih diam-diam ke DNS sistem.

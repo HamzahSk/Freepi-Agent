@@ -5,6 +5,8 @@ import java.util.Base64
 
 /** Versioned, reversible identity. Never stores signed playback data in a Room key. */
 data class CsIdentity(val plugin: String, val provider: String, val url: String, val season: Int = 0, val episode: Int = 0, val variant: String = "", val isEpisode: Boolean = episode != 0) {
+    internal val hasDetailRoute: Boolean get() = provider.isNotBlank() && url.isNotBlank()
+
     fun slug(): String = "cs1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(
         JSONObject().put("p", plugin).put("a", provider).put("u", url).put("s", season).put("e", episode).put("v", variant).put("k", isEpisode).toString().toByteArray())
     companion object {

@@ -2,9 +2,17 @@
 package com.moviro.app.data.cloudstream
 
 import com.lagradost.cloudstream3.*
+import com.moviro.app.R
+import com.moviro.app.core.userMessage
+import com.moviro.app.data.remote.CatalogDetailException
+import com.moviro.app.data.remote.DetailFailure
+import com.moviro.app.data.remote.ExtensionUnavailableException
+import com.moviro.app.data.remote.NetworkUnavailableException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import java.net.UnknownHostException
 
 /** Pure API contract tests; fake provider payloads are not live playback evidence. */
 class CsCatalogTest {
@@ -34,6 +42,66 @@ class CsCatalogTest {
     private fun catalog(): CsCatalogDataSource = CsCatalogDataSource(object : CsProviderRegistry {
         override suspend fun providers(id: String): List<MainAPI> { assertEquals(plugin, id); return listOf(Provider("A"), Provider("B")) }
     }, { plugin })
+
+    @Test fun `invalid identities do not load an extension and unavailable providers are never replaced`(): Unit = runBlocking {
+        var lookedUp = 0
+        val catalog = CsCatalogDataSource({ id ->
+            assertEquals(plugin, id)
+            lookedUp++
+            listOf(Provider("Other"))
+        }, { error("Detail must not fall back to the selected extension") })
+
+        for (slug in listOf("legacy-slug", "cs1:broken", CsIdentity(plugin, "", "opaque").slug(), CsIdentity(plugin, "Other", " ").slug())) {
+            val failure = runCatching { catalog.detail(slug, false) }.exceptionOrNull() as CatalogDetailException
+            assertEquals(DetailFailure.INVALID_IDENTITY, failure.reason)
+            assertEquals(R.string.error_detail_identity, failure.userMessage())
+        }
+        assertEquals(0, lookedUp)
+        val missing = runCatching { catalog.detail(CsIdentity(plugin, "Missing", "opaque").slug(), true) }.exceptionOrNull()
+        assertTrue(missing is ExtensionUnavailableException)
+        assertEquals(R.string.error_source, missing!!.userMessage())
+        assertEquals(1, lookedUp)
+    }
+
+    @Test fun `empty detail is not retried automatically and a forced retry sends the same opaque data`(): Unit = runBlocking {
+        val route = CsIdentity(plugin, "Bound", "{\"id\":\"opaque\"} ")
+        var loads = 0
+        val provider = object : MainAPI() {
+            override var name = route.provider
+            override suspend fun load(url: String): LoadResponse? {
+                assertEquals(route.url, url)
+                return if (++loads == 1) null else MovieLoadResponse("Title", url, name, TvType.Movie, "opaque-playback-data")
+            }
+        }
+        val catalog = CsCatalogDataSource({ listOf(Provider("Other"), provider) }, { error("Unexpected selection") })
+        val failure = runCatching { catalog.detail(route.slug(), false) }.exceptionOrNull() as CatalogDetailException
+        assertEquals(DetailFailure.EMPTY_RESPONSE, failure.reason)
+        assertEquals(R.string.details_unavailable, failure.userMessage())
+        assertEquals(1, loads)
+        assertEquals("Title", catalog.detail(route.slug(), true).title)
+        assertEquals(2, loads)
+    }
+
+    @Test fun `provider exception transport error and cancellation keep their separate meanings`(): Unit = runBlocking {
+        val route = CsIdentity(plugin, "Bound", "opaque")
+        val cancelled = CancellationException("Cancelled by caller")
+        val bugs = listOf(IllegalStateException("Provider bug"), UnknownHostException("Fixture host"), IllegalStateException(cancelled))
+        val errors = bugs.iterator()
+        val provider = object : MainAPI() {
+            override var name = route.provider
+            override suspend fun load(url: String): LoadResponse? = throw errors.next()
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val providerError = runCatching { catalog.detail(route.slug(), false) }.exceptionOrNull() as CatalogDetailException
+        assertEquals(DetailFailure.PROVIDER_FAILURE, providerError.reason)
+        assertEquals(R.string.error_detail_provider, providerError.userMessage())
+        assertSame(bugs[0], providerError.cause)
+        val networkError = runCatching { catalog.detail(route.slug(), false) }.exceptionOrNull() as NetworkUnavailableException
+        assertEquals(R.string.error_network, networkError.userMessage())
+        assertSame(bugs[1], networkError.cause)
+        assertTrue(runCatching { catalog.detail(route.slug(), false) }.exceptionOrNull() is CancellationException)
+    }
+
     @Test fun shelvesAndNativePaginationRetainCategoryAndProvider(): Unit = runBlocking {
         val catalog = catalog()
         val home = catalog.home()

@@ -1,5 +1,11 @@
 package com.moviro.app.data.cloudstream
 
+import android.app.Activity
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.plugins.Plugin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -11,11 +17,48 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class CsPluginTest {
+    @Test fun donationActivityReferenceResolvesAgainstTheHostAbi() {
+        val parent = CommonActivity::class.java.classLoader
+        val appCompat = Class.forName("androidx.appcompat.app.AppCompatActivity", false, parent)
+        assertTrue(Activity::class.java.isAssignableFrom(appCompat))
+        assertEquals(Activity::class.java, CommonActivity::class.java.getMethod("getActivity").returnType)
+        assertEquals("androidx.fragment.app.FragmentManager", appCompat.getMethod("getSupportFragmentManager").returnType.name)
+        Class.forName("androidx.fragment.app.DialogFragment", false, parent)
+    }
+
+    @Test fun failedSynchronousRegistrationRollsBackAndPropagatesTheOriginalError(): Unit = runBlocking {
+        val alreadyRegistered = object : MainAPI() {}
+        val incomplete = object : MainAPI() {}
+        val path = "/synthetic/fixture.cs3"
+        val fixture = object : Plugin() {}.apply { filename = path }
+        val errors = listOf(NoClassDefFoundError("Failed resolution of: Lfixture/Missing;"), CancellationException("fixture"))
+        APIHolder.allProviders.add(alreadyRegistered)
+        try {
+            for (error in errors) {
+                val failure = runCatching {
+                    withPluginRegistration(path) {
+                        fixture.registerMainAPI(incomplete)
+                        assertTrue(APIHolder.allProviders.contains(incomplete))
+                        throw InvocationTargetException(error)
+                    }
+                }.exceptionOrNull()
+                assertSame(error, failure)
+                assertTrue(APIHolder.allProviders.contains(alreadyRegistered))
+                assertFalse(APIHolder.allProviders.contains(incomplete))
+            }
+        } finally {
+            APIHolder.allProviders.remove(alreadyRegistered)
+            APIHolder.allProviders.remove(incomplete)
+            APIHolder.removePluginMapping(incomplete)
+        }
+    }
+
     @Test fun publicRegistryMetadataParsesWithoutAssumingInternalNamesAreSlugs() {
         val json = JSONArray(javaClass.getResource("/cloudstream/plugins.json")!!.readText())
         val plugins = (0 until json.length()).map { CsPlugin.parse(json.getJSONObject(it)) }

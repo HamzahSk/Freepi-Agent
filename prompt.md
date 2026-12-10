@@ -1,66 +1,86 @@
-# Perbaiki bug MoviRo berdasarkan moviro.log
+# Perbaiki error terbaru MoviRo dari moviro.log
 
-Tugas ini untuk Codex CI: implementasikan perbaikan aplikasi sampai selesai, termasuk regression test dan verifikasi build. Jangan berhenti pada analisis atau membuat prompt baru. Baca `AGENTS.md`, `.github/skills/freepi-ci-workflow/SKILL.md`, dan seluruh `moviro.log` terlebih dahulu. Ikuti konfigurasi workflow aktual jika dokumentasi CI sudah tertinggal. Pertahankan penanda kontrol di akhir file ini.
+Tugas untuk Codex: investigasi dan implementasikan perbaikan error terbaru aplikasi, lengkap dengan regression test dan verifikasi yang tersedia. Jangan berhenti pada analisis atau membuat prompt tambahan.
 
-## Bukti dan prioritas
+Baca `AGENTS.md`, seluruh `moviro.log`, dan perubahan yang sudah ada di checkout sebelum mengedit. Pertahankan pekerjaan pengguna yang belum di-commit; jangan reset, revert, atau menimpa perubahan tersebut. Jika bekerja melalui CI, baca juga `.github/skills/freepi-ci-workflow/SKILL.md` dan konfigurasi workflow aktual.
 
-Log tanggal 2026-12-10 berisi tiga kelompok kegagalan berikut. Nomor baris berasal dari build yang menghasilkan log; cocokkan dengan simbol dan kode saat ini, jangan menganggap nomor baris selalu sama.
+### P0 — crash Compose saat pengukuran lazy list
 
-1. **P0 — crash berulang saat fitur donasi extension berjalan.** Pada 15:30:08.291Z sampai 15:30:43.845Z ada tujuh entri `CRASH java.lang.NoClassDefFoundError`, dengan cause `java.lang.ClassNotFoundException`. Stack mengarah ke `com.raghav.donation.DonationManager.waitForActivityAndShow:126`, `checkAndShow`, dan coroutine. Nama kelas yang hilang tidak tercantum dalam log, jadi jangan menebaknya atau langsung menyimpulkan R8 sebagai penyebab.
-2. **P1 — detail katalog gagal berulang.** Pada 07:36:51Z–08:04:04Z ada `CATALOG java.lang.IllegalStateException` di `CsCatalogDataSource.detail:263`, dibungkus `SourceException` melalui `MovieRepository.fromCatalog:532`. Kode checkout saat prompt ditulis memiliki `api.load(id.url) ?: error("Plugin returned no detail")` pada jalur tersebut. Ini petunjuk untuk diverifikasi, bukan bukti bahwa semua error detail berasal dari penyebab yang sama.
-3. **P1 — stream/download ditolak sebagai INVALID_MEDIA.** Pada 07:37:57.862Z dan 07:38:16.213Z ada `STREAM StreamResolutionException INVALID_MEDIA` dari `StreamResponseValidator.validate:100`, kemudian kegagalan `DOWNLOAD` dengan alasan sama. Log tidak memuat URL, header, status HTTP, atau isi probe; belum bisa dipastikan apakah media tidak valid atau ada false negative validator.
+Pada baris 829–837, pukul `21:06:55.935Z`, tercatat:
 
-Prompt ini menggantikan tugas timeout/subtitle sebelumnya. Fokus pada bukti log terbaru; jangan mengulang perbaikan lama atau memperluas audit tanpa hubungan dengan masalah di atas. Pertahankan perubahan yang sudah ada di checkout.
-
-## Investigasi dan perbaikan wajib
-
-### A. Crash extension
-
-- Telusuri `CsPluginRuntime`, class loader, registrasi provider, lifecycle Activity, inisialisasi host, dependency Gradle, dan konfigurasi shrinker yang relevan. Cari asal `DonationManager` dalam dependency atau bundle extension jika sumber tersedia. Tentukan kelas/ABI yang benar-benar hilang sebelum memilih solusi.
-- Periksa perbedaan debug/release dan kemungkinan dependensi Activity/Compose/host yang diasumsikan extension. Jangan menganggap exception handler di sekitar `instance.load()` dapat menangkap coroutine extension yang berjalan kemudian.
-- Terapkan solusi kompatibilitas host yang sempit dan didukung bukti. Jangan menambah kelas stub spekulatif, dependensi besar tanpa kebutuhan konkret, atau handler global yang menelan seluruh `Throwable`/`LinkageError`. Jangan mengganti default uncaught exception handler dengan handler yang membiarkan proses berjalan setelah crash fatal.
-- Jika kegagalan sepenuhnya berada dalam extension pihak ketiga, jelaskan batas perbaikan host, identifikasi extension hanya jika terbukti, dan gunakan mekanisme kegagalan/nonaktif extension yang aman bila memungkinkan. Jangan menjanjikan isolasi crash untuk DEX in-process, atau mengklaim crash selesai hanya karena log disembunyikan. Laporkan jika perbaikan extension diperlukan.
-
-### B. Detail katalog
-
-- Audit pemilihan provider dari `CsIdentity`, URL/data yang diteruskan ke `api.load`, plugin aktif, respons null, pembungkus error repository, `TtlCache`, `SingleFlight`, dan pemanggilan dari `DetailViewModel`.
-- Bedakan data identitas tidak valid, extension tidak tersedia, respons detail kosong, error jaringan, dan kegagalan provider. Gunakan typed error serta pesan UI yang sesuai; tetap propagasikan cancellation.
-- Cari penyebab permintaan berulang dalam waktu pendek, termasuk retry otomatis, lifecycle UI, dan caller konkuren. Perbaiki jika terbukti; kegagalan tidak boleh memicu loop. Retry eksplisit pengguna harus tetap bekerja dan kegagalan tidak boleh tersimpan sebagai cache sukses.
-- Jangan memalsukan detail sukses, mengganti provider diam-diam, mengubah format persisted `cs1:`, atau menambahkan parsing situs di host. Jika provider mengembalikan null karena bug extension, laporkan secara jujur.
-
-### C. Validasi stream dan download
-
-- Audit `StreamResponseValidator`, `StreamRequestHeaders`, metadata/sniffing media, `CsCatalogDataSource` jalur stream, `DownloadSelection`, dan `OfflineDownloads`.
-- Verifikasi probe Range, respons 200/206, Content-Range, redirect, header yang diperlukan, body parsial, MIME generik/keliru, signature media, HLS, dan perbedaan kebutuhan playback/download. Perbaiki hanya false negative yang dapat dibuktikan lewat fixture/test.
-- Jangan menerima HTML, halaman challenge, JSON error, manifest rusak, URL tidak aman, atau DRM sebagai media valid. Jangan memperbaiki INVALID_MEDIA dengan melewati validator atau mengandalkan ekstensi URL/MIME saja. Fallback tetap terbatas dan kegagalan harus terlihat.
-
-### D. Diagnostik yang berguna
-
-- Audit `core/DiagnosticLog.kt`: log sekarang kehilangan pesan dan konteks penting. Tambahkan konteks terstruktur yang aman untuk membedakan operasi, tahap kegagalan, kategori error, status HTTP/MIME bila tersedia, serta identitas plugin/provider yang tidak sensitif.
-- Untuk linkage error, simpan informasi kelas hilang hanya jika dapat disanitasi dengan benar; jangan mencetak pesan exception mentah tanpa redaksi. Jangan membocorkan token, cookie, header autentikasi, signed URL, query, path privat, body respons, atau data pengguna.
-- Kurangi pencatatan ganda pada batas berlapis bila terbukti, tanpa menghilangkan cause atau bukti crash. Bila data log belum cukup, dokumentasikan fakta, hipotesis, dan bukti tambahan yang dibutuhkan secara terpisah.
-
-## Batas implementasi
-
-- MoviRo adalah frontend CloudStream, bukan scraper. Tidak ada parser situs, provider hardcode, runtime sumber kedua, atau bypass integritas extension. DEX extension adalah kode native tepercaya yang berjalan dalam proses, bukan sandbox.
-- Ikuti batas bridge upstream dalam `AGENTS.md`; jangan mengedit ABI upstream kecuali kebutuhan host benar-benar terbukti dan dijelaskan. Utamakan perbaikan pada `com.moviro.app`.
-- UI/ViewModel mengakses data melalui `MovieRepository`. Gunakan `TtlCache` dan `SingleFlight` untuk cache/deduplikasi, bukan map ad-hoc.
-- String UI harus ada dengan key identik di kedua locale. Pertahankan identitas aplikasi, format persisted library, path `Download/moviro`, validasi HTTPS/size/SHA-256/API/zip, dan fallback playback terbatas.
-- Jangan mengubah workflow, penanda prompt, versi rilis, atau menerbitkan rilis untuk tugas ini. Tambahkan perubahan user-visible ke `[Unreleased]` pada `CHANGELOG.md`.
-
-## Test, build, dan hasil akhir
-
-- Tambahkan regression test yang membuktikan penyebab dan perbaikan: detail null/error/cancellation dan retry pengguna; deduplikasi request jika relevan; media valid yang sebelumnya ditolak serta HTML/challenge/media rusak yang tetap ditolak; sanitasi diagnostik dan perilaku kegagalan plugin pada batas yang dapat diuji.
-- Gunakan JUnit4/MockWebServer dan test yang sudah tersedia, terutama `CsCatalogTest`, `CsPluginTest`, `CsStreamTest`, `StreamResponseValidatorTest`, `DownloadSelectionTest`, `SingleFlightTest`, dan `DiagnosticLogTest`. Jangan melonggarkan assertion atau menambah test yang hanya mencocokkan teks kode.
-- Jalankan test relevan lebih dahulu, lalu verifikasi penuh satu kali setelah perubahan stabil:
-
-```sh
-./gradlew clean testDebugUnitTest assembleDebug assembleDebugAndroidTest
-./gradlew :app:assembleRelease -Pabis=universal
+```text
+CRASH java.lang.IllegalArgumentException
+androidx.compose.ui.internal.InlineClassHelperKt.throwIllegalArgumentException
+androidx.compose.ui.layout.LayoutNodeSubcompositionsState.subcompose
+androidx.compose.foundation.lazy.layout.LazyLayoutMeasureScopeImpl.compose
+androidx.compose.foundation.lazy.LazyListMeasuredItemProvider.getAndMeasure
+androidx.compose.foundation.lazy.LazyListMeasureKt.measureLazyList
 ```
 
-- Gunakan JDK/SDK sesuai konfigurasi repo. Jika prasyarat build belum tersedia di runner, gunakan setup resmi yang diizinkan; jika tetap terblokir, laporkan command dan blocker persis. Build instrumentation bukan bukti test device, dan mock bukan bukti playback/provider live.
-- Jika memungkinkan inspeksi artifact release untuk memverifikasi dependensi/kelas penyebab crash; jelaskan apakah reproduksi crash pada perangkat benar-benar dilakukan.
-- Selesaikan dengan ringkasan per kelompok bug: fakta log, akar masalah yang terbukti, perubahan/file utama, test dan hasil aktual, serta sisa masalah extension atau keterbatasan verifikasi. Jangan mengklaim semua bug selesai bila hanya penanganan error/diagnostik yang diperbaiki.
+- Log tidak memuat pesan exception, screen, atau frame aplikasi. Duplicate key adalah hipotesis yang perlu diuji, bukan akar masalah yang sudah terbukti.
+- Audit key dan perubahan dataset pada lazy list/grid/pager: `ui/components/Common.kt`, `SourceSelector.kt`, serta screen Home, Browse, Detail, Extensions, Library, Downloads, Search, dan SubtitleSearchDialog. Telusuri data yang berasal dari extension dan kemungkinan item berulang, key kosong, tabrakan key antarblok, atau state berubah selama pemuatan/paginasi.
+- Utamakan jalur `LazyColumn`/`LazyRow` sesuai stack; perluas ke grid/pager hanya bila ada kaitan. Pertimbangkan penyebab subcomposition lain bila hipotesis key tidak terbukti.
+- Reproduksi lewat fixture dan Compose test yang me-render daftar bermasalah. Jika key memang bertabrakan, pilih identitas stabil yang unik dalam lingkup container; jangan memakai random UUID, timestamp, atau mengganti semua key menjadi indeks untuk menyembunyikan masalah. Jangan membuang item berbeda yang kebetulan memiliki judul sama.
+- Pertahankan state scroll, identitas klik, dan pembaruan daftar. Jangan menangkap exception pengukuran lalu mengabaikannya atau mengganti versi Compose tanpa bukti.
+
+### P1 — extension gagal dimuat karena CloudStreamApp tidak tersedia
+
+Baris 1–135 menunjukkan tiga kegagalan `LOAD_EXTENSION stage=PLUGIN_LOAD` dengan:
+
+```text
+java.lang.NoClassDefFoundError
+missingClass=com.lagradost.cloudstream3.CloudStreamApp
+cause: java.lang.ClassNotFoundException
+```
+
+Dua kegagalan plugin `cs-6ec6a46c837de696e7f4d77f` melewati `com.laddu100.MMCFStore.init` → `initMMCFBypass` → `Multimovies.load`. Kegagalan plugin `cs-e7c06fe74f254a2b50d37dd3` melewati `com.csksy.nepu.NepuSession.init` → `NepuPlugin.load`. Semuanya melewati `CsPluginRuntime.loadProviders`, kemudian dipetakan menjadi `ExtensionUnavailableException` pada jalur katalog. Ini kegagalan loading yang tercatat, bukan bukti crash proses pada saat itu.
+
+- Audit `CsPluginRuntime`, parent class loader, inisialisasi `MovieApp`, dependency CloudStream, packaging APK, dan aturan R8. Tentukan apakah kelas tidak disediakan, tidak terlihat oleh loader, atau dihapus saat shrink; jangan langsung menyalahkan R8.
+- Periksa ABI upstream dan referensi aktual dari extension yang terverifikasi: field, method, descriptor JVM, companion/static access, context, dan lifecycle yang benar-benar dibutuhkan. Jangan menebak kontrak dari nama kelas saja.
+- Implementasikan kompatibilitas host seminimal mungkin berdasarkan bukti. Bridge `com.lagradost.cloudstream3` hanya boleh disesuaikan bila kebutuhan host terbukti dan dijelaskan, sesuai pengecualian `AGENTS.md`. Jangan menambah stub kosong yang hanya memindahkan kegagalan menjadi `NoSuchMethodError`, atau menyalin parser/bypass situs extension ke aplikasi.
+- Validasi debug dan release serta keberadaan kelas/member yang diakses extension melalui refleksi/DEX. Gunakan keep rule terarah hanya bila dibutuhkan.
+- Kegagalan satu extension tidak boleh merusak provider sehat atau meninggalkan registrasi parsial. Audit pemuatan ulang gagal, deduplikasi request, pemulihan setelah pembaruan extension, serta cancellation. Jangan menonaktifkan extension permanen hanya karena gangguan sementara.
+- Jika kebutuhan extension tidak dapat didukung host secara benar, tampilkan kegagalan typed yang informatif dan laporkan batasnya. Jangan mengklaim kompatibilitas pulih hanya karena error disembunyikan.
+
+### P1 — kegagalan DNS sistem berulang dalam waktu singkat
+
+Baris 136–828, pukul `21:06:19.617Z–21:06:33.268Z`, berulang kali mencatat `SYSTEM_DNS_LOOKUP dns=SYSTEM`, `DnsResolutionException`, `UnknownHostException`, dan sebagian `android.system.GaiException`. Host yang tercatat adalah `one.1moviesflix.lol` dan `themoviesflixhq.com`. Stack menunjuk `NetworkHttp.Policy.lookup/resolve/dnsError` dan OkHttp `RouteSelector`.
+
+- Host tersebut hanya bukti diagnostik; jangan menambah hardcode domain, pengganti URL, parser, atau aturan khusus provider.
+- Audit `data/network/NetworkHttp.kt`, konfigurasi DNS/pilihan pengguna, penggunaan client jaringan oleh extension, caller katalog, retry, dan request konkuren. Bedakan lookup dari request berbeda, retry transport, retry extension, dan loop aplikasi. Banyak log sendiri belum membuktikan retry aplikasi tak terbatas.
+- Bedakan kesalahan implementasi host dengan domain mati, gangguan resolver, pemblokiran jaringan, atau keterbatasan extension. Jangan menyimpulkan semua kegagalan pasti dapat diperbaiki melalui perubahan aplikasi.
+- Jika ada loop/retry berlebihan yang terbukti, batasi sesuai kebijakan yang ada, propagasikan cancellation, dan pastikan retry eksplisit pengguna tetap bekerja. Gunakan `TtlCache`/`SingleFlight` bila deduplikasi dibutuhkan; jangan membuat cache/map ad-hoc atau menyimpan error sebagai hasil sukses.
+- Hormati mode DNS yang dipilih pengguna. Jangan diam-diam mengalihkan mode SYSTEM ke resolver eksternal, memakai IP hardcode, menonaktifkan TLS, atau melewati kebijakan keamanan jaringan.
+- Pertahankan typed error DNS dan pesan UI yang tepat. Jika hanya lingkungan/provider yang gagal, jelaskan hasil diagnosis dan langkah verifikasi, bukan mengklaim domain sudah pulih.
+
+## Diagnostik yang diperlukan
+
+- Audit `core/DiagnosticLog.kt`: log berhasil mengungkap nama kelas hilang, tetapi crash Compose masih kehilangan pesan/konteks. Pertahankan sanitasi dan tambahkan konteks minimum yang berguna, misalnya operasi, screen/jenis daftar, kategori kegagalan, dan ringkasan tabrakan key yang aman jika relevan.
+- Jangan mencatat pesan exception mentah tanpa redaksi. Jangan membocorkan token, cookie, header autentikasi, signed URL, query/path privat, body respons, atau data pengguna. Informasi key sebaiknya berupa ringkasan/hash aman bila identitas mengandung data sensitif.
+- Kurangi duplikasi log hanya jika terbukti pencatatan kejadian yang sama di beberapa lapisan. Jangan menghilangkan cause atau menyembunyikan crash.
+- Pisahkan fakta, hipotesis, dan bukti tambahan yang masih dibutuhkan. Bila stack terpotong menghalangi pembuktian, perbaiki diagnostik dan laporkan keterbatasan; jangan menyatakan hipotesis sebagai hasil reproduksi.
+
+## Batas perubahan
+
+- MoviRo tetap frontend CloudStream dengan satu `CsCatalogDataSource`. Tidak ada scraper, runtime sumber kedua, atau logika situs/provider di host. Extension adalah native DEX tepercaya dalam proses, bukan sandbox.
+- Pertahankan verifikasi HTTPS, ukuran, SHA-256, batas ZIP, dan API extension. Jangan menambah jalur unsigned atau bypass integritas untuk menguji extension.
+- UI/ViewModel mengakses data melalui `MovieRepository`. Pertahankan format persisted `cs1:`, data library, path `Download/moviro`, dan fallback playback terbatas.
+- String UI baru masuk ke `values/strings.xml` dan `values-in/strings.xml` dengan key identik; gunakan token tema untuk perubahan UI.
+- Fokus pada error sesi terbaru. Jangan mengulang audit stream/download atau donasi dari tugas lama tanpa bukti relevansi baru.
+- Tambahkan perubahan user-visible ke `[Unreleased]` pada `CHANGELOG.md`. Jangan mengubah workflow, versi rilis, penanda kontrol pada `prompt.md`, atau menerbitkan rilis.
+
+## Test dan kriteria selesai
+
+1. Tambahkan regression test sesuai akar masalah yang ditemukan: dataset/key berulang dan pembaruan daftar pada Compose; kontrak ABI/loading serta kegagalan extension tanpa merusak provider lain; DNS sukses/gagal/cancellation dan batas retry bila jalur itu diubah; sanitasi diagnostik bila diubah.
+2. Gunakan test perilaku, bukan pencocokan teks kode. Test keberadaan kelas saja tidak membuktikan seluruh ABI kompatibel. Jangan melonggarkan assertion agar test lolos.
+3. Jalankan test relevan, lalu bila lingkungan mendukung jalankan:
+
+   ```sh
+   ./gradlew clean testDebugUnitTest assembleDebug assembleDebugAndroidTest
+   ./gradlew :app:assembleRelease -Pabis=universal
+   ```
+
+4. Termux workspace ini tidak memiliki Android SDK. Jangan mengklaim build/test Android berhasil tanpa benar-benar dijalankan. Jika menggunakan CI dengan JDK/SDK tersedia, ikuti konfigurasi repo; laporkan command, hasil aktual, dan blocker. Build instrumentation bukan test perangkat, dan mock bukan bukti extension live bekerja.
+5. Akhiri dengan ringkasan per kelompok error: bukti log, akar masalah yang terbukti, file/perubahan utama, test dan hasilnya, serta masalah eksternal atau reproduksi perangkat yang masih belum terverifikasi. Jangan mengklaim crash selesai bila hanya logging atau penanganan error yang berubah.
 
 <codex>

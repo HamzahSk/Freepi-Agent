@@ -9,9 +9,11 @@ internal object PlayerMetadata {
     const val HLS = "application/x-mpegURL"
     const val DASH = "application/dash+xml"
     private const val FTYP = 0x66747970
+    private const val FREE = 0x66726565
     private const val MOOV = 0x6D6F6F76
     private const val MOOF = 0x6D6F6F66
     private const val MDAT = 0x6D646174
+    private const val MP4_FILE_TYPE_SEARCH_BYTES = 4096
     private val sampleAes = Regex("METHOD=SAMPLE-AES", RegexOption.IGNORE_CASE)
     private val hlsKeyMethod = Regex("(?:[:,])METHOD=([^,]+)")
     private val hlsKeyFormat = Regex("(?:[:,])KEYFORMAT=\"([^\"]+)\"")
@@ -77,7 +79,8 @@ internal object PlayerMetadata {
 
     private fun hasMp4Media(bytes: ByteArray, length: Long?): Boolean {
         val data = ByteBuffer.wrap(bytes)
-        if (data.remaining() < 16 || data.getInt(4) != FTYP) return false
+        if (data.remaining() < 16) return false
+        var fileType = false
         var movie = false
         var fragmented = false
         var mediaEnd: Long? = null
@@ -95,8 +98,12 @@ internal object PlayerMetadata {
             if (size < headerSize || size > Long.MAX_VALUE - start) return false
             val end = start + size
             if (length != null && end > length) return false
+            if (!fileType && box != FTYP && (box != FREE || end >= MP4_FILE_TYPE_SEARCH_BYTES)) return false
             when (box) {
-                FTYP -> if (size < headerSize + 8) return false
+                FTYP -> {
+                    if (size < headerSize + 8 || (start > 0 && end >= MP4_FILE_TYPE_SEARCH_BYTES)) return false
+                    fileType = true
+                }
                 MOOV -> movie = size > headerSize
                 MOOF -> fragmented = true
                 MDAT -> if (size > headerSize && data.hasRemaining()) mediaEnd = end

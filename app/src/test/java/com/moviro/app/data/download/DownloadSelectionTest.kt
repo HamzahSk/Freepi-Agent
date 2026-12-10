@@ -29,7 +29,7 @@ class DownloadSelectionTest {
             val playlist = "#EXTM3U\n#EXTINF:4,\nsegment.ts\n#EXT-X-ENDLIST\n"
             server.enqueue(MockResponse().setBody(playlist))
             server.enqueue(MockResponse().setResponseCode(403))
-            server.enqueue(MockResponse().setBody(mp4Fixture()))
+            server.enqueue(MockResponse().setBody(mp4Fixture(leadingPadding = true)))
             val choice = firstUsableStream(listOf(hls, mp4)) { stream ->
                 downloadChoices(client, validator.resolve(listOf(stream))).single()
             }

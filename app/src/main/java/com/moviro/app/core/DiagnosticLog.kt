@@ -2,11 +2,14 @@ package com.moviro.app.core
 
 import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.remote.AccessBlockedException
+import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.HttpResponseException
+import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.StreamResolutionException
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -20,6 +23,17 @@ internal enum class DiagnosticArea {
 }
 
 internal data class NetworkDiagnostic(val host: String, val provider: DnsProvider)
+
+internal enum class DiagnosticOperation { DETAIL, LOAD_EXTENSION, UNLOAD_EXTENSION, EXTRACT_STREAMS, RESOLVE_STREAM, DOWNLOAD_CANDIDATES, DOWNLOAD_CHOICES }
+
+internal enum class DiagnosticStage { IDENTITY, EXTENSION_LOOKUP, LOAD_DETAIL, VERIFY_BUNDLE, ENTRY_POINT, PLUGIN_LOAD, REGISTRATION, UNLOAD }
+
+internal data class SourceDiagnostic(
+    val operation: DiagnosticOperation,
+    val stage: DiagnosticStage? = null,
+    val pluginId: String? = null,
+    val provider: String? = null,
+)
 
 internal object DiagnosticLog {
     @Volatile private var writer: DiagnosticWriter? = null
@@ -39,8 +53,8 @@ internal object DiagnosticLog {
         }
     }
 
-    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null) {
-        if (error !is CancellationException) writer?.record(area, error, network)
+    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null) {
+        if (error !is CancellationException) writer?.record(area, error, network, source)
     }
 }
 
@@ -50,11 +64,11 @@ private class DiagnosticWriter(private val files: DiagnosticFiles) {
         { task -> Thread(task, "moviro-diagnostics").apply { isDaemon = true } },
     )
 
-    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, fatal: Boolean = false) {
+    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null, fatal: Boolean = false) {
         runCatching {
             val timestamp = Instant.now()
             if (fatal) worker.queue.clear()
-            val pending = worker.submit { files.append(timestamp, area, error, network) }
+            val pending = worker.submit { files.append(timestamp, area, error, network, source) }
             if (fatal) {
                 try {
                     pending.get(150, TimeUnit.MILLISECONDS)
@@ -72,8 +86,8 @@ internal class DiagnosticFiles(
     private val maxBytes: Int = 128 * 1024,
 ) {
     @Synchronized
-    fun append(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null) {
-        val entry = format(timestamp, area, error, network).encodeToByteArray().let { bytes ->
+    fun append(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null) {
+        val entry = format(timestamp, area, error, network, source).encodeToByteArray().let { bytes ->
             if (bytes.size <= maxBytes) bytes else bytes.copyOfRange(0, maxBytes - 1) + '\n'.code.toByte()
         }
         if (!tryWrite(external, entry)) tryWrite(internalRoot, entry)
@@ -102,11 +116,17 @@ internal class DiagnosticFiles(
         log.appendBytes(entry)
     }
 
-    private fun format(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic?): String = buildString {
+    private fun format(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic?, source: SourceDiagnostic?): String = buildString {
         append(timestamp).append(' ').append(area.name)
         if (network != null) {
             append(" host=").append(network.host.takeIf(HOST::matches) ?: "[redacted]")
                 .append(" dns=").append(network.provider.name)
+        }
+        if (source != null) {
+            append(" op=").append(source.operation.name)
+            source.stage?.let { append(" stage=").append(it.name) }
+            source.pluginId?.takeIf(PLUGIN_ID::matches)?.let { append(" plugin=").append(it) }
+            source.provider?.takeIf { it.length in 1..512 }?.let { append(" provider=").append(providerKey(it)) }
         }
         generateSequence(error) { it.cause }.take(4).forEachIndexed { depth, cause ->
             append(if (depth == 0) ' ' else '\n').append(identifier(cause.javaClass.name))
@@ -125,6 +145,7 @@ internal class DiagnosticFiles(
 
     private fun StringBuilder.appendDetails(error: Throwable) {
         if (error is StreamResolutionException) append(' ').append(error.reason.name)
+        if (error is CatalogDetailException) append(' ').append(error.reason.name)
         val status = when (error) {
             is StreamResolutionException -> error.httpStatus
             is AccessBlockedException -> error.httpStatus
@@ -132,6 +153,33 @@ internal class DiagnosticFiles(
             else -> null
         }
         if (status != null && status in 100..599) append(" HTTP ").append(status)
+        (error as? SourceException)?.mediaResponse?.let { media ->
+            append(" check=").append(media.check.name)
+            media.ranged?.let { append(" probe=").append(if (it) "RANGE" else "FULL") }
+            media.mime?.let { append(" mime=").append(it) }
+        }
+        missingClass(error)?.let { append(" missingClass=").append(it) }
+    }
+
+    private fun providerKey(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray())
+        .take(8).joinToString("") { "%02x".format(it) }
+
+    private fun missingClass(error: Throwable): String? {
+        return when (error) {
+            is NoClassDefFoundError -> {
+                val descriptor = error.message?.removePrefix("Failed resolution of: ") ?: return null
+                if (descriptor.length !in 3..182 || !descriptor.startsWith('L') || !descriptor.endsWith(';')) return null
+                descriptor.substring(1, descriptor.lastIndex).takeIf(DEX_CLASS::matches)?.replace('/', '.')
+            }
+            is ClassNotFoundException -> {
+                val message = error.message ?: return null
+                val quotedPrefix = "Didn't find class \""
+                if (!message.startsWith(quotedPrefix)) return null
+                val name = message.substring(quotedPrefix.length).substringBefore("\" on path:", "")
+                name.takeIf { it.length <= 180 && BINARY_CLASS.matches(it) }
+            }
+            else -> null
+        }
     }
 
     private fun identifier(value: String): String =
@@ -140,5 +188,8 @@ internal class DiagnosticFiles(
     private companion object {
         val IDENTIFIER = Regex("[A-Za-z0-9_.$<>-]+")
         val HOST = Regex("[A-Za-z0-9.:-]{1,253}")
+        val PLUGIN_ID = Regex("cs-[a-f0-9]{24}")
+        val DEX_CLASS = Regex("[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)+")
+        val BINARY_CLASS = Regex("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+")
     }
 }

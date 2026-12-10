@@ -1,6 +1,10 @@
 package com.moviro.app.core
 
 import com.moviro.app.data.network.DnsProvider
+import com.moviro.app.data.remote.CatalogDetailException
+import com.moviro.app.data.remote.DetailFailure
+import com.moviro.app.data.remote.MediaCheck
+import com.moviro.app.data.remote.MediaResponseInfo
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
 import org.junit.Assert.assertEquals
@@ -17,6 +21,51 @@ import java.time.Instant
 class DiagnosticLogTest {
     @get:Rule val temp = TemporaryFolder()
     private val timestamp = Instant.parse("2026-12-09T12:00:00Z")
+
+    @Test fun `structured context uses bounded metadata instead of raw header values or names`() {
+        val external = temp.newFolder("external")
+        val files = DiagnosticFiles({ external }, { error("No fallback expected") })
+        val secret = "https://fixture.test/private?token=fixture-secret"
+        val plugin = "cs-" + "b".repeat(24)
+        val operation = SourceDiagnostic(DiagnosticOperation.DETAIL, DiagnosticStage.LOAD_DETAIL, plugin, provider = secret)
+        files.append(timestamp, DiagnosticArea.CATALOG, CatalogDetailException(DetailFailure.EMPTY_RESPONSE), source = operation)
+        files.append(timestamp, DiagnosticArea.CATALOG, CatalogDetailException(DetailFailure.PROVIDER_FAILURE), source = operation.copy(pluginId = secret))
+        files.append(timestamp, DiagnosticArea.DOWNLOAD, StreamResolutionException(
+            secret, reason = StreamFailure.INVALID_MEDIA, httpStatus = 206,
+            mediaResponse = MediaResponseInfo(MediaCheck.SIGNATURE, true, "TeXt/HTML; secret=fixture-secret"),
+        ))
+        files.append(timestamp, DiagnosticArea.STREAM, StreamResolutionException(
+            secret, mediaResponse = MediaResponseInfo(MediaCheck.SIGNATURE, false, "application/fixture-secret"),
+        ))
+
+        val log = File(external, "logs/moviro.log").readText()
+        assertTrue(log.contains("op=DETAIL stage=LOAD_DETAIL plugin=$plugin provider="))
+        val providerKeys = Regex("provider=[a-f0-9]{16}").findAll(log).map { it.value }.toList()
+        assertEquals(2, providerKeys.size)
+        assertEquals(providerKeys.first(), providerKeys.last())
+        assertTrue(log.contains("EMPTY_RESPONSE"))
+        assertTrue(log.contains("INVALID_MEDIA HTTP 206 check=SIGNATURE probe=RANGE mime=text/html"))
+        assertTrue(log.contains("check=SIGNATURE probe=FULL mime=other"))
+        assertFalse(log.contains("fixture-secret"))
+        assertFalse(log.contains("fixture.test"))
+    }
+
+    @Test fun `standard Android linkage messages retain class names but never paths or arbitrary text`() {
+        val external = temp.newFolder("external")
+        val files = DiagnosticFiles({ external }, { error("No fallback expected") })
+        val className = "androidx.appcompat.app.AppCompatActivity"
+        val cause = ClassNotFoundException("Didn't find class \"$className\" on path: DexPathList[/data/user/0/private/fixture.cs3]")
+        val standard = NoClassDefFoundError("Failed resolution of: Landroidx/appcompat/app/AppCompatActivity;").apply { initCause(cause) }
+        files.append(timestamp, DiagnosticArea.CRASH, standard)
+        for (message in listOf("private/users/PrivateName", "https://fixture.test?token=bearer", "private.user.AccessToken", "Lfixture/Missing;\nCookie: xyz")) {
+            files.append(timestamp, DiagnosticArea.CRASH, NoClassDefFoundError(message).apply { initCause(ClassNotFoundException(message)) })
+        }
+        val log = File(external, "logs/moviro.log").readText()
+        assertEquals(listOf("missingClass=$className", "missingClass=$className"), Regex("missingClass=\\S+").findAll(log).map { it.value }.toList())
+        listOf("DexPathList", "/data/user/0", "private/users", "PrivateName", "AccessToken", "fixture.test", "Cookie:").forEach { assertFalse(log.contains(it)) }
+        assertTrue(log.contains("java.lang.NoClassDefFoundError"))
+        assertTrue(log.contains("java.lang.ClassNotFoundException"))
+    }
 
     @Test fun `entries keep diagnostic metadata but discard free text and URL frames`() {
         val external = temp.newFolder("external")

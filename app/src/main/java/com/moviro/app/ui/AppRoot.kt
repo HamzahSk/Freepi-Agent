@@ -79,6 +79,7 @@ import com.moviro.app.ui.viewmodel.PlaybackSessionViewModel
 import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SearchViewModel
 import com.moviro.app.ui.viewmodel.StorageSettingsViewModel
+import kotlinx.coroutines.flow.first
 
 internal object Routes {
     const val DOWNLOADS = "downloads"
@@ -268,7 +269,10 @@ fun AppRoot() {
                 if (isCurrent && !shown) {
                     shown = true
                     if (container.playback.state.value.autoPlayInline && sessions.active.value == null) {
-                        playbackNavigation.playInline(entry.id, page)
+                        val ready = vm.state.first { !it.loading }
+                        if (ready.detail != null && ready.error == null && sessions.active.value == null) {
+                            playbackNavigation.playInline(entry.id, page)
+                        }
                     }
                 }
             }

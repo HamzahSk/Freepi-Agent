@@ -6,7 +6,9 @@ internal fun mp4Fixture(
     fragmented: Boolean = false,
     initialization: Boolean = true,
     media: Boolean = true,
+    leadingPadding: Boolean = false,
 ): Buffer = Buffer().apply {
+    if (leadingPadding) writeInt(12).writeUtf8("free").writeInt(0)
     writeInt(20).writeUtf8(if (initialization) "ftyp" else "styp").writeUtf8("isom").writeInt(0).writeUtf8("isom")
     if (initialization) writeInt(16).writeUtf8("moov").writeInt(8).writeUtf8(if (fragmented) "mvex" else "free")
     if (media) {
