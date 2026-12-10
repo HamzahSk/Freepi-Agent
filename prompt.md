@@ -1,86 +1,63 @@
-# Perbaiki error terbaru MoviRo dari moviro.log
+# Tambahkan filter bahasa extension, sinkronisasi source saat refresh, dan semua bahasa subtitle
 
-Tugas untuk Codex: investigasi dan implementasikan perbaikan error terbaru aplikasi, lengkap dengan regression test dan verifikasi yang tersedia. Jangan berhenti pada analisis atau membuat prompt tambahan.
+Tugas untuk Codex: implementasikan fitur berikut sampai selesai, termasuk regression test, changelog, dan verifikasi yang tersedia. Baca `AGENTS.md` dan periksa perubahan checkout terlebih dahulu; pertahankan pekerjaan yang belum di-commit. Jika dijalankan lewat CI, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan konfigurasi workflow aktual. Jangan berhenti pada rencana atau membuat prompt baru.
 
-Baca `AGENTS.md`, seluruh `moviro.log`, dan perubahan yang sudah ada di checkout sebelum mengedit. Pertahankan pekerjaan pengguna yang belum di-commit; jangan reset, revert, atau menimpa perubahan tersebut. Jika bekerja melalui CI, baca juga `.github/skills/freepi-ci-workflow/SKILL.md` dan konfigurasi workflow aktual.
+## 1. Dropdown bahasa extension di header beranda
 
-### P0 — crash Compose saat pengukuran lazy list
+- Tambahkan dropdown filter bahasa tepat di samping tombol refresh pada header beranda (`BrandBar` di `HomeScreen.kt`). Dropdown harus tersedia dalam kondisi loading, sukses, kosong, dan error. Pertahankan tombol pencarian dan selector source yang ada.
+- Isi pilihan bahasa secara dinamis dari metadata bahasa extension/source yang tersedia dari registry. Audit `PluginManifest.kt` (`CsPlugin.language`), pemetaan source/runtime, model repository, `AppRoot.kt`, dan `HomeViewModel.kt`. Jangan membatasi bahasa menjadi Indonesia/Inggris atau membuat daftar provider hardcode.
+- Tampilkan bendera, nama bahasa yang dapat dipahami, dan kode/ID bahasa yang disediakan extension, misalnya `🇮🇩 Bahasa Indonesia (id)` apabila metadatanya memang `id`. Pertahankan ID source asli sebagai identitas pemilihan. Bahasa bukan ID source; jangan mengganti ID source dengan kode bahasa.
+- Bahasa tidak selalu mewakili satu negara. Gunakan bendera hanya bila pemetaannya jelas; gunakan ikon bahasa/globe untuk bahasa multibahasa, tidak dikenal, atau yang tidak memiliki pemetaan bendera yang tepat. Jangan menebak bahasa dari nama provider, domain, atau locale perangkat. Jangan memerlukan download gambar bendera atau dependency besar.
+- Sediakan pilihan “Semua bahasa”. Kelompokkan kode ekuivalen untuk tampilan/filter secara konsisten tanpa mengubah metadata asli; dukung variasi kapitalisasi, alias ISO, tag regional, dan nilai kosong/tidak dikenal tanpa crash. Pilihan tanpa metadata tetap bisa ditemukan melalui Semua bahasa atau kelompok Tidak diketahui.
+- Filter bahasa menyaring pilihan extension/source katalog yang sesuai. Katalog beranda tetap berasal dari source aktif; ini bukan agregasi atau pencarian global lintas provider. Filter tidak mengubah bahasa UI aplikasi dan tidak menonaktifkan/menghapus extension.
+- Simpan pilihan filter agar bertahan setelah restart. Pertahankan source aktif jika masih cocok; bila perlu berpindah, pilih secara deterministik dari source usable yang cocok. Bila tidak ada yang cocok, tampilkan keadaan kosong dan pilihan mengganti filter, bukan diam-diam menampilkan source bahasa lain. Jelaskan perilaku ini pada UI seperlunya.
+- Source yang tersembunyi oleh kebijakan NSFW atau tidak usable tidak boleh muncul kembali akibat filter. Jangan menimpa pilihan source terakhir yang valid hanya karena refresh jaringan sementara gagal.
+- Dropdown dapat di-scroll bila pilihan banyak; pertahankan label/kode terbaca pada layar kecil dan text scaling. Gunakan token tema, target sentuh minimal 48dp, semantics pilihan aktif, dan content description yang sesuai. Audit key Compose agar unik dan stabil.
 
-Pada baris 829–837, pukul `21:06:55.935Z`, tercatat:
+## 2. Refresh beranda otomatis menyinkronkan source dengan repo terbaru
 
-```text
-CRASH java.lang.IllegalArgumentException
-androidx.compose.ui.internal.InlineClassHelperKt.throwIllegalArgumentException
-androidx.compose.ui.layout.LayoutNodeSubcompositionsState.subcompose
-androidx.compose.foundation.lazy.layout.LazyLayoutMeasureScopeImpl.compose
-androidx.compose.foundation.lazy.LazyListMeasuredItemProvider.getAndMeasure
-androidx.compose.foundation.lazy.LazyListMeasureKt.measureLazyList
+- Tombol refresh header harus memicu sinkronisasi registry/source terlebih dahulu, lalu memuat ulang katalog source aktif. Gunakan jalur resmi melalui `MovieRepository`, bukan akses HTTP/extension/DAO dari screen atau ViewModel.
+- Audit alur aktual `HomeViewModel.refresh`, `MovieRepository.home(forceRefresh)`, `CsPluginStore.refresh`, `CsPluginRuntime`, dan state extension/source. Jangan berasumsi `forceRefresh` katalog saat ini sudah memperbarui registry atau bundle.
+- Fetch ulang manifest dan plugin list terbaru seluruh repository yang dikonfigurasi sesuai kebijakan aplikasi, termasuk default `https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/repo.json`. Jangan menambahkan URL default kedua atau menghapus repo tambahan pengguna.
+- Rekonsiliasi penambahan, penghapusan, perubahan metadata bahasa, dan update extension. Perbarui opsi bahasa/source setelah sinkronisasi; pertahankan pilihan berdasarkan ID stabil bila masih tersedia. Tangani source aktif yang benar-benar dihapus dengan fallback deterministik yang menghormati filter dan kebijakan NSFW, atau tampilkan keadaan kosong bila tak ada kandidat.
+- Registry terbaru harus menjadi dasar versi/hash bundle yang dipakai. Gunakan mekanisme update runtime yang ada agar source yang dimuat berikutnya memakai extension terbaru yang terverifikasi; jangan sekadar memperbarui label. Hindari download/reload seluruh DEX tanpa kebutuhan, tetapi jangan menggunakan bundle lama untuk source aktif setelah pembaruan berhasil tanpa status yang jelas.
+- Pertahankan HTTPS, fileSize, SHA-256, batas ZIP, dan apiVersion. Jangan melewati verifikasi, memakai bundle tak terverifikasi, atau memuat extension yang dinonaktifkan. Extension berjalan sebagai native DEX dalam proses; jangan menjanjikan hot-unload atau isolasi sandbox.
+- Gabungkan refresh bersamaan melalui mekanisme sinkronisasi/deduplikasi yang sudah ada, gunakan `TtlCache`/`SingleFlight` sesuai kebutuhan, dan propagasikan cancellation. Cegah request lama menimpa state setelah pengguna mengganti bahasa/source. Hindari loop retry dan refresh berulang akibat recomposition.
+- Tampilkan status refreshing sampai sinkronisasi dan pemuatan katalog selesai; cegah klik refresh berulang. Jika satu repo gagal, pertahankan snapshot valid sesuai kebijakan dan tampilkan kegagalan/hasil parsial secara jujur. Jangan menganggap source dihapus hanya karena fetch repo gagal.
+- Perubahan source/filter atau sinkronisasi tidak boleh menghentikan sesi playback aktif, menghapus unduhan/library, atau merusak identitas persisted `cs1:`.
+
+## 3. Pilihan semua bahasa pada pengaturan subtitle
+
+- Pengaturan bahasa subtitle saat ini dibatasi oleh `data/subtitle/SubtitleLanguage.kt` ke `INDONESIAN("id")` dan `ENGLISH("en")`. Ganti pembatasan tersebut dengan katalog bahasa lengkap berbasis standar bahasa (ISO 639/BCP 47) yang digunakan secara konsisten di pengaturan, pencarian subtitle, dan pemilihan track player.
+- “Semua bahasa” berarti pengguna dapat memilih bahasa di luar Indonesia/Inggris dari katalog yang luas dan terdefinisi, bukan sekadar menambahkan satu opsi berlabel Semua atau segelintir bahasa populer. Audit utilitas/dependency bahasa yang sudah tersedia sebelum menambah data atau dependency baru; dokumentasikan cakupan standar yang digunakan. Jangan menampilkan kode negara sebagai bahasa.
+- Tampilkan nama bahasa dan kode yang jelas, urutkan dengan stabil sesuai locale UI, dan sediakan daftar yang dapat di-scroll serta pencarian agar banyak pilihan tetap mudah dipakai. Deduplikasi alias dan tangani tag regional/script secara konsisten tanpa menyatukan varian yang memerlukan pemilihan berbeda.
+- Pertahankan mode Otomatis, Mati, dan preferensi bahasa yang sudah ada. Preferensi tersimpan `id`/`en` harus tetap terbaca setelah update; jangan reset pengaturan lama. Nilai bahasa yang tidak dikenal harus ditangani aman tanpa crash atau otomatis dianggap English.
+- Audit `PlaybackPreferences`, `PlaybackSettingsScreen`, `SubtitleSearchDialog`, `SubtitleSearchSession`, `OnlineSubtitles`, `OnlineSubtitleProvider`, `SubdlSubtitleProvider`, `SubtitleTrackSelection`, dan semua penggunaan `SubtitleLanguage`. Jangan hanya memperbanyak opsi UI sementara pencarian/pemilihan masih hardcode dua bahasa.
+- Normalisasikan alias relevan seperti `in/id/ind` dan `en/eng`, tag regional, kode tiga huruf, dan metadata label dengan aturan yang dapat diuji. Cocokkan tag lengkap dahulu, lalu fallback bahasa utama jika sesuai. Hindari pencocokan substring yang memilih bahasa keliru.
+- Petakan pilihan ke kode yang benar-benar diterima provider subtitle. Jika provider tidak mendukung pilihan tertentu, tampilkan status tidak didukung/tidak ada hasil secara jelas; jangan mengirim kode asal, mengganti diam-diam ke English, atau mengklaim semua provider mendukung semua bahasa.
+- Pilihan subtitle manual pada sesi aktif tetap dihormati sesuai perilaku aplikasi. Filter bahasa extension katalog harus terpisah dari preferensi subtitle dan bahasa UI aplikasi.
+
+## Batas implementasi
+
+- Patuhi `AGENTS.md`: aplikasi adalah frontend CloudStream, bukan scraper. Tidak ada logika parsing situs/provider hardcode, source runtime kedua, atau bypass integritas extension.
+- UI/ViewModel mengakses data lewat `MovieRepository`. Utamakan perubahan pada `com.moviro.app`; jangan mengubah ABI upstream tanpa kebutuhan host yang terbukti.
+- Semua string UI baru ada pada `values/strings.xml` dan `values-in/strings.xml` dengan key identik. Nama bahasa dari standar/metadata boleh diformat melalui utilitas locale; jangan hardcode teks kontrol UI di Kotlin.
+- Pertahankan namespace, identitas persisted, penyimpanan unduhan, kebijakan NSFW, serta validasi/fallback playback yang ada. Jangan mengubah workflow, versi rilis, atau menerbitkan rilis.
+- Tambahkan catatan fitur user-visible di `[Unreleased]` pada `CHANGELOG.md`. Jangan mengerjakan kembali bug dari prompt sebelumnya kecuali langsung menghambat fitur ini.
+
+## Verifikasi dan hasil akhir
+
+- Tambahkan regression test perilaku untuk bahasa dinamis/alias/unknown, filter source dan persistensi, pilihan aktif saat update/penghapusan/kegagalan repo, refresh konkuren serta pergantian source ketika request berjalan, dan verifikasi bundle versi terbaru tanpa melewati integrity checks.
+- Tambahkan test katalog bahasa subtitle di luar id/en, migrasi preferensi lama, normalisasi serta matching track, pemetaan kode provider dan bahasa tidak didukung. Gunakan fixture/MockWebServer dan hindari ketergantungan test pada jaringan live.
+- Tambahkan Compose test untuk lokasi dan interaksi dropdown, opsi banyak/keadaan kosong, pilihan terpilih, serta pengaturan subtitle. Pastikan daftar tidak memakai key duplikat, kedua locale tetap terbaca, dan playback aktif tidak direset oleh refresh/filter.
+- Jalankan test relevan, kemudian bila lingkungan mendukung:
+
+```sh
+./gradlew clean testDebugUnitTest assembleDebug assembleDebugAndroidTest
+./gradlew :app:assembleRelease -Pabis=universal
 ```
 
-- Log tidak memuat pesan exception, screen, atau frame aplikasi. Duplicate key adalah hipotesis yang perlu diuji, bukan akar masalah yang sudah terbukti.
-- Audit key dan perubahan dataset pada lazy list/grid/pager: `ui/components/Common.kt`, `SourceSelector.kt`, serta screen Home, Browse, Detail, Extensions, Library, Downloads, Search, dan SubtitleSearchDialog. Telusuri data yang berasal dari extension dan kemungkinan item berulang, key kosong, tabrakan key antarblok, atau state berubah selama pemuatan/paginasi.
-- Utamakan jalur `LazyColumn`/`LazyRow` sesuai stack; perluas ke grid/pager hanya bila ada kaitan. Pertimbangkan penyebab subcomposition lain bila hipotesis key tidak terbukti.
-- Reproduksi lewat fixture dan Compose test yang me-render daftar bermasalah. Jika key memang bertabrakan, pilih identitas stabil yang unik dalam lingkup container; jangan memakai random UUID, timestamp, atau mengganti semua key menjadi indeks untuk menyembunyikan masalah. Jangan membuang item berbeda yang kebetulan memiliki judul sama.
-- Pertahankan state scroll, identitas klik, dan pembaruan daftar. Jangan menangkap exception pengukuran lalu mengabaikannya atau mengganti versi Compose tanpa bukti.
-
-### P1 — extension gagal dimuat karena CloudStreamApp tidak tersedia
-
-Baris 1–135 menunjukkan tiga kegagalan `LOAD_EXTENSION stage=PLUGIN_LOAD` dengan:
-
-```text
-java.lang.NoClassDefFoundError
-missingClass=com.lagradost.cloudstream3.CloudStreamApp
-cause: java.lang.ClassNotFoundException
-```
-
-Dua kegagalan plugin `cs-6ec6a46c837de696e7f4d77f` melewati `com.laddu100.MMCFStore.init` → `initMMCFBypass` → `Multimovies.load`. Kegagalan plugin `cs-e7c06fe74f254a2b50d37dd3` melewati `com.csksy.nepu.NepuSession.init` → `NepuPlugin.load`. Semuanya melewati `CsPluginRuntime.loadProviders`, kemudian dipetakan menjadi `ExtensionUnavailableException` pada jalur katalog. Ini kegagalan loading yang tercatat, bukan bukti crash proses pada saat itu.
-
-- Audit `CsPluginRuntime`, parent class loader, inisialisasi `MovieApp`, dependency CloudStream, packaging APK, dan aturan R8. Tentukan apakah kelas tidak disediakan, tidak terlihat oleh loader, atau dihapus saat shrink; jangan langsung menyalahkan R8.
-- Periksa ABI upstream dan referensi aktual dari extension yang terverifikasi: field, method, descriptor JVM, companion/static access, context, dan lifecycle yang benar-benar dibutuhkan. Jangan menebak kontrak dari nama kelas saja.
-- Implementasikan kompatibilitas host seminimal mungkin berdasarkan bukti. Bridge `com.lagradost.cloudstream3` hanya boleh disesuaikan bila kebutuhan host terbukti dan dijelaskan, sesuai pengecualian `AGENTS.md`. Jangan menambah stub kosong yang hanya memindahkan kegagalan menjadi `NoSuchMethodError`, atau menyalin parser/bypass situs extension ke aplikasi.
-- Validasi debug dan release serta keberadaan kelas/member yang diakses extension melalui refleksi/DEX. Gunakan keep rule terarah hanya bila dibutuhkan.
-- Kegagalan satu extension tidak boleh merusak provider sehat atau meninggalkan registrasi parsial. Audit pemuatan ulang gagal, deduplikasi request, pemulihan setelah pembaruan extension, serta cancellation. Jangan menonaktifkan extension permanen hanya karena gangguan sementara.
-- Jika kebutuhan extension tidak dapat didukung host secara benar, tampilkan kegagalan typed yang informatif dan laporkan batasnya. Jangan mengklaim kompatibilitas pulih hanya karena error disembunyikan.
-
-### P1 — kegagalan DNS sistem berulang dalam waktu singkat
-
-Baris 136–828, pukul `21:06:19.617Z–21:06:33.268Z`, berulang kali mencatat `SYSTEM_DNS_LOOKUP dns=SYSTEM`, `DnsResolutionException`, `UnknownHostException`, dan sebagian `android.system.GaiException`. Host yang tercatat adalah `one.1moviesflix.lol` dan `themoviesflixhq.com`. Stack menunjuk `NetworkHttp.Policy.lookup/resolve/dnsError` dan OkHttp `RouteSelector`.
-
-- Host tersebut hanya bukti diagnostik; jangan menambah hardcode domain, pengganti URL, parser, atau aturan khusus provider.
-- Audit `data/network/NetworkHttp.kt`, konfigurasi DNS/pilihan pengguna, penggunaan client jaringan oleh extension, caller katalog, retry, dan request konkuren. Bedakan lookup dari request berbeda, retry transport, retry extension, dan loop aplikasi. Banyak log sendiri belum membuktikan retry aplikasi tak terbatas.
-- Bedakan kesalahan implementasi host dengan domain mati, gangguan resolver, pemblokiran jaringan, atau keterbatasan extension. Jangan menyimpulkan semua kegagalan pasti dapat diperbaiki melalui perubahan aplikasi.
-- Jika ada loop/retry berlebihan yang terbukti, batasi sesuai kebijakan yang ada, propagasikan cancellation, dan pastikan retry eksplisit pengguna tetap bekerja. Gunakan `TtlCache`/`SingleFlight` bila deduplikasi dibutuhkan; jangan membuat cache/map ad-hoc atau menyimpan error sebagai hasil sukses.
-- Hormati mode DNS yang dipilih pengguna. Jangan diam-diam mengalihkan mode SYSTEM ke resolver eksternal, memakai IP hardcode, menonaktifkan TLS, atau melewati kebijakan keamanan jaringan.
-- Pertahankan typed error DNS dan pesan UI yang tepat. Jika hanya lingkungan/provider yang gagal, jelaskan hasil diagnosis dan langkah verifikasi, bukan mengklaim domain sudah pulih.
-
-## Diagnostik yang diperlukan
-
-- Audit `core/DiagnosticLog.kt`: log berhasil mengungkap nama kelas hilang, tetapi crash Compose masih kehilangan pesan/konteks. Pertahankan sanitasi dan tambahkan konteks minimum yang berguna, misalnya operasi, screen/jenis daftar, kategori kegagalan, dan ringkasan tabrakan key yang aman jika relevan.
-- Jangan mencatat pesan exception mentah tanpa redaksi. Jangan membocorkan token, cookie, header autentikasi, signed URL, query/path privat, body respons, atau data pengguna. Informasi key sebaiknya berupa ringkasan/hash aman bila identitas mengandung data sensitif.
-- Kurangi duplikasi log hanya jika terbukti pencatatan kejadian yang sama di beberapa lapisan. Jangan menghilangkan cause atau menyembunyikan crash.
-- Pisahkan fakta, hipotesis, dan bukti tambahan yang masih dibutuhkan. Bila stack terpotong menghalangi pembuktian, perbaiki diagnostik dan laporkan keterbatasan; jangan menyatakan hipotesis sebagai hasil reproduksi.
-
-## Batas perubahan
-
-- MoviRo tetap frontend CloudStream dengan satu `CsCatalogDataSource`. Tidak ada scraper, runtime sumber kedua, atau logika situs/provider di host. Extension adalah native DEX tepercaya dalam proses, bukan sandbox.
-- Pertahankan verifikasi HTTPS, ukuran, SHA-256, batas ZIP, dan API extension. Jangan menambah jalur unsigned atau bypass integritas untuk menguji extension.
-- UI/ViewModel mengakses data melalui `MovieRepository`. Pertahankan format persisted `cs1:`, data library, path `Download/moviro`, dan fallback playback terbatas.
-- String UI baru masuk ke `values/strings.xml` dan `values-in/strings.xml` dengan key identik; gunakan token tema untuk perubahan UI.
-- Fokus pada error sesi terbaru. Jangan mengulang audit stream/download atau donasi dari tugas lama tanpa bukti relevansi baru.
-- Tambahkan perubahan user-visible ke `[Unreleased]` pada `CHANGELOG.md`. Jangan mengubah workflow, versi rilis, penanda kontrol pada `prompt.md`, atau menerbitkan rilis.
-
-## Test dan kriteria selesai
-
-1. Tambahkan regression test sesuai akar masalah yang ditemukan: dataset/key berulang dan pembaruan daftar pada Compose; kontrak ABI/loading serta kegagalan extension tanpa merusak provider lain; DNS sukses/gagal/cancellation dan batas retry bila jalur itu diubah; sanitasi diagnostik bila diubah.
-2. Gunakan test perilaku, bukan pencocokan teks kode. Test keberadaan kelas saja tidak membuktikan seluruh ABI kompatibel. Jangan melonggarkan assertion agar test lolos.
-3. Jalankan test relevan, lalu bila lingkungan mendukung jalankan:
-
-   ```sh
-   ./gradlew clean testDebugUnitTest assembleDebug assembleDebugAndroidTest
-   ./gradlew :app:assembleRelease -Pabis=universal
-   ```
-
-4. Termux workspace ini tidak memiliki Android SDK. Jangan mengklaim build/test Android berhasil tanpa benar-benar dijalankan. Jika menggunakan CI dengan JDK/SDK tersedia, ikuti konfigurasi repo; laporkan command, hasil aktual, dan blocker. Build instrumentation bukan test perangkat, dan mock bukan bukti extension live bekerja.
-5. Akhiri dengan ringkasan per kelompok error: bukti log, akar masalah yang terbukti, file/perubahan utama, test dan hasilnya, serta masalah eksternal atau reproduksi perangkat yang masih belum terverifikasi. Jangan mengklaim crash selesai bila hanya logging atau penanganan error yang berubah.
+- Workspace Termux tidak memiliki Android SDK. Laporkan blocker secara tepat bila build tak dapat dijalankan; jangan mengklaim build atau test perangkat berhasil. Build instrumentation bukan bukti eksekusi perangkat.
+- Akhiri dengan ringkasan perubahan, alur filter dan refresh, cakupan bahasa subtitle dan keterbatasan provider, kompatibilitas preferensi lama, serta command/test dan hasil aktual. Jangan menyatakan sinkronisasi extension live berhasil hanya dari mock test.
 
 <codex>
