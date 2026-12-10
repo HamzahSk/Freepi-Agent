@@ -140,7 +140,7 @@ internal fun DownloadList(
                         OutlinedButton(onClick = onToggleQueue) { Text(stringResource(if (paused) R.string.download_queue_resume else R.string.download_queue_pause)) }
                     }
                 }
-                items(rows, key = { it.id }) { row ->
+                items(rows, key = { "download:${it.id}" }) { row ->
                     val key = row.watchKey
                     val progress = if (key != null && repository != null) {
                         remember(repository, key) { repository.observeProgress(key) }.collectAsStateWithLifecycle(initialValue = null).value

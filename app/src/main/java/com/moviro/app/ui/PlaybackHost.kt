@@ -41,6 +41,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
+import com.moviro.app.core.DiagnosticLog
+import com.moviro.app.core.DiagnosticScreen
 import com.moviro.app.ui.components.PlaybackLifecycle
 import com.moviro.app.ui.player.MiniPlayerPopup
 import com.moviro.app.ui.player.PlaybackPage
@@ -137,10 +139,27 @@ internal fun PlaybackHost(
     active?.let { PlaybackLifecycle(it.player, backgroundPlayback) }
     DisposableEffect(navController, sessions) {
         val listener = NavController.OnDestinationChangedListener { controller, target, _ ->
+            DiagnosticLog.screen = when (target.route) {
+                Routes.HOME -> DiagnosticScreen.HOME
+                Routes.BROWSE -> DiagnosticScreen.BROWSE
+                Routes.DETAIL -> DiagnosticScreen.DETAIL
+                Routes.EXTENSIONS -> DiagnosticScreen.EXTENSIONS
+                Routes.FAVORITE -> DiagnosticScreen.LIBRARY
+                Routes.DOWNLOADS -> DiagnosticScreen.DOWNLOADS
+                Routes.SEARCH -> DiagnosticScreen.SEARCH
+                Routes.PLAYER -> DiagnosticScreen.PLAYER
+                Routes.OFFLINE -> DiagnosticScreen.OFFLINE
+                Routes.SETTINGS, Routes.APPEARANCE, Routes.PLAYBACK_SETTINGS,
+                Routes.STORAGE_SETTINGS, Routes.NETWORK_SETTINGS, Routes.ABOUT -> DiagnosticScreen.SETTINGS
+                else -> null
+            }
             controller.currentBackStackEntry?.let { sessions.destinationChanged(it.id, target.route == Routes.PLAYER) }
         }
         navController.addOnDestinationChangedListener(listener)
-        onDispose { navController.removeOnDestinationChangedListener(listener) }
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+            DiagnosticLog.screen = null
+        }
     }
     LaunchedEffect(fullscreen, active == null, inPip) {
         if (fullscreen && active == null && !inPip && navController.currentDestination?.route == Routes.PLAYER) {

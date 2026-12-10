@@ -44,7 +44,7 @@ class CsPluginStore(
     @Volatile private var current: CsRegistry? = null
 
     companion object {
-        const val REPOSITORY = "https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json"
+        const val REPOSITORY = "https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/repo.json"
         private const val MAX_REPO_PLUGINS = 500
         private const val MAX_LISTS = 8
         private const val MAX_LIST_BYTES = 2_000_000L

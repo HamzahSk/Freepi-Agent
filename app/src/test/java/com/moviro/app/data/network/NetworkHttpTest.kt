@@ -38,6 +38,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.io.IOException
@@ -353,6 +354,42 @@ class NetworkHttpTest {
         assertEquals(Dns.SYSTEM.lookup("localhost"), network.client.newBuilder().build().dns.lookup("localhost"))
         assertEquals("SavedAgent/1.0", settings.userAgent)
         assertEquals(2, attempts)
+    }
+
+    @Test fun `system DNS failures occur once per request and successful explicit retry clears the failure`() {
+        MockWebServer().use { server ->
+            val host = "catalog.test"
+            val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+            server.start(loopback, 0)
+            val refused = UnknownHostException("Fixture lookup refused")
+            var shouldResolve = false
+            var lookups = 0
+            val network = NetworkHttp({ NetworkSettings() }, Dns { queried ->
+                assertEquals(host, queried)
+                lookups++
+                if (!shouldResolve) throw refused
+                listOf(loopback)
+            }) { _, _ -> error("SYSTEM must not create an external resolver") }
+            val client = network.client.newBuilder().proxy(Proxy.NO_PROXY).build()
+            val request = Request.Builder().url(server.url("/catalog").newBuilder().host(host).build()).build()
+
+            repeat(2) { index ->
+                val error = assertThrows(DnsResolutionException::class.java) { client.newCall(request).execute().close() }
+                assertEquals(DnsProvider.SYSTEM, error.provider)
+                assertFalse(error.initializing)
+                assertSame(refused, error.cause)
+                assertSame(error, network.dnsFailure.value)
+                assertEquals(index + 1, lookups)
+            }
+            assertEquals(0, server.requestCount)
+
+            shouldResolve = true
+            server.enqueue(MockResponse().setBody("fixture"))
+            client.newCall(request).execute().use { assertEquals("fixture", it.body.string()) }
+            assertEquals(3, lookups)
+            assertEquals(1, server.requestCount)
+            assertNull(network.dnsFailure.value)
+        }
     }
 
     @Test fun `Cloudflare lookup errors are not retried with system DNS and cancellation is not translated`() {

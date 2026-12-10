@@ -1,17 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: ecc210ddd98431b8108f152001fd079aa78f74c2b094211573e965d8ffe066c9
-Session ID: 01a260ba-ca34-7982-a5dd-e3a6e2715f4c
-Resume tag: <codex: 01a260ba-ca34-7982-a5dd-e3a6e2715f4c>
+Prompt hash: 624d22d0fa442bbdd07e0de7603ab1e328afdf4e466365cf47f131077957c95c
+Session ID: 01a261d2-7abd-7ba1-9650-1479044e9a8f
+Resume tag: <codex: 01a261d2-7abd-7ba1-9650-1479044e9a8f>
 Last status: completed
 
 Final Codex response:
-- **Crash donasi:** DEX terverifikasi menunjuk ke `AppCompatActivity` yang tidak tersedia di host lama. Dependensi ditambahkan di `app/build.gradle.kts:125`, dan kelasnya terkonfirmasi di APK debug serta release. Bundle persis yang memicu crash di perangkat belum diketahui.
-- **Detail katalog:** `app/src/main/java/com/moviro/app/data/MovieRepository.kt:279` membedakan identitas tidak valid, ekstensi tidak tersedia, respons kosong, dan kegagalan jaringan atau provider. Autoplay menunggu detail berhasil; tombol **Coba lagi** tetap memuat ulang. Respons kosong dari provider tidak dianggap sukses.
-- **Stream dan unduhan:** `app/src/main/java/com/moviro/app/data/remote/PlayerMetadata.kt:80` kini menerima MP4 valid dengan padding sebelum `ftyp`. Tes regresi memastikan HTML, JSON, media terpotong, manifest rusak, dan DRM pada manifest tetap ditolak. Penyebab dua `INVALID_MEDIA` di log asli belum terbukti.
-- **Diagnostik:** `app/src/main/java/com/moviro/app/core/DiagnosticLog.kt:31` mencatat tahap, kategori, status HTTP, dan MIME yang aman tanpa menulis URL, kredensial, atau isi respons. Pencatatan ganda pada jalur detail dan persiapan unduhan dikurangi.
+- **Crash Compose:** Stack di `moviro.log:829` cocok dengan pemeriksaan key duplikat dan berhasil direproduksi pada APK lama. Katalog kini menampilkan satu item per rute, bukan per judul. Tes emulator memastikan judul sama dengan rute berbeda tetap bisa diklik dan posisi gulir bertahan saat refresh. Layar pada sesi asli tidak tercatat.
+- **Extension:** `CloudStreamApp` dan `DataStore` memang tidak ada di APK lama, bukan terhapus oleh R8. Bridge baru memenuhi ABI context dan preferensi yang ditemukan di DEX terverifikasi. Tes membuktikan kegagalan load tidak mengganggu provider sehat dan versi baru bisa dimuat. Extension publik diperiksa statis, tidak dijalankan langsung.
+- **DNS sistem:** Ada 33 lookup gagal, tetapi tidak ada bukti loop retry di MoviRo. Kebijakan DNS tidak diubah. Tes memastikan `SYSTEM` tidak beralih resolver dan retry eksplisit berhasil saat resolver kembali merespons.
+- **Diagnostik:** Log crash kini mencatat layar dan kategori kegagalan tanpa merekam key atau pesan exception mentah. Bukti audit ada di `docs/2026-12-10-moviro-log.md:1`; perubahan tercatat di `CHANGELOG.md:23`.
 
-**Verifikasi:** 74 tes terfokus dan 152 tes unit penuh lulus. Build debug, APK instrumentasi, dan release universal lulus. Tanpa perangkat terhubung, instrumentasi belum dijalankan dan crash asli maupun playback live belum direproduksi. `npm test --prefix tools/extension-integration` terblokir karena fixture lama `app/src/test/resources/extensions/REVISION` tidak ada.
-
-Bukti dan perintah verifikasi dicatat di `docs/LOG_REGRESSION_2026-12-10.md:1`.
+**Verifikasi**
+- `bash ./gradlew --offline --continue clean testDebugUnitTest assembleDebug assembleDebugAndroidTest -Pabis=universal` lulus: 156 tes unit.
+- `bash ./gradlew --offline :app:assembleRelease -Pabis=universal` lulus. Signature dan descriptor ABI cocok di kedua APK.
+- `adb shell am instrument` pada emulator API 35: 3 tes debug dan 1 tes ABI release lulus.

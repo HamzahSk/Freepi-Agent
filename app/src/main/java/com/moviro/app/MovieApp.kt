@@ -79,8 +79,10 @@ class AppContainer(application: Application) {
         }
     }
     private val pluginRuntime = com.moviro.app.data.cloudstream.CsPluginRuntime(
-        application, pluginStore, extensionRepositories, ensureBridge = { cloudStreamBridge },
+        application, pluginStore, extensionRepositories, ensureBridge = ::ensureCloudStreamBridge,
     )
+    internal fun ensureCloudStreamBridge() = cloudStreamBridge
+
     private val validator = StreamResponseValidator(http)
     private val cloudstream = com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { sourceSelection.selectedId }, validator)
     val database: AppDatabase by lazy { AppDatabase.get(application) }

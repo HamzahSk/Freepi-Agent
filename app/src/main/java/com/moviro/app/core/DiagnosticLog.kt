@@ -24,6 +24,8 @@ internal enum class DiagnosticArea {
 
 internal data class NetworkDiagnostic(val host: String, val provider: DnsProvider)
 
+internal enum class DiagnosticScreen { HOME, BROWSE, DETAIL, EXTENSIONS, LIBRARY, DOWNLOADS, SEARCH, PLAYER, OFFLINE, SETTINGS }
+
 internal enum class DiagnosticOperation { DETAIL, LOAD_EXTENSION, UNLOAD_EXTENSION, EXTRACT_STREAMS, RESOLVE_STREAM, DOWNLOAD_CANDIDATES, DOWNLOAD_CHOICES }
 
 internal enum class DiagnosticStage { IDENTITY, EXTENSION_LOOKUP, LOAD_DETAIL, VERIFY_BUNDLE, ENTRY_POINT, PLUGIN_LOAD, REGISTRATION, UNLOAD }
@@ -37,6 +39,7 @@ internal data class SourceDiagnostic(
 
 internal object DiagnosticLog {
     @Volatile private var writer: DiagnosticWriter? = null
+    @Volatile var screen: DiagnosticScreen? = null
 
     fun install(external: () -> File?, internalRoot: () -> File) {
         runCatching {
@@ -45,7 +48,7 @@ internal object DiagnosticLog {
             val androidHandler = Thread.getDefaultUncaughtExceptionHandler() ?: return
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 try {
-                    active.record(DiagnosticArea.CRASH, error, fatal = true)
+                    active.record(DiagnosticArea.CRASH, error, fatal = true, screen = screen)
                 } finally {
                     androidHandler.uncaughtException(thread, error)
                 }
@@ -64,11 +67,14 @@ private class DiagnosticWriter(private val files: DiagnosticFiles) {
         { task -> Thread(task, "moviro-diagnostics").apply { isDaemon = true } },
     )
 
-    fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null, fatal: Boolean = false) {
+    fun record(
+        area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null,
+        fatal: Boolean = false, screen: DiagnosticScreen? = null,
+    ) {
         runCatching {
             val timestamp = Instant.now()
             if (fatal) worker.queue.clear()
-            val pending = worker.submit { files.append(timestamp, area, error, network, source) }
+            val pending = worker.submit { files.append(timestamp, area, error, network, source, screen) }
             if (fatal) {
                 try {
                     pending.get(150, TimeUnit.MILLISECONDS)
@@ -86,8 +92,11 @@ internal class DiagnosticFiles(
     private val maxBytes: Int = 128 * 1024,
 ) {
     @Synchronized
-    fun append(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null) {
-        val entry = format(timestamp, area, error, network, source).encodeToByteArray().let { bytes ->
+    fun append(
+        timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null,
+        source: SourceDiagnostic? = null, screen: DiagnosticScreen? = null,
+    ) {
+        val entry = format(timestamp, area, error, network, source, screen).encodeToByteArray().let { bytes ->
             if (bytes.size <= maxBytes) bytes else bytes.copyOfRange(0, maxBytes - 1) + '\n'.code.toByte()
         }
         if (!tryWrite(external, entry)) tryWrite(internalRoot, entry)
@@ -116,8 +125,12 @@ internal class DiagnosticFiles(
         log.appendBytes(entry)
     }
 
-    private fun format(timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic?, source: SourceDiagnostic?): String = buildString {
+    private fun format(
+        timestamp: Instant, area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic?,
+        source: SourceDiagnostic?, screen: DiagnosticScreen?,
+    ): String = buildString {
         append(timestamp).append(' ').append(area.name)
+        if (area == DiagnosticArea.CRASH && screen != null) append(" screen=").append(screen.name)
         if (network != null) {
             append(" host=").append(network.host.takeIf(HOST::matches) ?: "[redacted]")
                 .append(" dns=").append(network.provider.name)
@@ -131,7 +144,9 @@ internal class DiagnosticFiles(
         generateSequence(error) { it.cause }.take(4).forEachIndexed { depth, cause ->
             append(if (depth == 0) ' ' else '\n').append(identifier(cause.javaClass.name))
             appendDetails(cause)
-            cause.stackTrace.take(8).forEach { frame ->
+            val frames = cause.stackTrace
+            if (area == DiagnosticArea.CRASH) appendLayoutFailure(cause, frames)
+            frames.take(if (area == DiagnosticArea.CRASH) 20 else 8).forEach { frame ->
                 append("\n  at ").append(identifier(frame.className)).append('.').append(identifier(frame.methodName))
                 if (frame.lineNumber > 0) append(':').append(frame.lineNumber)
             }
@@ -141,6 +156,23 @@ internal class DiagnosticFiles(
             }
         }
         append('\n')
+    }
+
+    private fun StringBuilder.appendLayoutFailure(error: Throwable, frames: Array<StackTraceElement>) {
+        if (error !is IllegalArgumentException || frames.take(4).none {
+                it.className == "androidx.compose.ui.layout.LayoutNodeSubcompositionsState" && it.methodName == "subcompose"
+            }
+        ) return
+        val layout = when {
+            frames.any { it.className == "androidx.compose.foundation.lazy.LazyListMeasuredItemProvider" } -> "LAZY_LIST"
+            frames.any { it.className == "androidx.compose.foundation.lazy.grid.LazyGridMeasuredItemProvider" } -> "LAZY_GRID"
+            frames.any { it.className == "androidx.compose.foundation.pager.PagerMeasureKt" } -> "PAGER"
+            else -> "SUBCOMPOSITION"
+        }
+        val duplicate = error.message?.let {
+            it.startsWith("Key \"") && it.endsWith(DUPLICATE_KEY_SUFFIX)
+        } == true
+        append(" layout=").append(layout).append(" reason=").append(if (duplicate) "DUPLICATE_KEY" else "SUBCOMPOSE")
     }
 
     private fun StringBuilder.appendDetails(error: Throwable) {
@@ -186,6 +218,7 @@ internal class DiagnosticFiles(
         if (value.length <= 180 && value.matches(IDENTIFIER)) value else "[redacted]"
 
     private companion object {
+        const val DUPLICATE_KEY_SUFFIX = "\" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item."
         val IDENTIFIER = Regex("[A-Za-z0-9_.$<>-]+")
         val HOST = Regex("[A-Za-z0-9.:-]{1,253}")
         val PLUGIN_ID = Regex("cs-[a-f0-9]{24}")

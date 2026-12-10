@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.compose.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,6 +24,8 @@ import com.moviro.app.ui.Routes
 import com.moviro.app.ui.navigateTab
 import com.moviro.app.ui.components.SourceSelector
 import com.moviro.app.ui.screens.HomeScreen
+import com.moviro.app.ui.screens.DownloadList
+import com.moviro.app.ui.screens.DownloadRow
 import com.moviro.app.ui.theme.MoviRoTheme
 import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.viewmodel.HomeUiState
@@ -30,6 +33,15 @@ import com.moviro.app.ui.viewmodel.HomeUiState
 @RunWith(AndroidJUnit4::class)
 class ModernUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @Test fun downloadIndexIdCannotCollideWithQueueHeader() {
+        val row = DownloadRow("queue", "Stored download", Download.STATE_COMPLETED, 100f, 1024, true)
+        compose.setContent { MoviRoTheme {
+            DownloadList(listOf(row), false, {}, {}, {}, {}, {}, {})
+        } }
+        compose.onNodeWithText(row.title).assertIsDisplayed()
+    }
 
     @Test fun themePersistsAcrossNewPreferenceInstances() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

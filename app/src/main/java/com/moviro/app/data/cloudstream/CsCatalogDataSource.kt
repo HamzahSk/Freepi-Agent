@@ -89,6 +89,13 @@ class CsCatalogDataSource(
         )
     }
 
+    private fun catalogCards(plugin: String, api: MainAPI, items: List<SearchResponse>): List<MovieCard> =
+        items.asSequence()
+            .filter { it.url.isNotBlank() }
+            .distinctBy { it.url }
+            .map { card(plugin, api, it) }
+            .toList()
+
     /** Opaque route that carries the original section request and provider identity. */
     private fun sectionPath(
         plugin: String,
@@ -136,12 +143,12 @@ class CsCatalogDataSource(
                     failures += e
                     null
                 }
-                response?.items.orEmpty().forEach { shelf ->
-                    val items = shelf.list.orEmpty()
-                    if (items.isEmpty()) return@forEach
+                for (shelf in response?.items.orEmpty()) {
+                    val movies = catalogCards(plugin, api, shelf.list.orEmpty())
+                    if (movies.isEmpty()) continue
                     shelves += HomeShelf(
                         title = shelf.name.ifBlank { section.name.ifBlank { api.name } },
-                        movies = items.map { card(plugin, api, it) },
+                        movies = movies,
                         path = route,
                     )
                 }
@@ -185,7 +192,7 @@ class CsCatalogDataSource(
             val items = response?.items.orEmpty()
             val more = response?.hasNext == true
             return@call ListPage(
-                items = items.map { card(route.plugin, api, it) }.distinctBy { it.slug },
+                items = catalogCards(route.plugin, api, items),
                 page = page,
                 totalPages = if (more) page + 1 else page,
                 nextPageUrl = if (more) route.copy(
@@ -205,7 +212,7 @@ class CsCatalogDataSource(
         val items = response?.items.orEmpty().flatMap { it.list.orEmpty() }
         val more = response?.hasNext == true
         ListPage(
-            items = items.map { card(route.plugin, api, it) }.distinctBy { it.slug },
+            items = catalogCards(route.plugin, api, items),
             page = page,
             totalPages = if (more) page + 1 else page,
             nextPageUrl = if (more) route.copy(
@@ -237,7 +244,7 @@ class CsCatalogDataSource(
             try {
                 val response = api.search(query, page)
                 succeeded++
-                cards += response?.items.orEmpty().map { card(route.plugin, api, it) }
+                cards += catalogCards(route.plugin, api, response?.items.orEmpty())
                 if (response?.hasNext == true) {
                     next.put(JSONObject().put("api", api.name).put("page", page + 1))
                 }
@@ -349,7 +356,7 @@ class CsCatalogDataSource(
             .map { (season, list) ->
                 SeriesSeason(
                     number = season,
-                    episodes = list.map { (identity, episode) ->
+                    episodes = list.distinctBy { it.first }.map { (identity, episode) ->
                         SeriesEpisode(
                             number = identity.episode,
                             title = listOf(identity.variant, episode.name.orEmpty())
@@ -366,7 +373,7 @@ class CsCatalogDataSource(
         val seriesIdentity = id.copy(season = 0, episode = 0, variant = "", isEpisode = false).slug()
         val series = if (seasons.isEmpty()) null else SeriesInfo(
             totalSeasons = seasons.size,
-            totalEpisodes = indexed.size,
+            totalEpisodes = flat.size,
             currentSeason = id.season.takeIf { id.isEpisode },
             currentEpisode = id.episode.takeIf { id.isEpisode },
             firstSlug = flat.firstOrNull()?.slug,
@@ -403,7 +410,7 @@ class CsCatalogDataSource(
             trailerUrl = response.trailers.orEmpty().firstOrNull()?.extractorUrl,
             sources = sources,
             subtitles = emptyList(),
-            related = response.recommendations.orEmpty().map { card(id.plugin, api, it) },
+            related = catalogCards(id.plugin, api, response.recommendations.orEmpty()),
             series = series,
             contentType = tvType.name,
             downloadSupported = api.hasDownloadSupport && tvType != TvType.Live,

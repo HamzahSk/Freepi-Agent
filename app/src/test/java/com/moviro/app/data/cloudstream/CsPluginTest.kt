@@ -35,14 +35,17 @@ class CsPluginTest {
     @Test fun failedSynchronousRegistrationRollsBackAndPropagatesTheOriginalError(): Unit = runBlocking {
         val alreadyRegistered = object : MainAPI() {}
         val incomplete = object : MainAPI() {}
+        val otherProvider = object : MainAPI() { override var name = "Other fixture" }
         val path = "/synthetic/fixture.cs3"
         val fixture = object : Plugin() {}.apply { filename = path }
+        val other = object : Plugin() {}.apply { filename = "/synthetic/other.cs3" }
         val errors = listOf(NoClassDefFoundError("Failed resolution of: Lfixture/Missing;"), CancellationException("fixture"))
         APIHolder.allProviders.add(alreadyRegistered)
         try {
             for (error in errors) {
                 val failure = runCatching {
                     withPluginRegistration(path) {
+                        if (!APIHolder.allProviders.contains(otherProvider)) other.registerMainAPI(otherProvider)
                         fixture.registerMainAPI(incomplete)
                         assertTrue(APIHolder.allProviders.contains(incomplete))
                         throw InvocationTargetException(error)
@@ -50,12 +53,15 @@ class CsPluginTest {
                 }.exceptionOrNull()
                 assertSame(error, failure)
                 assertTrue(APIHolder.allProviders.contains(alreadyRegistered))
+                assertSame(otherProvider, APIHolder.getApiFromNameNull(otherProvider.name))
                 assertFalse(APIHolder.allProviders.contains(incomplete))
             }
         } finally {
             APIHolder.allProviders.remove(alreadyRegistered)
             APIHolder.allProviders.remove(incomplete)
             APIHolder.removePluginMapping(incomplete)
+            APIHolder.allProviders.remove(otherProvider)
+            APIHolder.removePluginMapping(otherProvider)
         }
     }
 

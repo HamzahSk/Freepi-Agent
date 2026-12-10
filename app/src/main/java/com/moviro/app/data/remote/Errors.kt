@@ -76,6 +76,8 @@ class AdultExtensionBlockedException : SourceException("18+ extension not allowe
 
 internal class ExtensionUnavailableException(cause: Throwable? = null) : SourceException("Extension unavailable", cause)
 
+internal class ExtensionIncompatibleException(cause: Throwable) : SourceException("Extension ABI is incompatible", cause)
+
 internal enum class DetailFailure { INVALID_IDENTITY, EMPTY_RESPONSE, PROVIDER_FAILURE }
 
 internal class CatalogDetailException(val reason: DetailFailure, cause: Throwable? = null) :

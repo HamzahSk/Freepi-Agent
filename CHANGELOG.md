@@ -47,6 +47,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Registry ekstensi bawaan menggunakan `HamzahSk/moviro-extension`.
 - Halaman detail tidak memutar otomatis secara bawaan. Autoplay yang diaktifkan
   di pengaturan tidak mengambil alih sesi yang sudah berjalan.
 - Pengaturan menjadi enam halaman tersendiri untuk tampilan, ekstensi dan sumber,
@@ -54,6 +55,16 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Katalog beranda dan rekomendasi tidak lagi mengulang judul yang mengarah ke
+  rute yang sama. Ini mencegah benturan key saat daftar diukur tanpa menyatukan
+  judul berbeda yang kebetulan bernama sama. Episode dengan rute sama muncul
+  sekali tanpa menghilangkan pilihan sumber, dan header antrean unduhan tidak
+  berbagi key dengan baris unduhan.
+- Tambahkan dukungan context dan penyimpanan preferensi CloudStream yang dipakai
+  ekstensi terverifikasi. Kegagalan kompatibilitas dilaporkan terpisah tanpa
+  menghapus provider lain.
+- Log crash Compose mencatat layar dan kategori pengukuran yang relevan tanpa
+  menulis key daftar atau pesan exception mentah.
 - Lengkapi kelas AndroidX yang dirujuk dialog donasi ekstensi agar pengecekan
   Activity tidak menyebabkan crash karena kelas yang hilang.
 - Detail judul membedakan tautan lama, sumber yang tidak tersedia, respons

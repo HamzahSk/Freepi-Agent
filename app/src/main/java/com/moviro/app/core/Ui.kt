@@ -6,6 +6,7 @@ import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.DetailFailure
+import com.moviro.app.data.remote.ExtensionIncompatibleException
 import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
@@ -30,6 +31,7 @@ fun Throwable.userMessage(): Int {
         dnsFailure != null -> R.string.error_dns_lookup
         isNetworkTimeout() -> R.string.error_network_timeout
         this is SourceOperationTimeoutException -> R.string.error_operation_timeout
+        this is ExtensionIncompatibleException -> R.string.error_extension_incompatible
         this is AccessBlockedException -> if (httpStatus != null) R.string.error_stream_denied else R.string.error_blocked
         this is HttpResponseException -> R.string.error_http
         this is CatalogDetailException -> when (reason) {

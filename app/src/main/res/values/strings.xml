@@ -38,6 +38,7 @@
     <string name="error_stream_offline_format">This video format cannot be saved offline. Try another server or quality.</string>
     <string name="error_dns_lookup">The selected DNS provider could not resolve the address. Try again or choose System DNS in Network settings.</string>
     <string name="error_source">This source is unavailable. Try another source or sync the registry in Settings.</string>
+    <string name="error_extension_incompatible">This extension is incompatible with MoviRo. Sync the extension list for updates or try another source.</string>
     <string name="error_detail_identity">This title link is no longer valid. Open the title again from its extension catalog.</string>
     <string name="error_detail_provider">The extension could not load this title. Try again or check for an extension update.</string>
     <string name="error_unexpected">Please try again in a moment.</string>

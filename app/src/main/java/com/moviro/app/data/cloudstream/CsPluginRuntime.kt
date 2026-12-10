@@ -6,12 +6,16 @@ import android.content.res.Resources
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.utils.ExtractorApi
+import com.lagradost.cloudstream3.utils.extractorApis
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.DiagnosticOperation
 import com.moviro.app.core.DiagnosticStage
+import com.moviro.app.core.SingleFlight
 import com.moviro.app.core.SourceDiagnostic
 import com.moviro.app.data.remote.AdultExtensionBlockedException
+import com.moviro.app.data.remote.ExtensionIncompatibleException
 import com.moviro.app.data.remote.ExtensionUnavailableException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
@@ -49,7 +53,10 @@ class CsPluginRuntime(
     enum class Status { NOT_LOADED, DISABLED, VERIFYING, LOADING, LOADED, CANCELLED, FAILED, UNLOAD_FAILED }
     private val preferences = context.getSharedPreferences("cs_plugins", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    private data class Loaded(val registration: CsRegisteredPlugin, val plugin: Plugin, val providers: List<MainAPI>)
+    private val loadFlight = SingleFlight<Pair<String, Boolean>, List<MainAPI>>()
+    private data class Loaded(val registration: CsRegisteredPlugin, val plugin: Plugin, val added: PluginRegistrations) {
+        val providers get() = added.providers
+    }
     private val loaded = ConcurrentHashMap<String, Loaded>()
     private val _statuses = MutableStateFlow<Map<String, Status>>(emptyMap())
     val statuses = _statuses.asStateFlow()
@@ -175,12 +182,14 @@ class CsPluginRuntime(
         catch (error: Exception) { reportPluginError(id, Status.UNLOAD_FAILED, DiagnosticStage.UNLOAD, error) }
         catch (error: LinkageError) { reportPluginError(id, Status.UNLOAD_FAILED, DiagnosticStage.UNLOAD, error) }
         finally {
-            removePluginRegistrations(previous.plugin.filename, previous.providers)
+            val path = previous.plugin.filename
+            if (path != null && loaded.values.none { it.plugin.filename == path }) registrationsFrom(path).remove()
+            else previous.added.remove()
         }
     }
     override suspend fun providers(id: String): List<MainAPI> = loadProviders(id, allowDownload = true)
 
-    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> = withContext(Dispatchers.IO) {
+    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> = loadFlight.run(id to allowDownload) {
         lock.withLock {
             var stage = DiagnosticStage.EXTENSION_LOOKUP
             try {
@@ -197,7 +206,7 @@ class CsPluginRuntime(
                 val manifest = store.inspect(file, metadata)
                 unload(id)
                 stage = DiagnosticStage.ENTRY_POINT
-                withPluginRegistration(file.absolutePath) { before ->
+                withPluginRegistration(file.absolutePath) { addedRegistrations ->
                     ensureBridge()
                     requireContentAllowed(metadata)
                     val loader = PathClassLoader(file.absolutePath, context.classLoader)
@@ -219,10 +228,11 @@ class CsPluginRuntime(
                     }
                     currentCoroutineContext().ensureActive()
                     stage = DiagnosticStage.REGISTRATION
-                    val providers = APIHolder.allProviders.toList().filterNot { it in before }
+                    val added = addedRegistrations()
+                    val providers = added.providers
                     require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
                     require(providers.map { it.name }.distinct().size == providers.size) { "Plugin provider names must be unique" }
-                    loaded[id] = Loaded(registration, instance, providers)
+                    loaded[id] = Loaded(registration, instance, added)
                     if (metadata.isAdult && !allowAdultExtensions) {
                         invalidateLoaded(id)
                         throw AdultExtensionBlockedException()
@@ -230,18 +240,17 @@ class CsPluginRuntime(
                     publish(id, Status.LOADED)
                     providers
                 }
-            } catch (e: CancellationException) {
-                publish(id, Status.CANCELLED)
-                throw e
-            } catch (e: AdultExtensionBlockedException) {
-                throw e
-            } catch (e: Exception) {
-                e.cancellationCause()?.let { publish(id, Status.CANCELLED); throw it }
-                reportPluginError(id, Status.FAILED, stage, e)
-                throw if (e is SourceException) e else e.transportFailure() ?: ExtensionUnavailableException(e)
-            } catch (e: LinkageError) {
-                reportPluginError(id, Status.FAILED, stage, e)
-                throw ExtensionUnavailableException(e)
+            } catch (error: Throwable) {
+                if (error is AdultExtensionBlockedException || (error !is Exception && error !is LinkageError)) throw error
+                error.cancellationCause()?.let { publish(id, Status.CANCELLED); throw it }
+                reportPluginError(id, Status.FAILED, stage, error)
+                throw when (error) {
+                    is LinkageError, is ClassNotFoundException, is NoSuchMethodException, is NoSuchFieldException ->
+                        ExtensionIncompatibleException(error)
+                    is SourceException -> error
+                    is Exception -> error.transportFailure() ?: ExtensionUnavailableException(error)
+                    else -> error
+                }
             }
         }
     }
@@ -257,19 +266,32 @@ class CsPluginRuntime(
     }
 }
 
-internal suspend fun <T> withPluginRegistration(path: String, load: suspend (Set<MainAPI>) -> T): T {
-    val before = APIHolder.allProviders.toList().toSet()
+internal class PluginRegistrations(val providers: List<MainAPI>, private val extractors: List<ExtractorApi>) {
+    fun remove() {
+        providers.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
+        extractorApis.removeAll(extractors.toSet())
+    }
+
+    fun addedSince(before: PluginRegistrations): PluginRegistrations = PluginRegistrations(
+        providers - before.providers.toSet(),
+        extractors - before.extractors.toSet(),
+    )
+}
+
+private fun registrationsFrom(path: String) = PluginRegistrations(
+    APIHolder.allProviders.toList().filter { it.sourcePlugin == path },
+    extractorApis.filter { it.sourcePlugin == path },
+)
+
+internal suspend fun <T> withPluginRegistration(path: String, load: suspend (() -> PluginRegistrations) -> T): T {
+    val before = registrationsFrom(path)
+    fun added() = registrationsFrom(path).addedSince(before)
     var registered = false
     try {
-        return load(before).also { registered = true }
+        return load(::added).also { registered = true }
     } catch (error: InvocationTargetException) {
         throw error.targetException ?: error
     } finally {
-        if (!registered) removePluginRegistrations(path, APIHolder.allProviders.toList().filterNot { it in before })
+        if (!registered) added().remove()
     }
-}
-
-private fun removePluginRegistrations(path: String?, providers: List<MainAPI>) {
-    providers.forEach { APIHolder.allProviders.remove(it); APIHolder.removePluginMapping(it) }
-    if (path != null) com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == path }
 }

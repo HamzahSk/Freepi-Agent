@@ -36,6 +36,7 @@ import com.moviro.app.data.model.StreamCandidate
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.DetailFailure
+import com.moviro.app.data.remote.ExtensionIncompatibleException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SourceOperationTimeoutException
@@ -378,7 +379,7 @@ class MovieRepository(
         error.cancellationCause()?.let { throw it }
         val failure = if (error is StreamResolutionException) error else
             error.transportFailure() ?: error as? SourceException ?: SourceException("Source operation failed", error)
-        if (area != null) DiagnosticLog.record(area, failure, source = diagnostic)
+        if (area != null && failure !is ExtensionIncompatibleException) DiagnosticLog.record(area, failure, source = diagnostic)
         throw failure
     } catch (error: LinkageError) {
         currentCoroutineContext().ensureActive()

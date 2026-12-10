@@ -17,6 +17,38 @@ import java.net.UnknownHostException
 /** Pure API contract tests; fake provider payloads are not live playback evidence. */
 class CsCatalogTest {
     private val plugin = "cs-" + "a".repeat(24)
+
+    @Test fun `catalog collections keep distinct routes and discard unusable routes`(): Unit = runBlocking {
+        val original = MovieSearchResponse("Same title", "https://fixture.test/one", "Fixture", TvType.Movie)
+        val other = original.copy(url = "https://fixture.test/two")
+        val results = listOf(original, original.copy(), original.copy(name = "No route", url = " "), other)
+        val provider = object : MainAPI() {
+            override var name = "Fixture"
+            override val hasMainPage = true
+            override val mainPage = listOf(MainPageData("Section", "section"))
+            override suspend fun getMainPage(page: Int, request: MainPageRequest) =
+                HomePageResponse(listOf(HomePageList("Shelf", results)), false)
+
+            override suspend fun search(query: String, page: Int) = SearchResponseList(results, false)
+
+            override suspend fun load(url: String) = MovieLoadResponse("Detail", url, name, TvType.Movie, "media")
+                .apply { recommendations = results }
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val home = catalog.home()
+        val firstSlug = CsIdentity(plugin, provider.name, original.url).slug()
+        val expected = listOf(firstSlug, CsIdentity(plugin, provider.name, other.url).slug())
+        val shelf = home.shelves.single()
+        val collections = listOf(
+            home.featured,
+            shelf.movies,
+            catalog.list(requireNotNull(shelf.path)).items,
+            catalog.search("title").items,
+            catalog.detail(firstSlug).related,
+        )
+        for (collection in collections) assertEquals(expected, collection.map { it.slug })
+    }
+
     private class Provider(override var name: String) : MainAPI() {
         override val hasMainPage = true
         override val mainPage = listOf(MainPageData("Original category", "opaque-category"))
@@ -138,6 +170,28 @@ class CsCatalogTest {
         assertEquals("A", second.sources.single().externalId)
         assertNotEquals(special.slug, second.slug)
     }
+
+    @Test fun `repeated episode routes share one row but keep each playback payload`(): Unit = runBlocking {
+        val provider = object : MainAPI() {
+            override var name = "Fixture"
+            override suspend fun load(url: String) = TvSeriesLoadResponse("Series", url, name, TvType.TvSeries, listOf(
+                Episode("first", "Same name", 1, 1),
+                Episode("alternate", "Same name", 1, 1),
+                Episode("second", "Same name", 1, 2),
+            ))
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val identity = CsIdentity(plugin, provider.name, "https://fixture.test/show")
+        val first = identity.copy(season = 1, episode = 1, isEpisode = true).slug()
+        val second = identity.copy(season = 1, episode = 2, isEpisode = true).slug()
+        val series = requireNotNull(catalog.detail(identity.slug()).series)
+        assertEquals(2, series.totalEpisodes)
+        assertEquals(listOf(first, second), series.episodes.map { it.slug })
+        val detail = catalog.detail(first)
+        assertEquals(second, detail.series?.nextSlug)
+        assertEquals(listOf("first", "alternate"), detail.sources.map { it.decodedUrl })
+    }
+
     @Test fun moviesKeepZeroZeroAndOpaqueLoadLinksPayload(): Unit = runBlocking {
         val detail = catalog().detail(CsIdentity(plugin, "B", "https://example.com/movie").slug())
         assertEquals(0, detail.sources.single().season)

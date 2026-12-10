@@ -67,6 +67,35 @@ class DiagnosticLogTest {
         assertTrue(log.contains("java.lang.ClassNotFoundException"))
     }
 
+    @Test fun `Compose failure keeps screen and reason without recording the key or other free text`() {
+        val directory = temp.newFolder("crash")
+        val files = DiagnosticFiles({ directory }, { error("No fallback expected") })
+        val privateKey = "https://fixture.test/private?token=fixture-token\nCookie: fixture-session"
+        val frames = listOf(
+            StackTraceElement("androidx.compose.ui.internal.InlineClassHelperKt", "throwIllegalArgumentException", "Compose.kt", 36),
+            StackTraceElement("androidx.compose.ui.layout.LayoutNodeSubcompositionsState", "subcompose", "Compose.kt", 1366),
+            StackTraceElement("androidx.compose.foundation.lazy.LazyListMeasuredItemProvider", "getAndMeasure", "Compose.kt", 53),
+        ) + List(8) { depth -> StackTraceElement("fixture.Layout", "measure", "Fixture.kt", depth + 1) } +
+            StackTraceElement("com.moviro.app.ui.screens.HomeScreenKt", "render", "HomeScreen.kt", 70)
+        val duplicate = IllegalArgumentException(
+            "Key \"$privateKey\" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item.",
+            IOException(privateKey),
+        ).apply { stackTrace = frames.toTypedArray() }
+        val unknown = IllegalArgumentException("Authorization: Bearer fixture-secret").apply { stackTrace = frames.toTypedArray() }
+
+        files.append(timestamp, DiagnosticArea.CRASH, duplicate, screen = DiagnosticScreen.HOME)
+        files.append(timestamp, DiagnosticArea.CRASH, unknown, screen = DiagnosticScreen.DETAIL)
+
+        val log = File(directory, "logs/moviro.log").readText()
+        assertTrue(log.contains("CRASH screen=HOME java.lang.IllegalArgumentException layout=LAZY_LIST reason=DUPLICATE_KEY"))
+        assertTrue(log.contains("CRASH screen=DETAIL java.lang.IllegalArgumentException layout=LAZY_LIST reason=SUBCOMPOSE"))
+        assertTrue(log.contains("java.io.IOException"))
+        assertTrue(log.contains("HomeScreenKt.render:70"))
+        listOf("fixture.test", "fixture-token", "fixture-session", "fixture-secret", "was already used").forEach {
+            assertFalse(log.contains(it))
+        }
+    }
+
     @Test fun `entries keep diagnostic metadata but discard free text and URL frames`() {
         val external = temp.newFolder("external")
         val internal = temp.newFolder("internal")
