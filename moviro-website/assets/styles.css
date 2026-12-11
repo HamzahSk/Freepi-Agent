@@ -12,6 +12,9 @@
   --accent-bright: #d3e8ff;
   --mint: #a5dbce;
   --gold: #ffd588;
+  --debug-accent: #ffb4b4;
+  --debug-surface: #351c25;
+  --debug-hover: #482431;
   --on-accent: #0b2038;
   --radius-sm: .875rem;
   --radius: 1.25rem;
@@ -400,3 +403,7 @@ details p { margin: 0; padding: 0 1rem 1rem; color: var(--muted); }
 .release-recommended .release-apk:hover { background: var(--surface-raised); }
 .release-apk .apk-recommendation { align-self: flex-start; padding: .2rem .65rem; border-radius: var(--pill); background: var(--mint); color: var(--on-accent); font-weight: 750; }
 .release-apk .apk-guidance { color: var(--muted); }
+
+.release-assets .release-debug { grid-column: 1 / -1; }
+.release-debug .release-apk { border: 2px solid var(--debug-accent); background: var(--debug-surface); color: var(--debug-accent); }
+.release-debug .release-apk:hover { background: var(--debug-hover); }

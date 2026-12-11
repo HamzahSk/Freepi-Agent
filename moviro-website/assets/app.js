@@ -188,7 +188,7 @@
         const assets = node("ul", undefined, "release-assets");
         for (const asset of apks) {
           const recommended = release === latest && variant(asset) === "universal" && !isDebugApk(asset);
-          const item = node("li", undefined, recommended ? "release-recommended" : undefined);
+          const item = node("li", undefined, isDebugApk(asset) ? "release-debug" : recommended ? "release-recommended" : undefined);
           const link = node("a", undefined, "release-apk");
           link.href = asset.browser_download_url;
           link.rel = "noreferrer";

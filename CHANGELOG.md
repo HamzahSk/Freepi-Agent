@@ -24,6 +24,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Situs menampilkan APK debug dengan warna merah pada baris terakhir pilihan
+  APK, serta memperbarui URL aset agar perubahan tampilan segera dimuat.
+
 - Situs menandai APK Universal stabil terbaru sebagai rekomendasi dengan warna
   berbeda, serta menjelaskan kecocokan ARM64 untuk perangkat Android modern.
 

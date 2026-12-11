@@ -180,6 +180,10 @@ test('debug APK is explicit and never selected by the primary public download bu
   const links = descendants(app.cards()[0]).filter((item) => item.className === 'release-apk');
   assert.equal(links.length, 3);
   assert.match(visibleText(links[2]), /Debug/);
+  const debugItem = descendants(app.cards()[0]).find((item) => item.className === 'release-debug');
+  assert.ok(debugItem);
+  const assetList = descendants(app.cards()[0]).find((item) => item.className === 'release-assets');
+  assert.equal(assetList.children.at(-1), debugItem);
   const recommended = descendants(app.cards()[0]).filter((item) => item.className === 'release-recommended');
   assert.equal(recommended.length, 1);
   assert.match(visibleText(recommended[0]), /Direkomendasikan/);
