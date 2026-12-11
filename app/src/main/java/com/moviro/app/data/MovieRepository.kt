@@ -96,6 +96,7 @@ class MovieRepository(
     },
     private val findDownloadChoices: suspend (ResolvedStream) -> List<DownloadChoice> = { throw StreamFailure.OFFLINE_FORMAT.error() },
     private val enqueueDownload: suspend (MovieDetail, ResolvedStream) -> Unit = { _, _ -> throw SourceException("Download queue unavailable") },
+    private val sourceSelection: SourceSelection? = null,
 ) {
     private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
 
@@ -189,24 +190,21 @@ class MovieRepository(
     private val progressDao = database.watchProgressDao()
     private val favoriteDao = database.favoriteDao()
 
-    val selectedSourceId: String get() = selectedSource()
-
-    fun selectSource(id: String) {
-        require(id.matches(Regex("[a-z0-9-]+"))) { "Unknown movie source" }
-        if (id == selectedSourceId) return
-        storeSelectedSource(id)
-        clearCaches()
+    private val extensions by lazy {
+        ExtensionCatalog(requireNotNull(pluginRuntime), selectedSource, storeSelectedSource, sourceSelection, ::clearCaches)
     }
-
+    private val noExtensions = MutableStateFlow(ExtensionCatalogState(initialized = true, selectedSource = selectedSource()))
+    val extensionCatalog: StateFlow<ExtensionCatalogState> get() = if (pluginRuntime == null) noExtensions else extensions.state
+    val selectedSourceId: String get() = extensionCatalog.value.takeIf { it.initialized }?.selectedSource ?: selectedSource()
     val extensionStatuses get() = requireNotNull(pluginRuntime).statuses
-    val allowAdultExtensions: Boolean get() = requireNotNull(pluginRuntime).allowAdultExtensions
+    internal val bundleRevision get() = requireNotNull(pluginRuntime).bundleRevision
 
-    fun isExtensionEnabled(id: String) = requireNotNull(pluginRuntime).enabled(id)
-
-    suspend fun setAllowAdultExtensions(allowed: Boolean) {
-        requireNotNull(pluginRuntime).setAllowAdultExtensions(allowed)
-        clearCaches()
-    }
+    fun selectSource(id: String, repoId: String? = null) = extensions.select(id, repoId)
+    fun filterSourceLanguage(language: String?) = extensions.filterLanguage(language)
+    fun repoSourceFilters(repoId: String) = sourceSelection?.filtersFor(repoId) ?: RepoSourceFilters()
+    fun saveRepoSourceFilters(repoId: String, filters: RepoSourceFilters) = sourceSelection?.setFilters(repoId, filters)
+    suspend fun setAllowAdultExtensions(allowed: Boolean) = extensions.setAdult(allowed)
+    internal suspend fun refreshExtensionInventory() = extensions.reloadInventory()
 
     fun validateExtensionRepository(url: String, existing: List<ExtensionRepository>): RepositoryInputError? = try {
         ExtensionRepositories.candidate(url, existing)
@@ -215,27 +213,30 @@ class MovieRepository(
         error.reason
     }
 
-    suspend fun syncExtensions(force: Boolean) = requireNotNull(pluginRuntime).syncRegistry(force, ::clearCaches)
+    suspend fun syncExtensions(force: Boolean, repoId: String? = null) =
+        if (pluginRuntime == null) noExtensions.value else extensions.sync(force, repoId)
 
-    suspend fun addExtensionRepository(url: String) = requireNotNull(pluginRuntime).addRepository(url).also { clearCaches() }
+    suspend fun addExtensionRepository(url: String) = extensions.add(url)
 
-    suspend fun removeExtensionRepository(id: String) = requireNotNull(pluginRuntime).removeRepository(id).also { clearCaches() }
+    suspend fun removeExtensionRepository(id: String) = extensions.remove(id).also { sourceSelection?.clearFilters(id) }
 
-    suspend fun setExtensionEnabled(id: String, enabled: Boolean) =
-        requireNotNull(pluginRuntime).setEnabled(id, enabled).also { clearCaches() }
+    suspend fun setExtensionEnabled(repoId: String, id: String, enabled: Boolean) = extensions.setEnabled(repoId, id, enabled)
+    suspend fun installExtension(repoId: String, id: String) = extensions.install(repoId, id)
+    suspend fun removeExtensionBundle(repoId: String, id: String) = extensions.removeBundle(repoId, id)
 
-    suspend fun clearExtensionCache() = requireNotNull(pluginRuntime).clearRegistry().also { clearCaches() }
+    suspend fun clearExtensionCache() = extensions.clear()
 
     // ------------------------------------------------------------- catalog
 
-    suspend fun home(forceRefresh: Boolean = false): HomeData {
+    suspend fun home(forceRefresh: Boolean = false): HomeData = homeForSource(selectedSourceId, forceRefresh)
+
+    internal suspend fun homeForSource(source: String, forceRefresh: Boolean): HomeData {
         val generation = catalogGeneration.current
-        val source = selectedSourceId
         if (source == SourceSelection.UNSELECTED) return HomeData(
             emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
             FilterCatalog(emptyList(), emptyList(), emptyList(), emptyList()), 0L,
         )
-        requireCatalogContentAllowed(source, forceRefresh)
+        requireCatalogContentAllowed(source, forceRefresh = false)
         val key = CatalogKey(generation, "home:$source")
         if (!forceRefresh) homeCache.get(key)?.let { cacheHit(ScrapeKind.HOME); return it }
         return homeFlight.run(key to forceRefresh) {
@@ -360,7 +361,7 @@ class MovieRepository(
 
     private suspend fun requireCatalogContentAllowed(sourceId: String, forceRefresh: Boolean, diagnostic: SourceDiagnostic? = null) =
         sourceOperation(DiagnosticArea.CATALOG, diagnostic) {
-            if (forceRefresh) pluginRuntime?.retryUnavailableRegistry(sourceId)
+            if (forceRefresh && pluginRuntime != null) extensions.retryUnavailable(sourceId)
             requireContentAllowed(sourceId)
         }
 

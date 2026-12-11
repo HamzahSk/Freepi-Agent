@@ -8,6 +8,7 @@ import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SourceOperationTimeoutException
 import com.moviro.app.data.remote.SubtitleOperationException
+import com.moviro.app.data.remote.SubtitleLanguageUnsupportedException
 import com.moviro.app.data.remote.transportFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,13 +35,16 @@ internal class OnlineSubtitles(http: OkHttpClient, private val ioDispatcher: Cor
     suspend fun search(provider: OnlineSubtitleProvider, query: OnlineSubtitleQuery): List<OnlineSubtitleResult> = operation(SEARCH_TIMEOUT_MS) {
         val title = query.title.trim()
         require(title.isNotEmpty() && title.length <= OnlineSubtitleQuery.MAX_TITLE_LENGTH)
-        if (query.languageCode != null) require(SubtitleLanguage.fromCode(query.languageCode) != null)
-        provider.searchSubtitles(query.copy(title = title)).asSequence()
-            .filter { it.id.isNotBlank() && it.id.length <= 256 && it.title.isNotBlank() && LANGUAGE.matches(it.languageCode) }
-            .filter { query.languageCode == null || SubtitleLanguage.fromTrack(it.languageCode, null)?.code == query.languageCode }
-            .distinctBy { it.id }.take(50)
-            .map { it.copy(title = it.title.filterNot(Char::isISOControl).take(240).trim()) }
+        val preferred = query.languageCode?.let { SubtitleLanguage.fromCode(it) ?: throw SubtitleLanguageUnsupportedException() }
+        val providerLanguage = preferred?.code.takeIf { provider is SubdlSubtitleProvider }
+        provider.searchSubtitles(query.copy(title = title, languageCode = providerLanguage)).asSequence()
+            .filter { it.id.isNotBlank() && it.id.length <= 256 && LANGUAGE.matches(it.languageCode) }
+            .map { item -> item.copy(
+                title = item.title.filterNot(Char::isISOControl).take(240).trim(),
+                languageCode = SubtitleLanguage.fromCode(item.languageCode)?.code ?: item.languageCode,
+            ) }
             .filter { it.title.isNotBlank() }.toList()
+            .matchingLanguage(preferred).distinctBy { it.id }.take(50)
     }
 
     suspend fun download(provider: OnlineSubtitleProvider, item: OnlineSubtitleResult): DownloadedSubtitle = operation(DOWNLOAD_TIMEOUT_MS) {
@@ -95,7 +99,7 @@ internal class OnlineSubtitles(http: OkHttpClient, private val ioDispatcher: Cor
     private companion object {
         const val SEARCH_TIMEOUT_MS = 90_000L
         const val DOWNLOAD_TIMEOUT_MS = 120_000L
-        val LANGUAGE = Regex("[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}")
+        val LANGUAGE = Regex("[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8}){0,6}")
         val SUBRIP_TYPES = setOf("application/x-subrip", "text/srt", "application/srt")
         val GENERIC_TYPES = setOf("text/plain", "application/octet-stream")
         val ARCHIVE_TYPES = setOf("application/zip", "application/x-zip-compressed", "application/octet-stream")

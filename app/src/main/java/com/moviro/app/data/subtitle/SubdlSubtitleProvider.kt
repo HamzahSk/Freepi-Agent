@@ -1,12 +1,14 @@
 package com.moviro.app.data.subtitle
 
 import com.moviro.app.core.DiagnosticArea
+import com.moviro.app.data.LanguageTags
 import com.moviro.app.data.network.diagnosticArea
 import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.network.withNetworkOptions
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.SubtitleOperationException
+import com.moviro.app.data.remote.SubtitleLanguageUnsupportedException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
@@ -15,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** Android port of searchSubdl/getSubdlTitle/parseRows in the root subdl-toolkit.js.
@@ -29,6 +32,7 @@ internal class SubdlSubtitleProvider(http: OkHttpClient) : OnlineSubtitleProvide
     }
 
     override suspend fun searchSubtitles(query: OnlineSubtitleQuery): List<OnlineSubtitleResult> {
+        val preferred = query.languageCode?.let { SubtitleLanguage.fromCode(it) ?: throw SubtitleLanguageUnsupportedException() }
         val search = page(SITE.newBuilder().addPathSegment("search").addPathSegment(query.title).build(), DiagnosticArea.SUBTITLE_SEARCH)
         val titles = SubdlParser.titles(search)
             .filter { query.season == null && query.episode == null || it.type != "movie" }
@@ -45,9 +49,9 @@ internal class SubdlSubtitleProvider(http: OkHttpClient) : OnlineSubtitleProvide
                 listing = page(checkedUrl(seasonUrl), DiagnosticArea.SUBTITLE_SEARCH)
             }
             results += SubdlParser.rows(listing, query)
-            if (results.size >= 50) break
+            if (preferred == null && results.size >= 50) break
         }
-        return results.distinctBy { it.id }.take(50)
+        return results.matchingLanguage(preferred).distinctBy { it.id }.take(50)
     }
 
     override suspend fun subtitleFile(id: String): OnlineSubtitleFile {
@@ -133,6 +137,7 @@ internal object SubdlParser {
     }?.absUrl("href")
 
     fun rows(document: Document, query: OnlineSubtitleQuery): List<OnlineSubtitleResult> {
+        val preferred = query.languageCode?.let { SubtitleLanguage.fromCode(it) ?: return emptyList() }
         val result = mutableListOf<OnlineSubtitleResult>()
         // The toolkit groups rows by language markers; use document order because
         // language wrappers on the site need not contain their following <li>s.
@@ -140,26 +145,34 @@ internal object SubdlParser {
         val season = season(document)
         for (element in document.select("div[data-language-name], li[data-n-id]")) {
             if (element.hasAttr("data-language-name")) {
-                language = when (element.attr("data-language").lowercase()) {
-                    "indonesian" -> "id"
-                    "english" -> "en"
-                    else -> element.selectFirst("span.bg-primary")?.text()?.lowercase()
-                        ?.takeIf { Regex("[a-z]{2,3}(?:-[a-z]{2,4})?").matches(it) }
-                }
+                language = languageCode(element.attr("data-language"), element.attr("data-language-name"),
+                    element.selectFirst("span.bg-primary")?.text())
                 continue
             }
             val code = language ?: continue
-            if (query.languageCode != null && query.languageCode != code) continue
+            if (preferred != null && preferred.matchRank(SubtitleLanguage.fromCode(code)) == 0) continue
             val id = element.attr("data-n-id")
             if (!Regex("[A-Za-z0-9]{8,14}").matches(id)) continue
             val from = element.attr("data-episode-from").toIntOrNull()?.takeIf { it > 0 }
             val to = element.attr("data-episode-to").toIntOrNull()?.takeIf { it > 0 }
             // Full-season archives have ambiguous file selection: never attach an arbitrary episode.
             if (query.episode != null && (from != query.episode || element.attr("data-full-season") == "1" ||
-                    to != null && from != null && to > from)) continue
+                    to != null && to > from)) continue
             val title = element.selectFirst("h4")?.text()?.takeIf { it.isNotBlank() } ?: continue
             result += OnlineSubtitleResult(id, title, code, season, from)
         }
-        return result.distinctBy { it.id }
+        return result.matchingLanguage(preferred).distinctBy { it.id }
     }
+
+    private val siteCodes = mapOf(
+        "big5code" to "zh-Hant", "chinesebgcode" to "zh-Hans", "chinesebgcodesimplified" to "zh-Hans",
+        "brazilianportuguese" to "pt-BR", "brazillianportuguese" to "pt-BR", "bengali" to "bn",
+        "englishgerman" to "mul", "farsipersian" to "fa", "cambodiankhmer" to "km", "burmese" to "my",
+        "malayalam" to "ml", "norwegian" to "nb", "ukranian" to "uk", "ukrainian" to "uk",
+    )
+
+    internal fun languageCode(slug: String, name: String, badge: String?): String? =
+        siteCodes[slug.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)]
+            ?: SubtitleLanguage.fromCode(badge)?.code?.takeIf { '-' in it }
+            ?: LanguageTags.fromLabel(name) ?: SubtitleLanguage.fromCode(badge)?.code ?: LanguageTags.fromLabel(slug)
 }

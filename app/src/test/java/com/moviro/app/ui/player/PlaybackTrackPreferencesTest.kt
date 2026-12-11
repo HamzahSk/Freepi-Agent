@@ -88,4 +88,19 @@ class PlaybackTrackPreferencesTest {
         assertEquals(SubtitleLanguage.ENGLISH, SubtitleLanguage.fromCode("en"))
         assertNull(SubtitleLanguage.fromCode("Bahasa Indonesia"))
     }
+
+    @Test fun exactLanguageTagBeatsSelectedBaseTrackWithoutMixingScripts() {
+        fun group(tag: String, selected: Boolean): Tracks.Group {
+            val format = Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage(tag).build()
+            return Tracks.Group(TrackGroup(tag, format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
+        }
+        val base = group("zho", true)
+        val traditional = group("zh-Hant", false)
+        val simplified = group("zh-CN", false)
+        val preferred = SubtitleLanguage.fromCode("ZH_hant")
+        fun select(vararg groups: Tracks.Group) = selectTextTrack(Tracks(groups.toList()), SubtitleMode.PREFERRED_LANGUAGE, preferred, null).override
+        assertEquals(traditional.mediaTrackGroup, select(base, simplified, traditional)?.mediaTrackGroup)
+        assertEquals(base.mediaTrackGroup, select(base, simplified)?.mediaTrackGroup)
+        assertNull(select(simplified))
+    }
 }

@@ -6,6 +6,7 @@ import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SubtitleProviderUnavailableException
+import com.moviro.app.data.remote.SubtitleLanguageUnsupportedException
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
 import com.moviro.app.data.subtitle.SubtitleSearchHit
@@ -110,6 +111,7 @@ internal class SubtitleSearchSession(
 
     private fun Throwable.messageFor(default: Int): Int = when {
         this is SubtitleProviderUnavailableException -> R.string.subtitle_provider_unavailable
+        this is SubtitleLanguageUnsupportedException -> R.string.subtitle_language_unsupported
         else -> when (val message = userMessage()) {
             R.string.error_network -> R.string.subtitle_network_required
             R.string.error_source, R.string.error_unexpected -> default

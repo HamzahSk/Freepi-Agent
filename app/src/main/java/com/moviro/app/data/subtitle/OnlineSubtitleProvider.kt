@@ -31,3 +31,9 @@ data class OnlineSubtitleFile(
 )
 
 internal data class SubtitleSearchHit(val result: OnlineSubtitleResult, val provider: OnlineSubtitleProvider)
+
+internal fun List<OnlineSubtitleResult>.matchingLanguage(preferred: SubtitleLanguage?): List<OnlineSubtitleResult> =
+    if (preferred == null) this else mapNotNull { result ->
+        val rank = preferred.matchRank(SubtitleLanguage.fromCode(result.languageCode))
+        if (rank == 0) null else result to rank
+    }.sortedByDescending { it.second }.map { it.first }

@@ -129,6 +129,7 @@ internal fun mediaHttpFailure(status: Int, mediaResponse: MediaResponseInfo? = n
 internal class SubtitleOperationException(message: String, cause: Throwable? = null) : SourceException(message, cause)
 
 internal class SubtitleProviderUnavailableException : SourceException("No compatible verified subtitle extension is available")
+internal class SubtitleLanguageUnsupportedException : SourceException("Unsupported subtitle language")
 
 /** The hidden WebView did not finish a scrape within its time budget. */
 class ScrapeTimeoutException(message: String, cause: Throwable? = null) : SourceException(message, cause)

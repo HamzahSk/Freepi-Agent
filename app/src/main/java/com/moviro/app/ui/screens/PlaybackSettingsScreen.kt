@@ -18,8 +18,8 @@ import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.SubtitleMode
 import com.moviro.app.data.VideoCodec
 import com.moviro.app.data.deviceDecoderMimeTypes
-import com.moviro.app.data.subtitle.SubtitleLanguage
 import com.moviro.app.ui.components.SectionCard
+import com.moviro.app.ui.components.SubtitleLanguagePicker
 import com.moviro.app.ui.theme.Space
 
 @Composable
@@ -47,8 +47,8 @@ fun PlaybackSettingsScreen(preferences: PlaybackPreferences, onBack: () -> Unit)
         SectionCard(Icons.Filled.Subtitles, stringResource(R.string.subtitles), stringResource(R.string.settings_subtitle_body)) {
             SettingMenu(R.string.settings_subtitle_mode, settings.subtitleMode, SubtitleMode.entries,
                 preferences::setSubtitleMode) { stringResource(it.label) }
-            SettingMenu(R.string.settings_subtitle_language, settings.subtitleLanguage, listOf(null) + SubtitleLanguage.entries,
-                preferences::setSubtitleLanguage) { stringResource(it?.label ?: R.string.settings_subtitle_no_language) }
+            SubtitleLanguagePicker(R.string.settings_subtitle_language, R.string.settings_subtitle_no_language,
+                settings.subtitleLanguage, preferences::setSubtitleLanguage)
         }
     }
 }
@@ -79,11 +79,6 @@ internal fun <Value> SettingMenu(
             }
         }
     }
-}
-
-internal val SubtitleLanguage.label: Int get() = when (this) {
-    SubtitleLanguage.INDONESIAN -> R.string.language_indonesian
-    SubtitleLanguage.ENGLISH -> R.string.language_english
 }
 
 private val SubtitleMode.label: Int get() = when (this) {

@@ -22,7 +22,7 @@ data class CsPlugin(
     val iconUrl: String,
 ) {
     val id: String = "cs-" + sha256(internalName.toByteArray()).take(24)
-    val isAdult: Boolean get() = tvTypes.any { it.equals("NSFW", ignoreCase = true) }
+    val isAdult: Boolean get() = tvTypes.any { it.trim().equals("NSFW", ignoreCase = true) }
 
     companion object {
         fun parse(item: JSONObject): CsPlugin {

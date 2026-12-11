@@ -1,18 +1,23 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,12 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +48,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,7 +60,6 @@ import com.moviro.app.core.userMessage
 import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
-import com.moviro.app.ui.components.SourcePreference
 import com.moviro.app.ui.components.StatusTag
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
@@ -69,8 +74,8 @@ fun ExtensionsScreen(
     onAdd: (String) -> Unit,
     onClearAddError: () -> Unit,
     onRemove: (String) -> Unit,
-    onSourceSelect: (String) -> Unit,
-    onSourceEnabled: (String, Boolean) -> Unit,
+    onOpenRepository: (String) -> Unit,
+    onSyncRepository: (String) -> Unit,
     onNoticeShown: () -> Unit,
     onAllowAdultExtensions: (Boolean) -> Unit,
     onClearExtensionCache: () -> Unit,
@@ -80,14 +85,6 @@ fun ExtensionsScreen(
     var confirmClearCache by rememberSaveable { mutableStateOf(false) }
     var url by rememberSaveable { mutableStateOf("") }
     var removeId by rememberSaveable { mutableStateOf<String?>(null) }
-    var filter by rememberSaveable { mutableStateOf("") }
-    val matching = remember(state.sources, filter) {
-        val query = filter.trim()
-        state.sources.filter { source ->
-            source.name.contains(query, ignoreCase = true) || source.language.contains(query, ignoreCase = true) ||
-                source.contentTypes.contains(query, ignoreCase = true)
-        }
-    }
     val snackbar = remember { SnackbarHostState() }
     val notice = state.notice?.let { stringResource(it) }
     LaunchedEffect(state.notice) {
@@ -103,7 +100,8 @@ fun ExtensionsScreen(
 
     Box(Modifier.fillMaxSize().imePadding()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = rememberLazyListState(),
+            modifier = Modifier.fillMaxSize().testTag("extension-repositories"),
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = Space.gutter, bottom = Space.xl + Space.target),
             verticalArrangement = Arrangement.spacedBy(Space.gutter),
         ) {
@@ -123,6 +121,8 @@ fun ExtensionsScreen(
                         style = MaterialTheme.typography.bodyMedium, color = TextSecondary,
                     )
                     if (state.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (state.conflictCount > 0) Text(stringResource(R.string.extensions_conflicts, state.conflictCount),
+                        style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
             }
             item(key = "adult-policy") {
@@ -137,11 +137,8 @@ fun ExtensionsScreen(
                         Text(stringResource(R.string.extensions_empty_title), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.extensions_empty_body), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     }
-                    state.repositories.forEachIndexed { index, snapshot ->
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        RepositoryRow(snapshot, canRemove = !state.busy, onRemove = { removeId = snapshot.repository.id })
-                    }
-                    FilledTonalButton(onClick = { onClearAddError(); showAdd = true }, modifier = Modifier.heightIn(min = Space.target)) {
+                    FilledTonalButton(onClick = { onClearAddError(); showAdd = true }, enabled = !state.busy,
+                        modifier = Modifier.heightIn(min = Space.target)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Add, null, Modifier.size(Space.icon))
                             Text(stringResource(R.string.repo_add))
@@ -149,38 +146,10 @@ fun ExtensionsScreen(
                     }
                 }
             }
-            item(key = "sources") {
-                SectionCard(Icons.Filled.Dns, stringResource(R.string.extensions_sources_title), stringResource(R.string.sources_body)) {
-                    OutlinedTextField(
-                        value = filter, onValueChange = { filter = it }, singleLine = true,
-                        label = { Text(stringResource(R.string.source_filter)) },
-                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                    )
-                    val message = when {
-                        state.sources.isEmpty() && state.repositories.isNotEmpty() && !state.syncing -> R.string.source_filter_empty
-                        state.sources.isNotEmpty() && state.sources.none { it.enabled } -> R.string.extensions_all_disabled
-                        state.sources.isNotEmpty() && state.sources.none { it.usable } -> R.string.extensions_none_available
-                        else -> null
-                    }
-                    message?.let { Text(stringResource(it), color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
-                    if (message == R.string.source_filter_empty) {
-                        TextButton(onClick = onSync, enabled = !state.busy, modifier = Modifier.heightIn(min = Space.target)) {
-                            Text(stringResource(R.string.registry_sync_again))
-                        }
-                    }
-                    if (state.sources.isNotEmpty() && matching.isEmpty()) {
-                        Text(stringResource(R.string.source_no_matches), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (state.conflictCount > 0) {
-                        Text(stringResource(R.string.extensions_conflicts, state.conflictCount), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            items(matching, key = { it.id }) { source ->
-                SourcePreference(
-                    source, source.id == state.selectedSource && source.usable,
-                    onToggle = { onSourceEnabled(source.id, it) }, onSelect = { onSourceSelect(source.id) }, enabled = !state.busy,
-                )
+            items(state.repositories, key = { it.repository.id }) { snapshot ->
+                val id = snapshot.repository.id
+                RepositoryRow(snapshot, state.syncing && (state.syncRepoId == null || state.syncRepoId == id), !state.busy,
+                    onOpen = { onOpenRepository(id) }, onSync = { onSyncRepository(id) }, onRemove = { removeId = id })
             }
             item(key = "extension-cache") {
                 TextButton(onClick = { confirmClearCache = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = Space.target)) {
@@ -229,33 +198,50 @@ fun ExtensionsScreen(
 }
 
 @Composable
-private fun RepositoryRow(snapshot: CsRepositorySnapshot, canRemove: Boolean, onRemove: () -> Unit) {
-    val (repository, plugins, error) = snapshot
+private fun RepositoryRow(snapshot: CsRepositorySnapshot, syncing: Boolean, canEdit: Boolean,
+    onOpen: () -> Unit, onSync: () -> Unit, onRemove: () -> Unit) {
+    val (repository, plugins) = snapshot
     val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = stringResource(R.string.repo_open_sources), onClick = onOpen)
+                .padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(snapshot.title, style = MaterialTheme.typography.titleMedium)
+                if (repository.displayAddress != snapshot.title) {
+                    Text(repository.displayAddress, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(stringResource(R.string.repo_plugin_count, plugins.orEmpty().size), style = MaterialTheme.typography.bodyMedium)
+                if (repository.builtIn) StatusTag(stringResource(R.string.repo_builtin), colors.secondaryContainer, colors.onSecondaryContainer)
+                RepositorySyncStatus(snapshot, syncing)
+            }
+            Column(Modifier.padding(Space.xs)) {
+                IconButton(onClick = onSync, enabled = canEdit, modifier = Modifier.size(Space.target)) {
+                    Icon(Icons.Filled.CloudSync, stringResource(R.string.repo_sync_named, repository.displayAddress))
+                }
+                if (!repository.builtIn) IconButton(onClick = onRemove, enabled = canEdit, modifier = Modifier.size(Space.target)) {
+                    Icon(Icons.Outlined.Delete, stringResource(R.string.repo_remove_named, repository.displayAddress))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RepositorySyncStatus(snapshot: CsRepositorySnapshot, syncing: Boolean) {
+    val error = snapshot.error
     val status = when {
-        error != null && plugins != null -> R.string.repo_sync_cached
+        syncing -> R.string.registry_syncing
+        error != null && snapshot.plugins != null -> R.string.repo_sync_cached
         error != null -> R.string.repo_sync_failed
-        plugins != null -> R.string.repo_sync_current
+        snapshot.plugins != null && snapshot.fromCache -> R.string.repo_sync_saved
+        snapshot.plugins != null -> R.string.repo_sync_current
         else -> R.string.repo_sync_pending
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Text(repository.name, style = MaterialTheme.typography.titleMedium)
-            if (repository.displayAddress != repository.name) {
-                Text(repository.displayAddress, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Text(stringResource(R.string.repo_plugin_count, plugins.orEmpty().size), style = MaterialTheme.typography.bodyMedium)
-            if (repository.builtIn) StatusTag(stringResource(R.string.repo_builtin), colors.secondaryContainer, colors.onSecondaryContainer)
-            Text(stringResource(status), color = if (error == null) TextSecondary else colors.error, style = MaterialTheme.typography.bodySmall)
-            error?.userMessage()?.takeUnless { it == R.string.error_source || it == R.string.error_unexpected }?.let {
-                Text(stringResource(it), color = colors.error, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (!repository.builtIn) {
-            IconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(Space.target)) {
-                Icon(Icons.Outlined.Delete, stringResource(R.string.repo_remove_named, repository.displayAddress))
-            }
-        }
+    val color = if (error == null || syncing) TextSecondary else MaterialTheme.colorScheme.error
+    Text(stringResource(status), color = color, style = MaterialTheme.typography.bodySmall)
+    if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else error?.userMessage()?.takeUnless { it == R.string.error_source || it == R.string.error_unexpected }?.let {
+        Text(stringResource(it), color = color, style = MaterialTheme.typography.bodySmall)
     }
 }
 

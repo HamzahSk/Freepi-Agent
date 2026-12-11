@@ -53,20 +53,22 @@ class CsPluginRuntime(
     enum class Status { NOT_LOADED, DISABLED, VERIFYING, LOADING, LOADED, CANCELLED, FAILED, UNLOAD_FAILED }
     private val preferences = context.getSharedPreferences("cs_plugins", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    private val loadFlight = SingleFlight<Pair<String, Boolean>, List<MainAPI>>()
+    private val loadFlight = SingleFlight<Pair<CsRegisteredPlugin, Boolean>, List<MainAPI>>()
     private data class Loaded(val registration: CsRegisteredPlugin, val plugin: Plugin, val added: PluginRegistrations) {
         val providers get() = added.providers
     }
     private val loaded = ConcurrentHashMap<String, Loaded>()
     private val _statuses = MutableStateFlow<Map<String, Status>>(emptyMap())
     val statuses = _statuses.asStateFlow()
+    internal val bundleRevision = store.bundleRevision
     val allowAdultExtensions: Boolean get() = preferences.getBoolean(ADULT_EXTENSIONS_KEY, false)
     private fun publish(id: String, status: Status) { _statuses.update { it + (id to status) } }
-    fun enabled(id: String) = preferences.getBoolean(id, true)
-    fun status(id: String): Status = if (!enabled(id)) Status.DISABLED else _statuses.value[id] ?: Status.NOT_LOADED
+    internal fun enabled(entry: CsRegisteredPlugin) = preferences.getBoolean(entry.key, preferences.getBoolean(entry.plugin.id, true))
+    fun status(id: String): Status = _statuses.value[id] ?: Status.NOT_LOADED
 
     internal suspend fun subtitleProvider(identity: CsIdentity?): OnlineSubtitleProvider? = withContext(Dispatchers.IO) {
-        val entries = store.cachedRegistryForRuntime().entries.filter(::canUseSubtitleRegistration)
+        val registry = store.cachedRegistryForRuntime()
+        val entries = registry.entries.filter(::canUseSubtitleRegistration)
         val ordered = entries.sortedBy { it.plugin.id != identity?.plugin }
         fun find(providers: List<MainAPI>, pluginId: String): OnlineSubtitleProvider? {
             val preferredName = identity?.takeIf { it.plugin == pluginId }?.provider
@@ -77,8 +79,9 @@ class CsPluginRuntime(
             val active = loaded[entry.plugin.id]?.takeIf { it.registration == entry } ?: continue
             find(active.providers, entry.plugin.id)?.let { return@withContext it }
         }
+        val installed = store.installedBundles(registry)
         for (entry in ordered) {
-            if (loaded[entry.plugin.id]?.registration == entry || !store.hasInstalledBundle(entry.plugin)) continue
+            if (loaded[entry.plugin.id]?.registration == entry || installed[entry.key]?.matches(entry.plugin) != true) continue
             val providers = try {
                 loadProviders(entry.plugin.id, allowDownload = false)
             } catch (error: CancellationException) {
@@ -96,13 +99,60 @@ class CsPluginRuntime(
     }
 
     private fun canUseSubtitleRegistration(registration: CsRegisteredPlugin): Boolean = registration.plugin.let {
-        enabled(it.id) && it.status != 0 && it.apiVersion == 1 && (!it.isAdult || allowAdultExtensions)
+        enabled(registration) && it.status != 0 && it.apiVersion == 1 && (!it.isAdult || allowAdultExtensions)
     }
-    suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+
+    internal suspend fun installedBundles(registry: CsRegistry) = store.installedBundles(registry)
+
+    private suspend fun registrationIn(repoId: String, id: String): CsRegisteredPlugin =
+        store.registryForRuntime().registration(id).takeIf { it.repository.id == repoId }
+            ?: throw ExtensionUnavailableException()
+
+    internal suspend fun install(repoId: String, id: String) = withContext(Dispatchers.IO) {
         lock.withLock {
-            preferences.edit().putBoolean(id, enabled).apply()
-            unload(id)
-            publish(id, if (enabled) Status.NOT_LOADED else Status.DISABLED)
+            val entry = registrationIn(repoId, id)
+            requireInstallable(entry.plugin)
+            val file = store.bundle(entry, allowDownload = true, explicit = true) ?: throw ExtensionUnavailableException()
+            if (loaded[id]?.registration?.sameBundle(entry) != true) invalidateLoaded(id)
+            if (!enabled(entry)) publish(id, Status.DISABLED)
+            file
+        }
+    }
+
+    internal suspend fun removeBundle(repoId: String, id: String): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val registry = store.registryForRuntime()
+            val entry = registry.registrations.firstOrNull { it.repository.id == repoId && it.plugin.id == id }
+                ?: throw ExtensionUnavailableException()
+            requireContentAllowed(entry.plugin)
+            withContext(NonCancellable) {
+                val shared = store.removeBundle(entry)
+                if (registry.winner(id) == entry) saveEnabled(entry, false)
+                else preferences.edit().putBoolean(entry.key, false).apply()
+                shared
+            }
+        }
+    }
+
+    suspend fun setEnabled(id: String, enabled: Boolean) =
+        setEnabled(store.registryForRuntime().registration(id).repository.id, id, enabled)
+
+    internal suspend fun setEnabled(repoId: String, id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val entry = registrationIn(repoId, id)
+            if (enabled) {
+                requireInstallable(entry.plugin)
+                if (store.installedBundles(store.registryForRuntime())[entry.key] == null) throw ExtensionUnavailableException()
+            }
+            saveEnabled(entry, enabled)
+        }
+    }
+
+    private fun saveEnabled(entry: CsRegisteredPlugin, enabled: Boolean) {
+        preferences.edit().putBoolean(entry.key, enabled).apply()
+        if (!enabled) unload(entry.plugin.id)
+        if (loaded[entry.plugin.id] == null && status(entry.plugin.id) != Status.UNLOAD_FAILED) {
+            publish(entry.plugin.id, if (enabled) Status.NOT_LOADED else Status.DISABLED)
         }
     }
 
@@ -117,26 +167,30 @@ class CsPluginRuntime(
     }
 
     override suspend fun requireContentAllowed(id: String) {
-        val plugin = store.registryForRuntime().registration(id).plugin
-        requireContentAllowed(plugin)
-        if (!enabled(id) || plugin.status == 0 || plugin.apiVersion != 1) throw ExtensionUnavailableException()
+        val entry = store.registryForRuntime().registration(id)
+        requireInstallable(entry.plugin)
+        if (!enabled(entry)) throw ExtensionUnavailableException()
     }
 
     private fun requireContentAllowed(plugin: CsPlugin) {
         if (plugin.isAdult && !allowAdultExtensions) throw AdultExtensionBlockedException()
     }
 
-    internal suspend fun syncRegistry(force: Boolean, onRegistrationsChanged: () -> Unit): CsRegistry {
+    private fun requireInstallable(plugin: CsPlugin) {
+        requireContentAllowed(plugin)
+        if (plugin.status == 0 || plugin.apiVersion != 1) throw ExtensionUnavailableException()
+    }
+
+    internal suspend fun syncRegistry(force: Boolean, repoId: String? = null, onRegistrationsChanged: () -> Unit = {}): CsRegistry {
         val previous = store.knownRegistrations
-        return store.refresh(force).also {
-            reconcileRegistry()
+        return store.refresh(force, repoId).also {
+            reconcileRegistry(previous)
             if (previous != it.entries) onRegistrationsChanged()
         }
     }
 
-    internal suspend fun retryUnavailableRegistry(id: String) {
-        if (store.retryUnavailableRegistry(id) != null) reconcileRegistry()
-    }
+    internal suspend fun retryUnavailableRegistry(id: String): CsRegistry? =
+        store.retryUnavailableRegistry(id)?.also { reconcileRegistry() }
 
     internal suspend fun addRepository(url: String): CsRegistry = store.add(url) { repository ->
         repositories.add(repository.url).getOrThrow()
@@ -158,14 +212,24 @@ class CsPluginRuntime(
         }
     }
 
-    private suspend fun reconcileRegistry() = withContext(Dispatchers.IO) {
-        lock.withLock { reconcileLoaded(store.registryForRuntime()) }
+    private suspend fun reconcileRegistry(previous: List<CsRegisteredPlugin>? = null) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val registry = store.registryForRuntime()
+            reconcileLoaded(registry)
+            val outdated = previous.orEmpty().filter { old -> registry.winner(old.plugin.id)?.sameBundle(old) != true }
+                .mapTo(HashSet()) { it.plugin.id }
+            _statuses.update { statuses -> statuses.filter { (id, status) ->
+                id !in outdated || id in loaded.keys || status == Status.UNLOAD_FAILED
+            } }
+        }
     }
 
     private fun reconcileLoaded(registry: CsRegistry) {
         val registrations = registry.entries.associateBy { it.plugin.id }
         loaded.forEach { (id, previous) ->
-            if (previous.registration != registrations[id]) invalidateLoaded(id)
+            val next = registrations[id]
+            if (next == null || !previous.registration.sameBundle(next) || !canUseSubtitleRegistration(next)) invalidateLoaded(id)
+            else if (previous.registration != next) loaded[id] = previous.copy(registration = next)
         }
         _statuses.update { current -> current.filterKeys(registrations::containsKey) }
     }
@@ -189,19 +253,29 @@ class CsPluginRuntime(
     }
     override suspend fun providers(id: String): List<MainAPI> = loadProviders(id, allowDownload = true)
 
-    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> = loadFlight.run(id to allowDownload) {
+    private suspend fun loadProviders(id: String, allowDownload: Boolean): List<MainAPI> {
+        suspend fun registry() = if (allowDownload) store.registryForRuntime() else store.cachedRegistryForRuntime()
+        val requested = registry().registration(id)
+        return loadFlight.run(requested to allowDownload) { loadProvidersLocked(id, allowDownload, ::registry) }.also {
+            if (allowDownload) requireContentAllowed(id)
+        }
+    }
+
+    private suspend fun loadProvidersLocked(id: String, allowDownload: Boolean, registry: suspend () -> CsRegistry): List<MainAPI> =
         lock.withLock {
             var stage = DiagnosticStage.EXTENSION_LOOKUP
             try {
-                val registry = if (allowDownload) store.registryForRuntime() else store.cachedRegistryForRuntime()
-                val registration = registry.registration(id)
+                val registration = registry().registration(id)
                 val metadata = registration.plugin
-                requireContentAllowed(metadata)
-                if (!enabled(id) || metadata.status == 0 || metadata.apiVersion != 1) throw ExtensionUnavailableException()
-                loaded[id]?.takeIf { it.registration == registration }?.let { return@withLock it.providers }
+                requireInstallable(metadata)
+                if (!enabled(registration)) throw ExtensionUnavailableException()
+                loaded[id]?.takeIf { it.registration.sameBundle(registration) }?.let { return@withLock it.providers }
                 stage = DiagnosticStage.VERIFY_BUNDLE
                 publish(id, Status.VERIFYING)
-                val file = store.bundle(metadata, allowDownload) ?: return@withLock emptyList<MainAPI>().also { publish(id, Status.NOT_LOADED) }
+                val file = store.bundle(registration, allowDownload) ?: if (!allowDownload) {
+                    publish(id, Status.NOT_LOADED)
+                    return@withLock emptyList()
+                } else throw ExtensionUnavailableException()
                 requireContentAllowed(metadata)
                 val manifest = store.inspect(file, metadata)
                 unload(id)
@@ -253,8 +327,6 @@ class CsPluginRuntime(
                 }
             }
         }
-    }
-
     private fun reportPluginError(id: String, status: Status, stage: DiagnosticStage, error: Throwable) {
         val operation = if (stage == DiagnosticStage.UNLOAD) DiagnosticOperation.UNLOAD_EXTENSION else DiagnosticOperation.LOAD_EXTENSION
         DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error, source = SourceDiagnostic(operation, stage, id))

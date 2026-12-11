@@ -92,6 +92,7 @@ class AppContainer(application: Application) {
             sourceCatalog = { id -> com.moviro.app.data.cloudstream.CsCatalogDataSource(pluginRuntime, { id }, validator) },
             streamProvider = cloudstream, database = database,
             selectedSource = { sourceSelection.selectedId }, storeSelectedSource = sourceSelection::select,
+            sourceSelection = sourceSelection,
             pluginRuntime = pluginRuntime,
             subtitleHttp = http,
             imageCacheRevision = imageCache.revisions,

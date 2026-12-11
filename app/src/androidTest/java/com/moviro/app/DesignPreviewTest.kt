@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.moviro.app.data.AppLanguage
+import com.moviro.app.data.ExtensionCatalogState
 import com.moviro.app.data.ThemeMode
 import com.moviro.app.data.cloudstream.CsPluginStore
 import com.moviro.app.data.cloudstream.CsRepositorySnapshot
@@ -25,7 +26,6 @@ import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.*
 import com.moviro.app.ui.MainNavigation
 import com.moviro.app.ui.Routes
-import com.moviro.app.ui.components.RemoteSourceOption
 import com.moviro.app.ui.screens.*
 import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.theme.MoviRoTheme
@@ -62,15 +62,10 @@ class DesignPreviewTest {
         val sources = listOf("a" to "Nusantara", "b" to "Cinema", "c" to "Animation")
         val builtIn = ExtensionRepository(CsPluginStore.REPOSITORY, "raw.githubusercontent.com", true)
         val custom = ExtensionRepository("https://extensions.fixture.test/repo.json", "extensions.fixture.test", false)
-        val extensions = ExtensionsUiState(
-            selectedSource = "a",
-            sources = listOf(
-                RemoteSourceOption("a", "Nusantara", repository = builtIn.displayAddress),
-                RemoteSourceOption("b", "Cinema", repository = custom.displayAddress),
-            ),
+        val extensions = ExtensionsUiState(catalog = ExtensionCatalogState(
             repositories = listOf(CsRepositorySnapshot(builtIn, emptyList()), CsRepositorySnapshot(custom, error = com.moviro.app.data.remote.SourceException("Fixture"))),
-            syncStatus = R.string.registry_partial,
-        )
+            initialized = true,
+        ))
         compose.runOnUiThread { compose.activity.setContent {
             AppLocale(language) {
                 MoviRoTheme(theme) {
@@ -86,7 +81,7 @@ class DesignPreviewTest {
                             Routes.EXTENSIONS -> ExtensionsScreen(
                                 state = extensions, onBack = { page = Routes.SETTINGS }, onSync = {},
                                 validateUrl = { R.string.repo_add_invalid }, onAdd = {}, onClearAddError = {}, onRemove = {},
-                                onSourceSelect = {}, onSourceEnabled = { _, _ -> }, onNoticeShown = {},
+                                onOpenRepository = {}, onSyncRepository = {}, onNoticeShown = {},
                                 onAllowAdultExtensions = {}, onClearExtensionCache = {},
                             )
                             "series" -> DetailScreen(DetailUiState(loading = false, detail = series), true, {}, { _, _ -> }, {}, {}, {}, {}, {}, onDownload = { _, _ -> })

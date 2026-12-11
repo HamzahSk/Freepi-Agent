@@ -1,16 +1,18 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 880e0e319c6e88cf76ad513c8c3321215e763a1d5d4b259a2df0b79dcedb772b
-Session ID: 01a26336-8886-7c30-8013-aa8c3adf7353
-Resume tag: <codex: 01a26336-8886-7c30-8013-aa8c3adf7353>
+Prompt hash: eb92fcc0284df44d429d09095b2077f3e6ceb604680c5627b4640f6e329a33f1
+Session ID: 01a26369-41c3-7410-afde-3a27cd854520
+Resume tag: <codex: 01a26369-41c3-7410-afde-3a27cd854520>
 Last status: completed
 
 Final Codex response:
-Perbaikan MP4 tanpa ekstensi sudah diterapkan. Capture HTTP `206` menunjukkan bahwa `moov` berukuran sekitar 5,8 MiB, sehingga `mdat` belum terlihat di probe 512 KiB. Tes regresi mereproduksi `INVALID_MEDIA` sebelum stream mencapai Media3, bukan kegagalan decoder.
-
-Validator kini memakai paling banyak satu permintaan `Range` tambahan (maks. 8 MiB) untuk memastikan sisa `moov` diterima dan awal `mdat` valid. URL asli, MIME `video/mp4`, `Referer`, dan `User-Agent` diteruskan ke Media3, yang tetap menentukan `Range` pemutaran sendiri.
+**Perubahan**
+- Pengaturan ekstensi kini memakai alur **repositori → sumber**, dengan pencarian nama dan filter gabungan bahasa berbendera, kategori, dan status. Pemasangan dan pembaruan memverifikasi bundle `.cs3`; penghapusan menonaktifkan sumber tanpa menghapus unduhan, favorit, atau riwayat.
+- Sinkronisasi di detail hanya memperbarui repositori itu. Refresh Beranda menyinkronkan semua repositori sebelum memuat ulang satu katalog aktif. Filter bahasa tersimpan, dan kegagalan parsial tidak membuang snapshot yang masih valid.
+- Pemilih subtitle mendukung ISO 639-1 dan varian BCP 47 yang tersedia di perangkat. Preferensi `id` dan `en` tetap terbaca; hasil pencarian online bergantung pada bahasa yang didukung penyedia. Perubahan dicatat di `CHANGELOG.md:23`.
 
 **Verifikasi**
-- 61 tes terarah lulus. Verifikasi penuh lulus: 164 tes unit tanpa kegagalan, serta build APK debug dan instrumentasi.
-- Tes instrumentasi belum dijalankan karena tidak ada perangkat Android. Playback live belum diuji; build release menunggu job `build-apk`.
+- `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest` lulus: 178 tes unit dan kedua APK debug berhasil dibangun. `:app:lintDebug` melaporkan 0 error.
+- Emulator API 36: 10 tes lulus, termasuk kontinuitas pemutaran. Dua tes UI juga lulus di masing-masing orientasi dengan skala teks 130%. Pengujian memakai fixture, bukan penyedia live.
+- `npm test --prefix tools/extension-integration` terblokir karena fixture `app/src/test/resources/extensions/REVISION` tidak ada. APK rilis menunggu job `build-apk`.

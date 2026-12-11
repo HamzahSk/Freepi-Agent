@@ -54,6 +54,24 @@ class SubdlSubtitleProviderTest {
         assertNull(SubdlParser.seasonUrl(doc, 5))
     }
 
+    @Test fun `site language identifiers preserve Portuguese regions and Chinese scripts`() {
+        val document = Jsoup.parse("""
+            <div data-language-name="Portuguese" data-language="portuguese"><span class="bg-primary">PT</span></div>
+            <li data-n-id="generalpt"><h4>Portuguese</h4></li>
+            <div data-language-name="Brazillian Portuguese" data-language="brazillian_portuguese"><span class="bg-primary">BR</span></div>
+            <li data-n-id="brazilian"><h4>Brazilian Portuguese</h4></li>
+            <div data-language-name="Big 5 code" data-language="big_5_code"><span class="bg-primary">ZH</span></div>
+            <li data-n-id="traditional"><h4>Traditional Chinese</h4></li>
+            <div data-language-name="Chinese BG code" data-language="chinese_bg_code"><span class="bg-primary">ZH</span></div>
+            <li data-n-id="simplified"><h4>Simplified Chinese</h4></li>
+        """.trimIndent())
+        val query = OnlineSubtitleQuery("Fixture")
+        assertEquals(listOf("pt-BR", "pt"), SubdlParser.rows(document, query.copy(languageCode = "por-BR")).map { it.languageCode })
+        assertEquals("traditional", SubdlParser.rows(document, query.copy(languageCode = "zh-Hant")).single().id)
+        assertTrue(SubdlParser.rows(document, query.copy(languageCode = "eo")).isEmpty())
+        assertNull(SubdlParser.languageCode("mystery", "Unknown Language", "ZZ"))
+    }
+
     @Test fun `slow pages search through a same-host redirect and download a UTF-16 archive`() = runBlocking {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
         val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()

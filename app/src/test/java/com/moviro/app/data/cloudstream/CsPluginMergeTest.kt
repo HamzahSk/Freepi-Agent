@@ -8,6 +8,7 @@ import com.moviro.app.data.remote.ParseException
 import com.moviro.app.data.remote.TlsVerificationException
 import com.moviro.app.data.remote.causes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -27,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -37,8 +39,13 @@ import java.net.ConnectException
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import okio.Buffer
 
 class CsPluginMergeTest {
     @get:Rule val directory = TemporaryFolder()
@@ -225,20 +232,148 @@ class CsPluginMergeTest {
         assertEquals(listOf(first), configured)
         assertFalse(directory.root.resolve("plugins.${second.id}.json").exists())
 
-        serve(second, plugin("new"))
+        serve(second, plugin("new"), title = "Fixture repository")
         val registry = store.add(second.url, save)
         assertEquals(listOf(first, second), configured)
         assertEquals(second, registry.entries.single().repository)
         assertEquals("new", registry.entries.single().plugin.internalName)
+        assertEquals("Fixture repository", store().refresh().repositories.last().title)
     }
+
+    @Test fun concurrentScopedSyncOnlyFetchesTheChosenRepoUntilSyncAll() = runBlocking {
+        serve(first, plugin("first-old"))
+        serve(second, plugin("second-old"))
+        val store = store()
+        store.refresh()
+
+        serve(first, plugin("first-new").put("language", "ja"))
+        serve(second, plugin("second-new"))
+        val path = URI(first.url).path
+        val respond = responses.getValue(path)
+        val requested = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        responses[path] = { requested.countDown(); check(release.await(5, TimeUnit.SECONDS)); respond() }
+        val firstSync = async { store.refresh(force = true, repoId = first.id) }
+        try {
+            assertTrue(withContext(Dispatchers.IO) { requested.await(5, TimeUnit.SECONDS) })
+            val secondSync = async(start = CoroutineStart.UNDISPATCHED) { store.refresh(force = true, repoId = first.id) }
+            release.countDown()
+            val synced = firstSync.await()
+            assertSame(synced, secondSync.await())
+            assertEquals(listOf("first-new", "second-old"), synced.entries.map { it.plugin.internalName })
+            assertEquals("ja", synced.entries.first().plugin.language)
+            assertEquals(6, server.requestCount)
+            assertEquals(listOf("first-new", "second-new"), store.refresh(force = true).entries.map { it.plugin.internalName })
+            assertEquals(10, server.requestCount)
+        } finally { release.countDown() }
+    }
+
+    @Test fun versionedInstallationSurvivesFailedUpgradeAndSharesBytesWithoutSharingRemoval() = runBlocking {
+        val initial = archive(1)
+        val updated = archive(2)
+        val firstMetadata = bundleMetadata("first-entry", 1, initial)
+        val secondMetadata = bundleMetadata("second-entry", 1, initial)
+        serve(first, firstMetadata)
+        serve(second, secondMetadata)
+        val store = store()
+        val registry = store.refresh()
+        val firstEntry = registry.entries.first()
+        val secondEntry = registry.entries.last()
+        responses["/plugins/first-entry.cs3"] = { MockResponse().setBody(Buffer().write(initial)) }
+        val shared = requireNotNull(store.bundle(firstEntry, allowDownload = true, explicit = true))
+        assertEquals(shared, store.bundle(secondEntry, allowDownload = true, explicit = true))
+        assertEquals(5, server.requestCount)
+        val conflictingSize = secondEntry.copy(plugin = secondEntry.plugin.copy(fileSize = initial.size + 1L))
+        assertTrue(runCatching { store.bundle(conflictingSize, allowDownload = true, explicit = true) }.isFailure)
+        assertTrue(shared.isFile)
+        assertTrue(store.removeBundle(firstEntry))
+        assertTrue(shared.isFile)
+        assertNull(store.bundle(firstEntry, allowDownload = true))
+        assertEquals(setOf(secondEntry.key), store().installedBundles(registry).keys)
+        assertEquals(shared, store.bundle(firstEntry, allowDownload = true, explicit = true))
+        assertEquals(5, server.requestCount)
+
+        serve(first, bundleMetadata("first-entry", 2, updated))
+        val newRegistry = store.refresh(force = true, repoId = first.id)
+        val newEntry = newRegistry.entries.first()
+        assertEquals(firstEntry.plugin.id, newEntry.plugin.id)
+        assertEquals(1, store.installedBundles(newRegistry)[newEntry.key]?.version)
+        assertNull(store.bundle(newEntry, allowDownload = false))
+        assertTrue(runCatching { store.bundle(newEntry, allowDownload = true) }.isFailure)
+        assertEquals(1, store.installedBundles(newRegistry)[newEntry.key]?.version)
+        assertTrue(shared.isFile)
+        assertFalse(directory.root.resolve("${newEntry.plugin.fileHash}.cs3").exists())
+
+        responses["/plugins/first-entry.cs3"] = { MockResponse().setBody(Buffer().write(updated)) }
+        val latest = requireNotNull(store.bundle(newEntry, allowDownload = true))
+        assertEquals(newEntry.plugin.fileHash, sha256(latest.readBytes()))
+        assertEquals(2, store.installedBundles(newRegistry)[newEntry.key]?.version)
+        assertTrue(shared.isFile)
+        assertFalse(store.removeBundle(newEntry))
+        assertFalse(latest.exists())
+        assertNull(store.bundle(newEntry, allowDownload = true))
+        assertTrue(requireNotNull(store.bundle(newEntry, allowDownload = true, explicit = true)).isFile)
+        assertEquals(2, store.installedBundles(newRegistry)[newEntry.key]?.version)
+    }
+
+    @Test fun cancelledBundleInstallDoesNotLeaveAnInstalledReceiptOrDisableRetry() = runBlocking {
+        configured = listOf(first)
+        val bytes = archive(1)
+        serve(first, bundleMetadata("cancelled", 1, bytes))
+        val store = store()
+        val registry = store.refresh()
+        val entry = registry.entries.single()
+        repeat(2) { assertNotNull(server.takeRequest(5, TimeUnit.SECONDS)) }
+        val bundlePath = "/plugins/cancelled.cs3"
+        responses[bundlePath] = { MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) }
+        val installation = async { store.bundle(entry, allowDownload = true, explicit = true) }
+        assertEquals(bundlePath, withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS)?.path })
+        installation.cancelAndJoin()
+        assertTrue(store.installedBundles(registry).isEmpty())
+        assertFalse(directory.root.resolve("${entry.plugin.fileHash}.cs3").exists())
+        responses[bundlePath] = { MockResponse().setBody(Buffer().write(bytes)) }
+        assertTrue(requireNotNull(store.bundle(entry, allowDownload = true, explicit = true)).isFile)
+        assertEquals(setOf(entry.key), store.installedBundles(registry).keys)
+    }
+
+    @Test fun upgradingTheAppRecognizesItsVerifiedOldBundleBeforeRegistryRefresh() = runBlocking {
+        configured = listOf(first)
+        val initial = archive(1)
+        directory.root.resolve("plugins.json").writeText(JSONArray(listOf(bundleMetadata("legacy-bundle", 1, initial))).toString())
+        directory.root.resolve("repository.txt").writeText(first.url)
+        directory.root.resolve("${sha256(initial)}.cs3").writeBytes(initial)
+        serve(first, bundleMetadata("legacy-bundle", 2, archive(2)))
+
+        val store = store()
+        val registry = store.refresh(force = true)
+        val current = registry.entries.single()
+        assertEquals(2, current.plugin.version)
+        assertEquals(CsInstalledBundle(1, sha256(initial), initial.size.toLong()), store.installedBundles(registry)[current.key])
+        assertEquals(2, server.requestCount)
+    }
+
+    private fun archive(version: Int): ByteArray = ByteArrayOutputStream().apply {
+        ZipOutputStream(this).use { zip ->
+            zip.putNextEntry(ZipEntry("manifest.json"))
+            zip.write(JSONObject().put("name", "Fixture").put("version", version)
+                .put("pluginClassName", "fixture.Plugin").toString().toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex"))
+            zip.write("dex\n035\u0000".toByteArray())
+            zip.closeEntry()
+        }
+    }.toByteArray()
+
+    private fun bundleMetadata(name: String, version: Int, bytes: ByteArray): JSONObject = plugin(name, version)
+        .put("name", "Fixture").put("fileSize", bytes.size.toLong()).put("fileHash", sha256(bytes))
 
     private fun store() = CsPluginStore(directory.root, http) { configured }
 
-    private fun serve(repository: ExtensionRepository, vararg plugins: JSONObject, manifestVersion: Number = 1) {
+    private fun serve(repository: ExtensionRepository, vararg plugins: JSONObject, manifestVersion: Number = 1, title: String? = null) {
         val path = URI(repository.url).path
         val pluginsPath = path.replace("repo.json", "plugins.json")
         responses[path] = {
-            MockResponse().setBody(JSONObject().put("manifestVersion", manifestVersion)
+            MockResponse().setBody(JSONObject().put("manifestVersion", manifestVersion).put("name", title)
                 .put("pluginLists", JSONArray().put(server.url(pluginsPath).toString())).toString())
         }
         responses[pluginsPath] = { MockResponse().setBody(JSONArray(plugins.toList()).toString()) }

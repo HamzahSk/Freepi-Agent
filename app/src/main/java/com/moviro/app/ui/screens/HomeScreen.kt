@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moviro.app.R
+import com.moviro.app.data.SourceLanguage
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.HomeData
 import com.moviro.app.data.model.MovieCard
@@ -69,6 +70,8 @@ import com.moviro.app.ui.components.PosterImage
 import com.moviro.app.ui.components.QualityBadge
 import com.moviro.app.ui.components.RatingBadge
 import com.moviro.app.ui.components.SectionHeader
+import com.moviro.app.ui.components.SourceLanguageMenu
+import com.moviro.app.ui.components.label
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
@@ -90,33 +93,42 @@ fun HomeScreen(
     sourceId: String = "",
     onSourceSelect: (String) -> Unit = {},
     sourceOptions: List<Pair<String, String>> = emptyList(),
+    sourceLanguages: List<SourceLanguage> = emptyList(),
+    languageFilter: String? = null,
+    onLanguageFilter: (String?) -> Unit = {},
 ) {
+    val header: @Composable () -> Unit = {
+        BrandBar(state.refreshing, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions,
+            sourceLanguages, languageFilter, onLanguageFilter)
+        state.syncNotice?.let { message ->
+            Text(stringResource(message), Modifier.padding(horizontal = Space.gutter, vertical = Space.sm),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+    val emptyMessage = if (languageFilter != null && sourceOptions.isEmpty()) R.string.source_language_empty else R.string.home_empty_body
     when {
         state.loading -> HomeSkeleton(
-            header = { BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions) },
+            header = header,
             continueWatching = { ContinueShelf(continueWatching, onResume) },
         )
         state.error != null && state.data == null -> Column {
-            BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
+            header()
             ErrorState(state.error, onRefresh)
         }
         state.data == null -> Column {
-            BrandBar(false, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions)
-            EmptyState(stringResource(R.string.home_empty_body), title = stringResource(R.string.home_empty_title))
+            header()
+            EmptyState(stringResource(emptyMessage), title = stringResource(R.string.home_empty_title))
         }
         else -> HomeContent(
             data = state.data,
-            refreshing = state.refreshing,
+            header = header,
+            emptyMessage = emptyMessage,
             refreshError = state.error,
             continueWatching = continueWatching,
             onMovieClick = onMovieClick,
             onResume = onResume,
             onBrowse = onBrowse,
-            onSearch = onSearch,
             onRefresh = onRefresh,
-            sourceId = sourceId,
-            onSourceSelect = onSourceSelect,
-            sourceOptions = sourceOptions,
         )
     }
 }
@@ -124,17 +136,14 @@ fun HomeScreen(
 @Composable
 private fun HomeContent(
     data: HomeData,
-    refreshing: Boolean,
+    header: @Composable () -> Unit,
+    @androidx.annotation.StringRes emptyMessage: Int,
     @androidx.annotation.StringRes refreshError: Int?,
     continueWatching: List<WatchProgressEntity>,
     onMovieClick: (MovieCard) -> Unit,
     onResume: (WatchProgressEntity) -> Unit,
     onBrowse: (String, String) -> Unit,
-    onSearch: () -> Unit,
     onRefresh: () -> Unit,
-    sourceId: String,
-    onSourceSelect: (String) -> Unit,
-    sourceOptions: List<Pair<String, String>>,
 ) {
     val shelves = remember(data.shelves) { data.shelves.filter { it.movies.isNotEmpty() } }
     val hasCatalogTitles = data.featured.isNotEmpty() || shelves.isNotEmpty() ||
@@ -144,16 +153,7 @@ private fun HomeContent(
         contentPadding = PaddingValues(bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-        item {
-            BrandBar(
-                refreshing = refreshing,
-                onSearch = onSearch,
-                onRefresh = onRefresh,
-                sourceId = sourceId,
-                onSourceSelect = onSourceSelect,
-                sourceOptions = sourceOptions,
-            )
-        }
+        item { header() }
         refreshError?.let { message -> item { ErrorState(message, onRefresh) } }
         if (data.featured.isNotEmpty()) item {
             val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.size.coerceAtMost(5) }
@@ -181,7 +181,7 @@ private fun HomeContent(
         }
         if (continueWatching.isNotEmpty()) item { ContinueShelf(continueWatching, onResume) }
         if (!hasCatalogTitles && refreshError == null) item {
-            EmptyState(stringResource(R.string.home_empty_body), modifier = Modifier.heightIn(min = 214.dp),
+            EmptyState(stringResource(emptyMessage), modifier = Modifier.heightIn(min = 214.dp),
                 title = stringResource(R.string.home_empty_title))
         }
         if (shelves.isNotEmpty()) {
@@ -258,6 +258,9 @@ private fun BrandBar(
     sourceId: String,
     onSourceSelect: (String) -> Unit,
     sourceOptions: List<Pair<String, String>>,
+    sourceLanguages: List<SourceLanguage>,
+    languageFilter: String?,
+    onLanguageFilter: (String?) -> Unit,
 ) {
     Column {
         Row(
@@ -270,16 +273,26 @@ private fun BrandBar(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
                 Text(stringResource(R.string.hero_tagline), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
-            IconButton(onClick = onRefresh, enabled = !refreshing) {
-                if (refreshing) CircularProgressIndicator(Modifier.size(Space.gutter), strokeWidth = 2.dp)
+            IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.size(Space.target)) {
+                if (refreshing) {
+                    val refreshingLabel = stringResource(R.string.home_refreshing)
+                    CircularProgressIndicator(Modifier.size(Space.gutter).semantics { contentDescription = refreshingLabel })
+                }
                 else Icon(Icons.Filled.Refresh, stringResource(R.string.refresh), tint = TextSecondary)
             }
+            SourceLanguageMenu(sourceLanguages, languageFilter, onLanguageFilter, compact = true)
             FilledTonalIconButton(onClick = onSearch, colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )) {
                 Icon(Icons.Filled.Search, stringResource(R.string.search), modifier = Modifier.size(Space.icon))
             }
+        }
+        languageFilter?.let { key ->
+            val language = sourceLanguages.firstOrNull { it.key == key } ?: SourceLanguage.fromKey(key)
+            Text(stringResource(R.string.filter_value, stringResource(R.string.source_language_filter), language.label()),
+                Modifier.padding(horizontal = Space.gutter, vertical = Space.xs),
+                style = MaterialTheme.typography.labelMedium, color = TextSecondary)
         }
         com.moviro.app.ui.components.SourceSelector(sourceId, sourceOptions, onSourceSelect)
     }

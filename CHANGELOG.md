@@ -24,6 +24,15 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Kelola ekstensi per repositori: cari nama, gabungkan filter bahasa berbendera,
+  kategori, dan status, lalu unduh, perbarui, aktifkan, atau hapus bundle
+  terverifikasi tanpa menghapus pustaka dan unduhan video.
+- Saring sumber katalog Beranda menurut bahasa ekstensi. Pilihan tersimpan,
+  dan Beranda tetap menampilkan katalog dari satu sumber aktif.
+- Pilih bahasa subtitle melalui daftar yang dapat dicari: kode ISO 639-1 dan
+  bahasa serta varian regional/aksara BCP 47 yang tersedia di perangkat.
+  Preferensi Indonesia/Inggris tetap terbaca; hasil online bergantung pada
+  bahasa yang disediakan oleh penyedia subtitle.
 - Perkecil video menjadi pemutar mini mengambang 16:9 yang bisa digeser di dalam
   MoviRo. Ketuk video untuk kembali ke detail judul atau episode yang diputar,
   atau buka layar penuh tanpa memuat ulang stream. Video unduhan kembali ke
@@ -47,6 +56,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Refresh Beranda menyinkronkan semua repositori sebelum memuat ulang katalog
+  aktif. Sinkronisasi di detail repositori hanya memperbarui repositori itu.
 - Registry ekstensi bawaan menggunakan `HamzahSk/moviro-extension`.
 - Halaman detail tidak memutar otomatis secara bawaan. Autoplay yang diaktifkan
   di pengaturan tidak mengambil alih sesi yang sudah berjalan.

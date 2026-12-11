@@ -47,8 +47,10 @@ internal fun selectTextTrack(
                         it.format.language == manual.format.language && it.format.roleFlags == manual.format.roleFlags
                 }
         }
-        null -> supported.filter { (includeSaved || !it.online) && SubtitleLanguage.fromTrack(it.format.language, it.format.label) == language }
-            .let { matches -> matches.firstOrNull { it.group.isTrackSelected(it.index) } ?: matches.firstOrNull() }
+        null -> supported.asSequence().filter { includeSaved || !it.online }.mapNotNull { track ->
+            val rank = language?.matchRank(SubtitleLanguage.fromTrack(track.format.language, track.format.label)) ?: 0
+            if (rank == 0) null else track to rank
+        }.maxWithOrNull(compareBy({ it.second }, { it.first.group.isTrackSelected(it.first.index) }))?.first
     }
     return if (chosen == null) SubtitleSelection(disabled = manual != null)
     else SubtitleSelection(false, TrackSelectionOverride(chosen.group.mediaTrackGroup, chosen.index))

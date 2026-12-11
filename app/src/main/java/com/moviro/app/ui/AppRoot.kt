@@ -60,7 +60,6 @@ import com.moviro.app.ui.screens.AboutSettingsScreen
 import com.moviro.app.ui.screens.AppearanceSettingsScreen
 import com.moviro.app.ui.screens.BrowseScreen
 import com.moviro.app.ui.screens.DetailScreen
-import com.moviro.app.ui.screens.ExtensionsScreen
 import com.moviro.app.ui.screens.HomeScreen
 import com.moviro.app.ui.screens.LibraryScreen
 import com.moviro.app.ui.screens.NetworkSettingsScreen
@@ -92,6 +91,8 @@ internal object Routes {
     const val STORAGE_SETTINGS = "settings/storage"
     const val NETWORK_SETTINGS = "settings/network"
     const val EXTENSIONS = "settings/extensions"
+    const val REPO_SOURCES = "$EXTENSIONS/{repoId}"
+    fun repoSources(repoId: String) = "$EXTENSIONS/$repoId"
     const val ABOUT = "settings/about"
     const val DETAIL = "detail/{slug}"
     const val BROWSE = "browse?path={path}&title={title}"
@@ -126,7 +127,7 @@ fun AppRoot() {
     )
     val extensions by extensionsViewModel.state.collectAsStateWithLifecycleCompat()
     val selectedSource = extensions.selectedSource
-    val sourceOptions = extensions.sources.filter { it.usable }.map {
+    val sourceOptions = extensions.catalog.catalogSources.map {
         it.id to if (it.isAdult) stringResource(R.string.settings_adult_source, it.name) else it.name
     }
     val playback by container.playback.state.collectAsStateWithLifecycleCompat()
@@ -145,19 +146,20 @@ fun AppRoot() {
             )
             val state by vm.state.collectAsStateWithLifecycleCompat()
             val continueWatching by vm.continueWatching.collectAsStateWithLifecycleCompat()
-            LaunchedEffect(selectedSource, extensions.catalogRevision) { vm.sourceChanged(extensions.catalogRevision) }
-            val startupDnsError = extensions.activeSource == null && extensions.syncStatus == R.string.error_dns_lookup && !extensions.syncing
             HomeScreen(
-                state = if (startupDnsError) state.copy(loading = false, refreshing = false, data = null, error = R.string.error_dns_lookup) else state,
+                state = state,
                 continueWatching = continueWatching,
                 onMovieClick = { navController.navigateDetail(it.slug) },
                 onResume = { navController.navigateDetail(it.id) },
                 onBrowse = { path, title -> navController.navigateBrowse(path, title) },
                 onSearch = { navController.navigate(Routes.SEARCH) },
-                onRefresh = { if (extensions.activeSource == null) extensionsViewModel.sync() else vm.refresh() },
+                onRefresh = vm::refresh,
                 sourceId = selectedSource,
                 sourceOptions = sourceOptions,
                 onSourceSelect = extensionsViewModel::selectSource,
+                sourceLanguages = extensions.catalog.languageOptions,
+                languageFilter = extensions.catalog.languageFilter,
+                onLanguageFilter = extensionsViewModel::filterLanguage,
             )
         }
 
@@ -166,7 +168,7 @@ fun AppRoot() {
                 factory = viewModelFactory { SearchViewModel(container.repository) }
             )
             val state by vm.state.collectAsStateWithLifecycleCompat()
-            LaunchedEffect(selectedSource, extensions.catalogRevision) { vm.sourceChanged() }
+            LaunchedEffect(selectedSource, extensions.catalog.catalogRevision) { vm.sourceChanged() }
             SearchScreen(
                 state = state,
                 sourceId = selectedSource,
@@ -233,22 +235,7 @@ fun AppRoot() {
                 container::checkDns) { navController.popBackStack() }
         }
 
-        composable(Routes.EXTENSIONS) {
-            ExtensionsScreen(
-                state = extensions,
-                onBack = { navController.popBackStack() },
-                onSync = { extensionsViewModel.sync() },
-                validateUrl = extensionsViewModel::validateUrl,
-                onAdd = extensionsViewModel::addRepository,
-                onClearAddError = extensionsViewModel::clearAddError,
-                onRemove = extensionsViewModel::removeRepository,
-                onSourceSelect = extensionsViewModel::selectSource,
-                onSourceEnabled = extensionsViewModel::setEnabled,
-                onNoticeShown = extensionsViewModel::noticeShown,
-                onAllowAdultExtensions = extensionsViewModel::setAllowAdultExtensions,
-                onClearExtensionCache = extensionsViewModel::clearCache,
-            )
-        }
+        extensionSettingsRoutes(navController, extensionsViewModel)
 
         composable(
             route = Routes.DETAIL,

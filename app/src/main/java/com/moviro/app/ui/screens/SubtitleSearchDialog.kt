@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,12 +32,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.moviro.app.R
+import com.moviro.app.data.SourceLanguage
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
 import com.moviro.app.data.subtitle.SubtitleLanguage
 import com.moviro.app.data.subtitle.SubtitleSearchHit
+import com.moviro.app.ui.components.SubtitleLanguagePicker
+import com.moviro.app.ui.components.label
+import com.moviro.app.ui.components.languageLabel
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.viewmodel.SubtitleSearchState
-import java.util.Locale
 
 @Composable
 internal fun SubtitleSearchDialog(
@@ -74,10 +76,10 @@ internal fun SubtitleSearchDialog(
                     )
                 }
                 item {
-                    SettingMenu(R.string.subtitle_search_language, SubtitleLanguage.fromCode(state.query.languageCode),
-                        listOf(null) + SubtitleLanguage.entries, { language -> onQueryChange { it.copy(languageCode = language?.code) } }) {
-                        stringResource(it?.label ?: R.string.subtitle_all_languages)
-                    }
+                    SubtitleLanguagePicker(R.string.subtitle_search_language, R.string.subtitle_all_languages,
+                        SubtitleLanguage.fromCode(state.query.languageCode),
+                        onSelect = { language -> onQueryChange { it.copy(languageCode = language?.code) } },
+                        enabled = state.downloadingId == null)
                 }
                 item {
                     TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.heightIn(min = Space.target)) {
@@ -109,12 +111,13 @@ internal fun SubtitleSearchDialog(
                         } }
                     }
                 }
-                if (state.searched && state.results.isEmpty()) item { Text(stringResource(R.string.subtitle_no_results), status) }
+                if (state.searched && state.results.isEmpty()) item {
+                    Text(stringResource(if (state.query.languageCode == null) R.string.subtitle_no_results else R.string.subtitle_no_language_results), status)
+                }
                 items(state.results, key = { it.result.id }) { hit ->
                     val item = hit.result
-                    val locale = LocalResources.current.configuration.locales[0]
-                    val language = SubtitleLanguage.fromTrack(item.languageCode, null)?.let { stringResource(it.label) }
-                        ?: Locale.forLanguageTag(item.languageCode).getDisplayLanguage(locale).ifBlank { item.languageCode }
+                    val language = SubtitleLanguage.fromCode(item.languageCode)?.languageLabel()
+                        ?: SourceLanguage.fromMetadata(item.languageCode).label()
                     val episode = when {
                         item.season != null && item.episode != null -> stringResource(R.string.subtitle_season_episode, item.season, item.episode)
                         item.season != null -> stringResource(R.string.subtitle_season, item.season)
