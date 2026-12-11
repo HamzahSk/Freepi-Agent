@@ -10,8 +10,8 @@ name: Release
 #   1. the tag is parsed into versionName / versionCode (see
 #      .github/scripts/version-from-tag.sh and the Versioning table in
 #      CHANGELOG.md);
-#   2. the release APKs are built with that version stamped in, then checked to
-#      declare com.moviro.app and the exact version/versionCode;
+#   2. public APKs disable NSFW extensions; a separate debug universal APK keeps
+#      the opt-in. Both are checked for package, version and signing;
 #   3. release notes are generated from the matching CHANGELOG.md section
 #      (.github/scripts/release-notes.sh) plus APK size, sha256 and build data;
 #   4. the release is created (or refreshed) with the APKs and SHA256SUMS.txt
@@ -64,7 +64,7 @@ jobs:
   build:
     name: Build APKs (${{ github.event.inputs.abi || 'all' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     outputs:
@@ -158,43 +158,11 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with the debug key and cannot update a build signed with the release key."
           fi
 
-      - name: Build and collect release APKs
+      - name: Build public APKs and full-feature debug APK
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
-        run: |
-          set -euo pipefail
-          chmod +x ./gradlew
-          mkdir -p dist
-          APK_DIR=app/build/outputs/apk/release
-
-          build_apks() {
-            local targets target apk_file
-            targets=$(IFS=,; printf '%s' "$*")
-            ./gradlew --no-daemon --stacktrace :app:assembleRelease \
-              -Pabis="$targets" -PappVersionName="$VERSION" -PappVersionCode="$VERSION_CODE"
-
-            for target in "$@"; do
-              apk_file=$(jq -er --arg target "$target" '
-                [.elements[] | select(
-                  if $target == "universal" then .filters == []
-                  else any(.filters[]; .filterType == "ABI" and .value == $target)
-                  end
-                ) | .outputFile]
-                | if length == 1 then .[0] else error("Expected one APK for \($target)") end
-              ' "$APK_DIR/output-metadata.json")
-              cp "$APK_DIR/$apk_file" "dist/moviro-${VERSION}-${target}.apk"
-            done
-          }
-
-          case "$ABI" in
-            all)
-              build_apks arm64-v8a armeabi-v7a x86 x86_64
-              build_apks universal
-              ;;
-            universal|arm64-v8a|armeabi-v7a|x86|x86_64) build_apks "$ABI" ;;
-            *) echo "::error::Unsupported ABI '$ABI'"; exit 1 ;;
-          esac
+        run: bash .github/scripts/build-release-apks.sh "$VERSION" "$VERSION_CODE" "$ABI" dist
 
       - name: Verify package id, version and signature
         env:
@@ -214,8 +182,18 @@ jobs:
             VNAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
             VCODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionCode='\([^']*\)'.*/\1/p")
 
-            [ "$PKG" = "$ANDROID_PACKAGE" ] || { echo "::error::APK package '$PKG' != $ANDROID_PACKAGE"; exit 1; }
-            [ "$VNAME" = "$VERSION" ] || { echo "::error::APK versionName '$VNAME' != $VERSION"; exit 1; }
+            EXPECTED_PACKAGE="$ANDROID_PACKAGE"
+            EXPECTED_VERSION="$VERSION"
+            if [[ "$(basename "$APK")" == "moviro-${VERSION}-debug-universal.apk" ]]; then
+              EXPECTED_PACKAGE="${ANDROID_PACKAGE}.debug"
+              EXPECTED_VERSION="${VERSION}-debug"
+              printf '%s\n' "$BADGING" | grep -q '^application-debuggable' || { echo "::error::Debug APK is not debuggable"; exit 1; }
+            elif printf '%s\n' "$BADGING" | grep -q '^application-debuggable'; then
+              echo "::error::Public APK must not be debuggable"
+              exit 1
+            fi
+            [ "$PKG" = "$EXPECTED_PACKAGE" ] || { echo "::error::APK package '$PKG' != $EXPECTED_PACKAGE"; exit 1; }
+            [ "$VNAME" = "$EXPECTED_VERSION" ] || { echo "::error::APK versionName '$VNAME' != $EXPECTED_VERSION"; exit 1; }
             [ "$VCODE" = "$VERSION_CODE" ] || { echo "::error::APK versionCode '$VCODE' != $VERSION_CODE"; exit 1; }
 
             "$BT/apksigner" verify --print-certs "$APK"

@@ -71,6 +71,7 @@ statis di website.
 - Semua arsitektur yang dilampirkan ditampilkan: Universal, ARM64, ARMv7, x86_64,
   x86, maupun nama APK lain. Tidak ada tautan varian yang dikarang jika asetnya
   tidak tersedia. Rilis tanpa APK tetap ditampilkan dengan keterangan.
+- APK debug diberi label Debug dan tidak pernah dipilih oleh tombol utama.
 - Tombol utama memilih APK rilis stabil dengan versi tertinggi, mengutamakan
   Universal lalu ARM64 dan varian lain yang tersedia. Jika rilis stabil terbaru
   belum memiliki APK, tombol mengarah ke daftar versi agar pengguna memilih

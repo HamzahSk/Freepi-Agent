@@ -129,10 +129,10 @@ fun ExtensionsScreen(
             if (BuildConfig.ADULT_EXTENSIONS_SUPPORTED) {
                 item(key = "adult-policy") {
                     SectionCard(Icons.Filled.Extension, stringResource(R.string.settings_extension_visibility), "") {
-                    SettingsSwitch(R.string.settings_allow_adult, R.string.settings_allow_adult_scope, state.allowAdultExtensions,
-                        onChange = { if (it) confirmAdult = true else onAllowAdultExtensions(false) }, enabled = !state.busy)
+                        SettingsSwitch(R.string.settings_allow_adult, R.string.settings_allow_adult_scope, state.allowAdultExtensions,
+                            onChange = { if (it) confirmAdult = true else onAllowAdultExtensions(false) }, enabled = !state.busy)
+                    }
                 }
-            }
             }
             item(key = "repositories") {
                 SectionCard(Icons.Filled.Extension, stringResource(R.string.repo_section_title), stringResource(R.string.repo_section_body)) {

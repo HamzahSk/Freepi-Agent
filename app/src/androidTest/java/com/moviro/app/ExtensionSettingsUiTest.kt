@@ -101,6 +101,24 @@ import java.util.zip.ZipOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class ExtensionSettingsUiTest {
+    @Test fun distributionPolicyControlsAdultSettingsVisibility() {
+        compose.setContent { AppLocale(AppLanguage.ENGLISH) { MoviRoTheme {
+            com.moviro.app.ui.screens.ExtensionsScreen(
+                state = com.moviro.app.ui.viewmodel.ExtensionsUiState(),
+                onBack = {}, onSync = {}, validateUrl = { null }, onAdd = {},
+                onClearAddError = {}, onRemove = {}, onOpenRepository = {},
+                onSyncRepository = {}, onNoticeShown = {}, onAllowAdultExtensions = {},
+                onClearExtensionCache = {},
+            )
+        } } }
+        val toggle = compose.onNodeWithText("Allow 18+ extensions")
+        if (BuildConfig.ADULT_EXTENSIONS_SUPPORTED) {
+            toggle.performScrollTo().assertIsDisplayed()
+        } else {
+            toggle.assertDoesNotExist()
+        }
+    }
+
     @get:Rule val compose = createComposeRule()
     @get:Rule val files = TemporaryFolder()
 

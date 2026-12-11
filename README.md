@@ -133,9 +133,24 @@ adb exec-out run-as com.moviro.app cat files/moviro-visuals/id-dark-home.png > i
 
 Releases are driven by version tags and published by
 `.github/workflows/release.yml`. A release always carries the changelog section,
-a universal APK, APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`, and
-`SHA256SUMS.txt` for all five APKs. Choose the universal APK if you don't know
-your device's ABI.
+a universal APK, APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`,
+one debug universal APK, and `SHA256SUMS.txt` for all six APKs. Choose the public
+universal APK if you don't know your device's ABI.
+
+Public APKs hide the 18+ switch and reject extensions marked NSFW by their
+registry, including previously enabled/cached extensions. This is not a filter
+for adult content in extensions without that registry label. The additional
+`moviro-<version>-debug-universal.apk` retains the opt-in switch (off by default),
+is debuggable, and uses `com.moviro.app.debug`, the name MoviRo Debug, and version
+`<version>-debug` so it can be installed alongside the public app with separate
+data. Both distributions use the CI signing key when configured.
+
+`.github/scripts/build-release-apks.sh` enables these policies only for release
+distribution builds using `-PpublicDistribution=true` (public) and
+`-PdistributionDebug=true` (separate debug identity). Ordinary local builds and
+other workflows retain their current defaults. To exercise the blocked policy
+in the Android tests, pass `-PpublicDistribution=true` to the debug test build;
+without it the same tests cover the ordinary opt-in policy.
 
 ```sh
 # 1. write the section in CHANGELOG.md:  ## [1.1.0] - YYYY-MM-DD
@@ -158,6 +173,7 @@ Pre-releases (`v1.2.0-beta.1`) are detected from the tag
 suffix; sign the build by setting the `ANDROID_KEYSTORE_*` secrets, otherwise it
 falls back to the debug key (the run warns about it).
 
-Helper scripts: `.github/scripts/version-from-tag.sh` (tag → version fields),
+Helper scripts: `.github/scripts/build-release-apks.sh` (distribution policy and APK collection),
+`.github/scripts/version-from-tag.sh` (tag → version fields),
 `.github/scripts/release-notes.sh` (CHANGELOG section → release body) and
 `.github/scripts/publish-release.sh` (idempotent `gh release` create/update).

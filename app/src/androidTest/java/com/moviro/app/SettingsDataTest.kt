@@ -120,6 +120,11 @@ class SettingsDataTest {
         val adultId = CsPlugin.parse(adult).id
         val generalId = CsPlugin.parse(general).id
         val selection = SourceSelection(context).apply { select(adultId) }
+        if (!BuildConfig.ADULT_EXTENSIONS_SUPPORTED) {
+            // Simulate an upgrade with a previously enabled preference and cached bundle.
+            context.getSharedPreferences("cs_plugins", Context.MODE_PRIVATE).edit()
+                .putBoolean("allow_adult_extensions", true).commit()
+        }
         val runtime = CsPluginRuntime(context, store, repositories)
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val viewModels = ViewModelStore()
@@ -140,6 +145,19 @@ class SettingsDataTest {
             assertTrue(runCatching { repository.detail(savedSlug) }.exceptionOrNull() is AdultExtensionBlockedException)
             assertEquals(0, bundleRequests.get())
             assertEquals("cached", cachedBundle.readText())
+
+            if (!BuildConfig.ADULT_EXTENSIONS_SUPPORTED) {
+                runtime.setAllowAdultExtensions(true)
+                repository.setAllowAdultExtensions(true)
+                assertFalse(runtime.allowAdultExtensions)
+                assertFalse(CsPluginRuntime(context, store, repositories).allowAdultExtensions)
+                assertFalse(repository.extensionCatalog.value.allowAdultExtensions)
+                assertFalse(repository.extensionCatalog.value.sources.any { it.isAdult })
+                assertTrue(runCatching { runtime.providers(adultId) }.exceptionOrNull() is AdultExtensionBlockedException)
+                assertEquals(0, bundleRequests.get())
+                assertEquals("cached", cachedBundle.readText())
+                return@isolated
+            }
 
             withContext(Dispatchers.Main) { vm.setAllowAdultExtensions(true) }
             withTimeout(10_000) { vm.state.first { !it.busy && it.allowAdultExtensions } }

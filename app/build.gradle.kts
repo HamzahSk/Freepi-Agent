@@ -11,11 +11,12 @@ android {
 
     // Release CI stamps the version from the git tag (v1.0.0 -> 1.0.0).
     // Local builds fall back to the defaults below.
-    val appVersionName = (project.findProperty("appVersionName") as String?)?.takeUnless(String::isBlank) ?: "2.1.0"
-    val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 2010099
+    val appVersionName = (project.findProperty("appVersionName") as String?)?.takeUnless(String::isBlank) ?: "3.21.0"
+    val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 3210099
 
     defaultConfig {
         applicationId = "com.moviro.app"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode
@@ -77,11 +78,11 @@ android {
                 ?: signingConfigs.getByName("debug")
         }
         debug {
-            buildConfigField("boolean", "ADULT_EXTENSIONS_SUPPORTED", "true")
+            buildConfigField("boolean", "ADULT_EXTENSIONS_SUPPORTED", (!publicDistribution).toString())
             applicationIdSuffix = if (distributionDebug) ".debug" else ""
             if (distributionDebug) {
                 versionNameSuffix = "-debug"
-                resValue("string", "app_name", "MoviRo Debug")
+                manifestPlaceholders["appLabel"] = "@string/app_name_debug"
                 // Stable CI signing also lets debug distribution updates preserve data.
                 signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
             }

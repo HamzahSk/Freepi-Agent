@@ -22,6 +22,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-12
+
 ### Added
 
 - Situs MoviRo menampilkan riwayat versi, catatan perubahan dari rilis resmi,
@@ -46,8 +48,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
   MoviRo. Ketuk video untuk kembali ke detail judul atau episode yang diputar,
   atau buka layar penuh tanpa memuat ulang stream. Video unduhan kembali ke
   detail pemutaran lokal dan tidak memerlukan koneksi internet.
-- Sakelar ekstensi 18+ mati secara bawaan. Ekstensi bertanda NSFW di registry
-  disembunyikan dan tidak dimuat saat sakelar mati; pustaka dan unduhan tetap tersimpan.
+- Pada varian debug, sakelar ekstensi 18+ mati secara bawaan. Ekstensi bertanda
+  NSFW di registry disembunyikan dan tidak dimuat saat sakelar mati; pustaka
+  dan unduhan tetap tersimpan. APK publik tidak menyediakan sakelar ini.
 - Lanjutkan pemutaran aktif di latar belakang dengan kontrol media Android, terpisah
   dari Picture-in-Picture. Atur kualitas dan preferensi codec saat streaming dimulai.
 - Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache gambar
@@ -64,6 +67,11 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
   yang berhasil dipasang dapat dipakai lagi tanpa internet.
 
 ### Changed
+
+- APK publik dari workflow rilis menyembunyikan sakelar 18+ dan menolak ekstensi
+  bertanda NSFW pada registry, termasuk preferensi lama yang sudah aktif.
+  Rilis juga menyertakan APK debug universal terpisah, MoviRo Debug, yang tetap
+  menyediakan sakelar 18+ (mati secara bawaan). Build biasa tidak berubah.
 
 - Unduhan baru disimpan di `Download/moviro/Judul - Sumber/` atau, untuk
   serial, `Download/moviro/Judul Seri - Sumber/Season 02 Episode 05/`.

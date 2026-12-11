@@ -170,3 +170,17 @@ test('empty/error states and language switching keep versions, notes and variant
   assert.match(app.get('[data-release-status]').textContent, /1 released versions/);
   assert.equal(app.get('[data-version]').textContent, 'v2.0.0');
 });
+
+
+test('debug APK is explicit and never selected by the primary public download button', async () => {
+  const r = release('v2.1.0', ['debug-universal', 'universal', 'arm64-v8a']);
+  const app = mount(async () => response([r]));
+  await app.settle();
+  assert.match(app.get('[data-download]').href, /v2\.1\.0\/moviro-v2\.1\.0-universal\.apk$/);
+  const links = descendants(app.cards()[0]).filter((item) => item.className === 'release-apk');
+  assert.equal(links.length, 3);
+  assert.match(visibleText(links[2]), /Debug/);
+  const debugOnly = mount(async () => response([release('v2.2.0', ['debug-universal'])]));
+  await debugOnly.settle();
+  assert.equal(debugOnly.get('[data-download]').href, '#rilis');
+});

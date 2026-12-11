@@ -115,17 +115,19 @@
     }
     return null;
   }
+  function isDebugApk(asset) { return /(?:^|[._-])debug[._-]/i.test(asset.name); }
   function apkAssets(release) {
     const order = ["universal", "arm64-v8a", "armeabi-v7a", "x86_64", "x86", null];
     return release.assets.filter((asset) => /\.apk$/i.test(asset.name))
-      .sort((a, b) => order.indexOf(variant(a)) - order.indexOf(variant(b)) || a.name.localeCompare(b.name));
+      .sort((a, b) => Number(isDebugApk(a)) - Number(isDebugApk(b)) || order.indexOf(variant(a)) - order.indexOf(variant(b)) || a.name.localeCompare(b.name));
   }
   function variantLabel(asset) {
-    return ({
+    const label = ({
       universal: text("Universal · Semua arsitektur", "Universal · All architectures"),
       "arm64-v8a": "ARM64 · arm64-v8a", "armeabi-v7a": "ARM 32-bit · armeabi-v7a",
       x86_64: "Intel 64-bit · x86_64", x86: "Intel 32-bit · x86",
     })[variant(asset)] || text("APK · Arsitektur tidak ditentukan", "APK · Architecture unspecified");
+    return isDebugApk(asset) ? `Debug · ${label}` : label;
   }
 
   function changelog(body) {
@@ -216,7 +218,7 @@
     }
 
     // Primary buttons choose a stable APK; prereleases remain explicit choices in the list.
-    const primary = latest && apkAssets(latest)[0];
+    const primary = latest && apkAssets(latest).find((asset) => !isDebugApk(asset));
     for (const element of document.querySelectorAll("[data-download]")) element.href = primary ? primary.browser_download_url : "#rilis";
     for (const element of document.querySelectorAll("[data-version]")) {
       element.textContent = latest ? latest.tag_name : "";

@@ -109,6 +109,7 @@ fi
 
 install_apk=""
 apk_rows=()
+has_distribution_debug=false
 for apk_path in "${apks[@]}"; do
   [[ -f "$apk_path" ]] || die "APK not found: $apk_path"
   apk_name="$(basename "$apk_path")"
@@ -116,7 +117,9 @@ for apk_path in "${apks[@]}"; do
   apk_size="$(awk -v b="$apk_bytes" 'BEGIN{printf "%.1f MB", b/1048576}')"
   apk_sha="$(sha256sum "$apk_path" | cut -d' ' -f1)"
   apk_rows+=("$(printf '| `%s` | %s (%s bytes) | `%s` |' "$apk_name" "$apk_size" "$apk_bytes" "$apk_sha")")
-  if [[ -z "$install_apk" || "$apk_name" == *-universal.apk ]]; then
+  if [[ "$apk_name" == *-debug-*.apk ]]; then
+    has_distribution_debug=true
+  elif [[ -z "$install_apk" || "$apk_name" == *-universal.apk ]]; then
     install_apk="$apk_name"
   fi
 done
@@ -147,6 +150,10 @@ notes="$(
   printf '## MoviRo %s\n\n' "$version"
   printf '%s\n\n' "$section"
   printf '### Downloads\n\n'
+  if [[ "$has_distribution_debug" == true ]]; then
+    printf '**Public APKs:** extensions marked NSFW by their registry are unsupported; the 18+ switch is absent. This does not filter unmarked content.\n\n'
+    printf '**Debug APK (`*-debug-universal.apk`):** retains the optional 18+ switch (off by default). Package `com.moviro.app.debug`, app name MoviRo Debug, version `%s-debug`; installs alongside the public app with separate local data.\n\n' "$version"
+  fi
   if ((${#apk_rows[@]})); then
     if [[ -n "$apk_dir" && "$install_apk" == *-universal.apk ]]; then
       printf 'Choose `%s` if you are unsure which ABI your device uses.\n\n' "$install_apk"
