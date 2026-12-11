@@ -31,6 +31,7 @@ import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +48,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory as savedStateViewModelFactory
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -169,12 +173,19 @@ fun AppRoot() {
             )
         }
 
-        composable(Routes.SEARCH) {
+        composable(Routes.SEARCH) { entry ->
             val vm: SearchViewModel = viewModel(
-                factory = viewModelFactory { SearchViewModel(container.repository) }
+                factory = savedStateViewModelFactory {
+                    initializer { SearchViewModel(container.repository, createSavedStateHandle()) }
+                },
             )
+            val currentEntry by navController.currentBackStackEntryAsState()
+            val isCurrent = currentEntry?.id == entry.id
+            DisposableEffect(vm, isCurrent) {
+                if (isCurrent) vm.enterScreen()
+                onDispose { if (isCurrent) vm.leaveScreen() }
+            }
             val state by vm.state.collectAsStateWithLifecycleCompat()
-            LaunchedEffect(selectedSource, extensions.catalog.catalogRevision) { vm.sourceChanged() }
             SearchScreen(
                 state = state,
                 sourceId = selectedSource,
@@ -185,6 +196,7 @@ fun AppRoot() {
                 onSubmit = vm::submit,
                 onMovieClick = { navController.navigateDetail(it.slug) },
                 onLoadMore = vm::loadMore,
+                onGlobalSearchChange = vm::onGlobalSearchChange,
             )
         }
 

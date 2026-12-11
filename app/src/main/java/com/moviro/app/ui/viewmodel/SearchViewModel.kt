@@ -1,17 +1,36 @@
 package com.moviro.app.ui.viewmodel
 
+import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moviro.app.core.userMessage
+import com.moviro.app.data.ExtensionCatalogState
+import com.moviro.app.data.GlobalSearchPhase
+import com.moviro.app.data.GlobalSearchProgress
+import com.moviro.app.data.GlobalSearchScope
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieCard
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ensureActive
+
+private const val QUERY_KEY = "search.query"
+private const val GLOBAL_MODE_KEY = "search.global"
+internal const val SEARCH_MIN_QUERY_LENGTH = 2
+internal const val SEARCH_DEBOUNCE_MS = 450L
+
+data class GlobalSearchUiState(
+    val languageFilter: String?,
+    val progress: GlobalSearchProgress = GlobalSearchProgress(),
+)
 
 data class SearchUiState(
     val query: String = "",
@@ -20,109 +39,195 @@ data class SearchUiState(
     val loadingMore: Boolean = false,
     val searched: Boolean = false,
     val hasMore: Boolean = false,
-    @field:androidx.annotation.StringRes val error: Int? = null,
+    @field:StringRes val error: Int? = null,
+    val global: GlobalSearchUiState? = null,
 )
 
 class SearchViewModel internal constructor(
-    private val searchCatalog: suspend (String) -> com.moviro.app.data.model.ListPage,
-    private val listCatalog: suspend (String) -> com.moviro.app.data.model.ListPage,
-    private val retryCatalog: suspend (String) -> com.moviro.app.data.model.ListPage = searchCatalog,
+    private val searchCatalog: suspend (String) -> ListPage,
+    private val listCatalog: suspend (String) -> ListPage,
+    private val retryCatalog: suspend (String) -> ListPage = searchCatalog,
+    private val catalog: StateFlow<ExtensionCatalogState> = MutableStateFlow(ExtensionCatalogState()),
+    private val searchGlobal: suspend (GlobalSearchScope, String, Boolean, (GlobalSearchProgress) -> Unit) -> Unit =
+        { _, _, _, _ -> error("Global search requires a catalog") },
+    private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
-    constructor(repository: MovieRepository) : this({ repository.search(it) }, { repository.list(it) }, { repository.search(it, forceRefresh = true) })
+    constructor(repository: MovieRepository, savedState: SavedStateHandle) : this(
+        searchCatalog = { repository.search(it) },
+        listCatalog = { repository.list(it) },
+        retryCatalog = { repository.search(it, forceRefresh = true) },
+        catalog = repository.extensionCatalog,
+        searchGlobal = repository::searchGlobally,
+        savedState = savedState,
+    )
 
+    private data class SearchContext(
+        val sourceId: String? = null,
+        val catalogRevision: Int = 0,
+        val globalScope: GlobalSearchScope? = null,
+    )
 
-    private val _state = MutableStateFlow(SearchUiState())
+    private val _state = MutableStateFlow(SearchUiState(
+        query = savedState.get<String>(QUERY_KEY).orEmpty(),
+        global = if (savedState.get<Boolean>(GLOBAL_MODE_KEY) == true) GlobalSearchUiState(catalog.value.languageFilter) else null,
+    ))
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
-    private var debounceJob: Job? = null
+    private var catalogJob: Job? = null
+    private var searchJob: Job? = null
     private var moreJob: Job? = null
     private var nextUrl: String? = null
+    private var generation = 0L
+    private var requestContext: SearchContext? = null
+    private var visible = false
 
-    fun onQueryChange(query: String) {
-        _state.value = _state.value.copy(query = query)
-        debounceJob?.cancel()
-        moreJob?.cancel()
-        _state.value = _state.value.copy(loadingMore = false)
-        if (query.trim().length < 2) {
-            nextUrl = null
-            _state.value = _state.value.copy(
-                items = emptyList(),
-                loading = false,
-                searched = false,
-                hasMore = false,
-                error = null,
-            )
-            return
-        }
-        // Show suggestions/results placeholders during debounce; never label old results with a new query.
-        nextUrl = null
-        _state.value = _state.value.copy(items = emptyList(), loading = true, hasMore = false, error = null)
-        debounceJob = viewModelScope.launch {
-            delay(450)
-            runSearch(query)
+    fun enterScreen() {
+        if (visible) return
+        visible = true
+        if (requestContext != currentContext()) restart()
+        catalogJob = viewModelScope.launch {
+            catalog.collect {
+                if (requestContext != currentContext()) restart()
+            }
         }
     }
 
-    /** Cancel both result and continuation requests before changing their source context. */
-    fun sourceChanged() {
-        debounceJob?.cancel()
-        moreJob?.cancel()
-        nextUrl = null
-        val query = _state.value.query
-        _state.value = SearchUiState(query = query)
-        submit()
+    fun leaveScreen() {
+        visible = false
+        catalogJob?.cancel()
+        catalogJob = null
+        cancelRequests()
+        val current = _state.value
+        if (current.loading || current.global?.progress?.phase == GlobalSearchPhase.SEARCHING) {
+            requestContext = null
+            nextUrl = null
+            _state.value = SearchUiState(query = current.query, global = current.global?.let { GlobalSearchUiState(it.languageFilter) })
+        } else if (current.loadingMore) {
+            _state.value = current.copy(loadingMore = false)
+        }
+    }
+
+    fun onQueryChange(query: String) {
+        if (query == _state.value.query) return
+        savedState[QUERY_KEY] = query
+        restart(query = query, debounce = true)
+    }
+
+    fun onGlobalSearchChange(enabled: Boolean) {
+        if (enabled == (_state.value.global != null)) return
+        savedState[GLOBAL_MODE_KEY] = enabled
+        restart(globalEnabled = enabled)
     }
 
     fun submit() {
-        val query = _state.value.query
-        if (query.trim().length >= 2) {
-            val forceRefresh = _state.value.error != null
-            debounceJob?.cancel()
-            moreJob?.cancel()
-            debounceJob = viewModelScope.launch { runSearch(query, forceRefresh) }
+        val current = _state.value
+        val progress = current.global?.progress
+        restart(
+            forceRefresh = current.error != null || (progress?.failedSources ?: 0) > 0 || progress?.phase == GlobalSearchPhase.DEADLINE,
+            keepItems = current.global == null,
+        )
+    }
+
+    private fun currentContext(globalEnabled: Boolean = _state.value.global != null): SearchContext = catalog.value.let {
+        if (globalEnabled) SearchContext(globalScope = it.globalSearchScope)
+        else SearchContext(sourceId = it.selectedSource, catalogRevision = it.catalogRevision)
+    }
+
+    private fun cancelRequests() {
+        generation++
+        searchJob?.cancel()
+        moreJob?.cancel()
+        searchJob = null
+        moreJob = null
+    }
+
+    private fun canPublish(session: Long, context: SearchContext): Boolean =
+        visible && session == generation && context == currentContext()
+
+    private fun restart(
+        query: String = _state.value.query,
+        globalEnabled: Boolean = _state.value.global != null,
+        debounce: Boolean = false,
+        forceRefresh: Boolean = false,
+        keepItems: Boolean = false,
+    ) {
+        cancelRequests()
+        val session = generation
+        val context = currentContext(globalEnabled)
+        val retainedItems = if (keepItems && requestContext == context) _state.value.items else emptyList()
+        requestContext = context.takeIf { visible }
+        nextUrl = null
+        val scope = context.globalScope
+        val searching = visible && query.trim().length >= SEARCH_MIN_QUERY_LENGTH
+        _state.value = SearchUiState(
+            query = query,
+            items = if (searching) retainedItems else emptyList(),
+            loading = searching && scope == null,
+            searched = searching && scope == null,
+            global = scope?.let {
+                val phase = if (searching) GlobalSearchPhase.SEARCHING else GlobalSearchPhase.IDLE
+                GlobalSearchUiState(it.languageFilter, GlobalSearchProgress(phase))
+            },
+        )
+        if (!searching) return
+        searchJob = viewModelScope.launch {
+            if (debounce) delay(SEARCH_DEBOUNCE_MS)
+            if (!canPublish(session, context)) return@launch
+            if (scope == null) {
+                runSearch(query, forceRefresh, session, context)
+            } else {
+                searchGlobal(scope, query, forceRefresh) { progress ->
+                    if (canPublish(session, context)) {
+                        _state.value = _state.value.copy(global = GlobalSearchUiState(scope.languageFilter, progress))
+                    }
+                }
+            }
         }
     }
 
-    private suspend fun runSearch(query: String, forceRefresh: Boolean = false) {
-        _state.value = _state.value.copy(loading = true, loadingMore = false, error = null, searched = true)
-        nextUrl = null
+    private suspend fun runSearch(query: String, forceRefresh: Boolean, session: Long, context: SearchContext) {
         try {
             val page = if (forceRefresh) retryCatalog(query) else searchCatalog(query)
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            currentCoroutineContext().ensureActive()
+            if (!canPublish(session, context)) return
             nextUrl = page.nextPageUrl
             _state.value = _state.value.copy(
                 items = page.items,
                 loading = false,
                 hasMore = page.hasMore,
             )
-        } catch (t: Exception) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            _state.value = _state.value.copy(loading = false, error = t.userMessage())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (canPublish(session, context)) _state.value = _state.value.copy(loading = false, error = error.userMessage())
         }
     }
 
     fun loadMore() {
         val url = nextUrl ?: return
-        if (_state.value.loading || _state.value.loadingMore) return
-        _state.value = _state.value.copy(loadingMore = true)
+        val context = requestContext ?: return
+        val session = generation
+        if (!canPublish(session, context) || _state.value.global != null || _state.value.loading || _state.value.loadingMore) return
+        _state.value = _state.value.copy(loadingMore = true, error = null)
         moreJob = viewModelScope.launch {
             try {
                 val page = listCatalog(url)
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                currentCoroutineContext().ensureActive()
+                if (!canPublish(session, context)) return@launch
                 nextUrl = page.nextPageUrl
                 _state.value = _state.value.copy(
                     items = (_state.value.items + page.items).distinctBy { it.slug },
                     loadingMore = false,
                     hasMore = page.hasMore,
                 )
-            } catch (t: Exception) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                _state.value = _state.value.copy(
-                    loadingMore = false,
-                    error = t.userMessage(),
-                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (canPublish(session, context)) {
+                    _state.value = _state.value.copy(loadingMore = false, error = error.userMessage())
+                }
             }
         }
     }

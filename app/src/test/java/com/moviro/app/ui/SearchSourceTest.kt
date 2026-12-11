@@ -4,14 +4,18 @@ package com.moviro.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.Assert.*
+import com.moviro.app.data.ExtensionCatalogState
 import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieCard
+import com.moviro.app.data.remote.NetworkUnavailableException
+import com.moviro.app.ui.viewmodel.SEARCH_DEBOUNCE_MS
 import com.moviro.app.ui.viewmodel.SearchViewModel
 
 class SearchSourceTest {
@@ -20,49 +24,98 @@ class SearchSourceTest {
     @After fun resetDispatcher() { Dispatchers.resetMain() }
 
     @Test fun changingSourceRetainsQueryAndRejectsLateOldResults() = runTest(dispatcher) {
-        var source = "a"
+        val catalog = MutableStateFlow(ExtensionCatalogState(selectedSource = "a"))
         val vm = SearchViewModel(searchCatalog = {
-            val captured = source
+            val captured = catalog.value.selectedSource
             // Simulates a provider that finishes work even after cancellation.
             withContext(NonCancellable) { delay(if (captured == "a") 2000 else 10) }
             page(captured)
-        }, listCatalog = { error("No continuation expected") })
+        }, listCatalog = { error("No continuation expected") }, catalog = catalog)
+        vm.enterScreen()
         vm.onQueryChange("Movie")
         advanceTimeBy(500); runCurrent()
-        source = "b"
-        vm.sourceChanged()
+        catalog.value = catalog.value.copy(selectedSource = "b")
+        runCurrent()
         assertEquals("Movie", vm.state.value.query)
         assertTrue(vm.state.value.items.isEmpty())
         advanceUntilIdle()
         assertEquals(listOf("b"), vm.state.value.items.map { it.slug })
         assertFalse(vm.state.value.loading)
+        vm.leaveScreen()
     }
 
     @Test fun changingSourceCancelsPaginationAndDropsOldContinuation() = runTest(dispatcher) {
-        var source = "a"
+        val catalog = MutableStateFlow(ExtensionCatalogState(selectedSource = "a"))
         val continuations = mutableListOf<String>()
-        val vm = SearchViewModel(searchCatalog = { page(source, if (source == "a") "a-page-2" else null) }, listCatalog = {
+        val vm = SearchViewModel(searchCatalog = {
+            val source = catalog.value.selectedSource
+            page(source, if (source == "a") "a-page-2" else null)
+        }, listCatalog = {
             continuations += it
             withContext(NonCancellable) { delay(2000) }
             page("old-next")
-        })
+        }, catalog = catalog)
+        vm.enterScreen()
         vm.onQueryChange("Movie"); advanceUntilIdle()
         vm.loadMore(); runCurrent()
-        source = "b"; vm.sourceChanged(); advanceUntilIdle()
+        catalog.value = catalog.value.copy(selectedSource = "b"); advanceUntilIdle()
         assertEquals(listOf("b"), vm.state.value.items.map { it.slug })
         assertFalse(vm.state.value.loadingMore)
         assertFalse(vm.state.value.hasMore)
         vm.loadMore(); advanceUntilIdle()
         assertEquals(listOf("a-page-2"), continuations)
+        vm.leaveScreen()
     }
 
     @Test fun shorteningQueryClearsResultsAndPaging() = runTest(dispatcher) {
         val vm = SearchViewModel({ page("a", "next") }, { error("Should not page") })
+        vm.enterScreen()
         vm.onQueryChange("Movie"); advanceUntilIdle()
         vm.onQueryChange("M"); vm.loadMore(); advanceUntilIdle()
         assertFalse(vm.state.value.hasMore)
         assertFalse(vm.state.value.searched)
         assertTrue(vm.state.value.items.isEmpty())
+        vm.leaveScreen()
+    }
+
+    @Test fun ordinarySearchDebouncesRetriesAndPagesOnlyTheSelectedSource() = runTest(dispatcher) {
+        val catalog = MutableStateFlow(ExtensionCatalogState(selectedSource = "selected"))
+        val calls = mutableListOf<String>()
+        val vm = SearchViewModel(
+            searchCatalog = { query ->
+                calls += "${catalog.value.selectedSource}:$query"
+                throw NetworkUnavailableException()
+            },
+            retryCatalog = { query ->
+                calls += "retry:${catalog.value.selectedSource}:$query"
+                page("selected", "selected-next")
+            },
+            listCatalog = { cursor -> calls += cursor; page("more-from-selected") },
+            catalog = catalog,
+        )
+        vm.enterScreen()
+        vm.onQueryChange("M")
+        advanceUntilIdle()
+        assertTrue(calls.isEmpty())
+        assertNull(vm.state.value.global)
+
+        vm.onQueryChange("Movie")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS - 1)
+        runCurrent()
+        assertTrue(calls.isEmpty())
+        advanceTimeBy(1)
+        runCurrent()
+        assertNotNull(vm.state.value.error)
+        vm.submit()
+        runCurrent()
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.hasMore)
+        vm.loadMore()
+        runCurrent()
+        assertEquals(listOf("selected:Movie", "retry:selected:Movie", "selected-next"), calls)
+        assertEquals(listOf("selected", "more-from-selected"), vm.state.value.items.map { it.slug })
+        assertFalse(vm.state.value.hasMore)
+        vm.leaveScreen()
     }
 
     private fun page(id: String, next: String? = null) = ListPage(

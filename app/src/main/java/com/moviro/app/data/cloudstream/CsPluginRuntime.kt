@@ -68,7 +68,7 @@ class CsPluginRuntime(
 
     internal suspend fun subtitleProvider(identity: CsIdentity?): OnlineSubtitleProvider? = withContext(Dispatchers.IO) {
         val registry = store.cachedRegistryForRuntime()
-        val entries = registry.entries.filter(::canUseSubtitleRegistration)
+        val entries = registry.entries.filter(::canUseRegistration)
         val ordered = entries.sortedBy { it.plugin.id != identity?.plugin }
         fun find(providers: List<MainAPI>, pluginId: String): OnlineSubtitleProvider? {
             val preferredName = identity?.takeIf { it.plugin == pluginId }?.provider
@@ -95,10 +95,14 @@ class CsPluginRuntime(
     }
 
     internal fun isSubtitleProviderActive(provider: OnlineSubtitleProvider): Boolean = loaded.values.any { active ->
-        canUseSubtitleRegistration(active.registration) && active.providers.any { it === provider }
+        canUseRegistration(active.registration) && active.providers.any { it === provider }
     }
 
-    private fun canUseSubtitleRegistration(registration: CsRegisteredPlugin): Boolean = registration.plugin.let {
+    internal fun isCatalogRegistrationCurrent(registration: CsRegisteredPlugin): Boolean =
+        store.knownRegistrations.firstOrNull { it.plugin.id == registration.plugin.id } == registration &&
+            canUseRegistration(registration)
+
+    private fun canUseRegistration(registration: CsRegisteredPlugin): Boolean = registration.plugin.let {
         enabled(registration) && it.status != 0 && it.apiVersion == 1 && (!it.isAdult || allowAdultExtensions)
     }
 
@@ -228,7 +232,7 @@ class CsPluginRuntime(
         val registrations = registry.entries.associateBy { it.plugin.id }
         loaded.forEach { (id, previous) ->
             val next = registrations[id]
-            if (next == null || !previous.registration.sameBundle(next) || !canUseSubtitleRegistration(next)) invalidateLoaded(id)
+            if (next == null || !previous.registration.sameBundle(next) || !canUseRegistration(next)) invalidateLoaded(id)
             else if (previous.registration != next) loaded[id] = previous.copy(registration = next)
         }
         _statuses.update { current -> current.filterKeys(registrations::containsKey) }

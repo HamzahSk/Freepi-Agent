@@ -74,6 +74,15 @@
     <string name="search_animation">Animasi</string>
     <string name="search_none_title">Tidak ada hasil</string>
     <string name="search_none_body">Tidak ada hasil untuk “%1$s”. Coba kata kunci lain.</string>
+    <string name="search_global">Pencarian Global</string>
+    <string name="search_global_scope">Filter bahasa Beranda: %1$s. Menampilkan hingga %2$d sumber yang paling dahulu memberi hasil.</string>
+    <string name="search_global_loading">Mencari di sumber yang sesuai…</string>
+    <string name="search_global_loading_more">Masih mencari di sumber lain…</string>
+    <string name="search_global_no_sources_title">Tidak ada sumber yang sesuai</string>
+    <string name="search_global_no_sources_body">Tidak ada sumber aktif dan tersedia yang sesuai dengan filter bahasa Beranda (%1$s).</string>
+    <string name="search_global_failed">Tidak berhasil mencari di sumber yang sesuai. Coba lagi.</string>
+    <string name="search_global_partial">Beberapa sumber tidak dapat ditelusuri.</string>
+    <string name="search_global_deadline">Batas waktu pencarian tercapai. Beberapa sumber mungkin belum merespons.</string>
     <string name="filter_genre">Genre</string>
     <string name="filter_country">Negara</string>
     <string name="filter_year">Tahun</string>

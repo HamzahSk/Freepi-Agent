@@ -1,17 +1,16 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: f0e45004d2fa0fcb42300e448296c0704a5bf00e5b9834ff493147651486f9ce
-Session ID: 01a263e5-42a8-7d82-8453-9cd3a77bfdbf
-Resume tag: <codex: 01a263e5-42a8-7d82-8453-9cd3a77bfdbf>
+Prompt hash: bd5c2b2f8bf354cc22e22de0d8f4f2f32ce8ec7df81fe9cd5f3b7f58f53b4200
+Session ID: 01a264b9-1d48-7902-ae58-f8c01249c1dd
+Resume tag: <codex: 01a264b9-1d48-7902-ae58-f8c01249c1dd>
 Last status: completed
 
 Final Codex response:
-**Lanjut menonton sudah diperbaiki.** Film kembali ke posisi tersimpan. Jika episode terakhir adalah S2 E5 pada 12:34, detail menandai S2 E5 dan tombol lanjut membukanya di 12:34. Memilih E2 tetap memakai progres E2. Episode selesai bisa ditonton ulang; episode yang hilang tidak diam-diam diganti dengan episode pertama.
+**Pencarian Global** tersedia di kanan atas halaman Cari (`app/src/main/java/com/moviro/app/ui/screens/SearchScreen.kt:61`). Mode ini nonaktif secara default dan dipulihkan saat layar dibuat ulang. Pencarian biasa tetap memakai sumber aktif, dengan grid, coba lagi, dan paginasi.
 
-- Akar masalahnya: tombol utama, pemutar inline, dan kartu Lanjut menonton memakai aturan pemilihan yang berbeda. Saat ID episode tidak diteruskan, pemutar jatuh ke episode pertama. Aturannya kini disatukan di `app/src/main/java/com/moviro/app/data/local/WatchTarget.kt:29`.
-- Progres disimpan per film atau episode, dipakai bersama oleh pemutaran online dan unduhan untuk identitas yang sama, serta tidak ditimpa saat media masih dimuat. Room tetap versi 2 dengan migrasi 1→2; menghapus progres serial tidak menghapus unduhan. Perubahan dicatat di `CHANGELOG.md:69`.
+- Mode global mengikuti filter bahasa Beranda, termasuk **Semua bahasa**, dan hanya mencari pada sumber yang aktif, tersedia, dan diizinkan. Hasil halaman pertama tampil per sumber; membuka kartu tidak mengganti sumber aktif.
+- Deretan muncul begitu hasil diterima, hingga **10 respons pertama yang berisi hasil**. Respons kosong, gagal, atau kedaluwarsa tidak memakai kuota. Batasnya **4 permintaan paralel**, **8 detik per sumber**, dan **25 detik per sesi** (`app/src/main/java/com/moviro/app/data/GlobalSearch.kt:42`).
+- Perilaku baru dicatat di `CHANGELOG.md:27`. `prompt.md`, workflow, dan bridge upstream tidak diubah.
 
-**Verifikasi**
-- `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest` lulus: **193 uji unit**, APK debug dan APK instrumentasi berhasil dibangun. `lintDebug` juga lulus.
-- Uji Room, migrasi, Compose, dan lifecycle berhasil dikompilasi, tetapi belum dijalankan karena runner tidak memiliki perangkat atau emulator Android.
+**Verifikasi:** 22 tes terkait lulus, dan suite lengkap lulus **207 dari 207 tes unit**. `assembleDebug` dan `assembleDebugAndroidTest` berhasil; paket APK debug terverifikasi sebagai `com.moviro.app`. Tes Compose dikompilasi tetapi tidak dijalankan karena tidak ada perangkat atau emulator yang terhubung.

@@ -74,6 +74,15 @@
     <string name="search_animation">Animation</string>
     <string name="search_none_title">No matches</string>
     <string name="search_none_body">No results for “%1$s”. Try a different keyword.</string>
+    <string name="search_global">Global Search</string>
+    <string name="search_global_scope">Home language filter: %1$s. Shows up to %2$d sources that return matches first.</string>
+    <string name="search_global_loading">Searching eligible sources…</string>
+    <string name="search_global_loading_more">Still searching other sources…</string>
+    <string name="search_global_no_sources_title">No eligible sources</string>
+    <string name="search_global_no_sources_body">No available, enabled sources match the Home language filter (%1$s).</string>
+    <string name="search_global_failed">Could not search any of the eligible sources. Try again.</string>
+    <string name="search_global_partial">Some sources could not be searched.</string>
+    <string name="search_global_deadline">The search time limit was reached. Some sources may not have responded.</string>
     <string name="filter_genre">Genre</string>
     <string name="filter_country">Country</string>
     <string name="filter_year">Year</string>

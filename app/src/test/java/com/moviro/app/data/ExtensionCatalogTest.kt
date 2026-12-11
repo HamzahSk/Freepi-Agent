@@ -66,6 +66,34 @@ class ExtensionCatalogTest {
         assertFalse(filter.copy(category = "movie,anime").matches(sameVersionNewHash))
     }
 
+    @Test fun globalSearchUsesHomeLanguageAndOnlyEligibleRegistryWinners() {
+        val indonesian = option("Indonesian", " IND ")
+        val english = option("English", "en")
+        val unknown = option("Unknown", "")
+        val disabled = option("Disabled", "id").copy(enabled = false)
+        val conflict = option("Conflict", "id").copy(winner = false)
+        val unavailable = option("Unavailable", "id").let {
+            it.copy(registration = it.registration.copy(plugin = it.registration.plugin.copy(status = 0)))
+        }
+        val incompatible = option("Incompatible", "id").let {
+            it.copy(registration = it.registration.copy(plugin = it.registration.plugin.copy(apiVersion = 2)))
+        }
+        val adult = option("Restricted", "id").let {
+            it.copy(registration = it.registration.copy(plugin = it.registration.plugin.copy(tvTypes = listOf("NSFW"))))
+        }
+        val state = ExtensionCatalogState(
+            sources = listOf(indonesian, english, unknown, disabled, conflict, unavailable, incompatible, adult),
+            selectedSource = english.id,
+        )
+        assertEquals(listOf(indonesian.registration, english.registration, unknown.registration), state.globalSearchScope.candidates)
+        assertEquals(listOf(indonesian.registration), state.copy(languageFilter = "id").globalSearchScope.candidates)
+        assertTrue(state.copy(languageFilter = "ja").globalSearchScope.candidates.isEmpty())
+        assertEquals(listOf(indonesian.registration, adult.registration),
+            state.copy(languageFilter = "id", allowAdultExtensions = true).globalSearchScope.candidates)
+        val installed = indonesian.copy(installed = CsInstalledBundle(1, "a".repeat(64), 100))
+        assertEquals(state.globalSearchScope, state.copy(selectedSource = indonesian.id, sources = listOf(installed) + state.sources.drop(1)).globalSearchScope)
+    }
+
     private fun option(name: String, language: String, repo: ExtensionRepository = primary): RemoteSourceOption {
         val plugin = CsPlugin(name, name, 1, 1, "https://first.test/test.cs3", "a".repeat(64), 100,
             1, listOf("Movie", " Anime "), language, "", "")

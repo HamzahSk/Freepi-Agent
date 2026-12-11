@@ -1,97 +1,103 @@
-# Tambahkan mode Global Search pada pencarian MoviRo
+# Dukung pengaturan dan resource bawaan extension CloudStream di MoviRo
 
-Tugas untuk Codex: implementasikan tombol Global Search di pojok kanan atas halaman pencarian. Saat aktif, cari kata kunci pada source yang sesuai filter bahasa beranda, lalu tampilkan hasil per source dalam deretan katalog seperti beranda. Ambil maksimal 10 source yang paling cepat mengembalikan hasil pencarian yang tidak kosong. Kerjakan implementasi, test, changelog, dan verifikasi sampai selesai; jangan berhenti pada rencana.
+Tugas untuk Codex: implementasikan akses pengaturan source aktif dari ikon di pojok kiri atas header beranda. Jika extension memiliki pengaturan, ikon menjadi tombol untuk membuka pengaturan bawaan extension. Ikon mengikuti metadata ikon extension, dengan ikon aplikasi MoviRo sebagai fallback ketika ikon tidak tersedia atau gagal dimuat. Gunakan `reference/IndStream/` sebagai referensi kompatibilitas pengaturan kompleks, lalu pastikan mekanismenya generik untuk extension lain dengan bentuk pengaturan berbeda. Kerjakan implementasi, regression test, changelog, dan verifikasi; jangan berhenti pada analisis.
 
-## Aturan kerja dan cakupan
+## 1. Aturan kerja
 
-- Baca `AGENTS.md`, status Git, serta implementasi aktual sebelum mengedit. Pertahankan perubahan pengguna yang belum di-commit.
-- Permintaan ini secara eksplisit mengizinkan penambahan pencarian beberapa source dalam cakupan terbatas di bawah. Ini merupakan pengecualian terhadap non-goal agregasi lintas provider untuk fitur ini saja. Semua batas arsitektur dan integritas extension tetap berlaku. Jangan mengiklankan pencarian ke seluruh source: cakupannya mengikuti bahasa beranda dan dibatasi 10 source yang memberikan hasil tercepat.
-- Semua akses data Screen/ViewModel melalui `MovieRepository`. Gunakan `CsCatalogDataSource` dan extension CloudStream yang ada. Jangan menambah scraper, parser situs, source runtime baru, atau mengedit bridge upstream.
-- Jangan mengubah format identitas `CsIdentity`, pilihan source aktif secara diam-diam, kebijakan konten dewasa, atau validasi dan integritas extension.
-- Jika dijalankan melalui GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`. Gunakan tooling runner yang tersedia. Tinggalkan perubahan di working tree; jangan commit, push, memicu workflow lain, mengubah workflow, atau menerbitkan rilis.
-- File ini adalah prompt mandiri. Jangan mengedit `prompt.md` atau menambah, menyalin, maupun menghapus control marker workflow.
+- Baca `AGENTS.md`, status Git, dan implementasi aktual terlebih dahulu. Pertahankan perubahan pengguna yang belum di-commit.
+- MoviRo tetap merupakan host/frontend extension CloudStream. Pengaturan, struktur UI pengaturan, dan logika provider dimiliki extension. Jangan menyalin implementasi IndStream ke aplikasi atau membuat cabang berdasarkan nama/package/provider tertentu.
+- Semua akses data Screen/ViewModel melalui `MovieRepository`. Callback UI extension dijalankan oleh jalur host yang terkontrol; Screen/ViewModel tidak mengakses instance plugin, runtime, DAO, atau jaringan secara langsung.
+- Pertahankan namespace `com.moviro.app`, identitas persisted, validasi playback, kebijakan konten dewasa, dan integritas extension. DEX extension adalah native code tepercaya, bukan sandbox.
+- Bridge `com.lagradost.cloudstream3/**` tetap ABI upstream; ubah hanya bila kebutuhan kompatibilitas host terbukti dan dengan perubahan minimal. Jangan mengganti namespace atau meniru seluruh aplikasi CloudStream.
+- `reference/` hanya bahan referensi: jangan diedit, disalin menjadi source aplikasi, ditambahkan sebagai modul build, atau dimasukkan ke APK produksi.
+- Jika berjalan di GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`, gunakan tooling runner, dan tinggalkan perubahan di working tree. Jangan commit, push, mengubah workflow, memicu workflow lain, atau menerbitkan rilis.
+- Jangan mengedit `prompt.md` atau menambah/menyalin control marker workflow. File ini merupakan prompt mandiri.
 
-## 1. Audit jalur yang tersedia
+## 2. Audit kompatibilitas berdasarkan implementasi nyata
 
-Periksa setidaknya:
+Baca setidaknya:
 
-- `ui/screens/SearchScreen.kt`, `ui/viewmodel/SearchViewModel.kt`, wiring pencarian di `ui/AppRoot.kt` dan `ViewModelFactory`.
-- `ui/screens/HomeScreen.kt` dan komponen deretan kartu/katalog yang digunakan beranda.
-- `data/MovieRepository.kt`, `data/ExtensionCatalog.kt`, `data/SourceSelection.kt`, serta model bahasa/source.
-- `data/cloudstream/CsCatalogDataSource.kt`, kontrak pencarian, identitas kartu, pagination, cache, dan cancellation.
-- Test pencarian dan pemilihan source yang sudah ada, termasuk `SearchSourceTest`.
+- `reference/IndStream/src/main/kotlin/com/indstream/IndStreamPlugin.kt` pada entrypoint `IndStream.load(context)`.
+- `reference/IndStream/src/main/kotlin/com/indstream/Settings.kt` dan `SettingsUi.kt`, termasuk pembukaan dialog, penyimpanan, input sensitif, bagian pengaturan dinamis, simpan/batal, nested dialog, serta lifecycle pekerjaan asynchronous.
+- `reference/IndStream/build.gradle.kts` dan manifest untuk membedakan kebutuhan resource yang benar-benar digunakan dari asumsi.
+- `app/src/main/java/com/lagradost/cloudstream3/plugins/Plugin.kt`, `CommonActivity.kt`, serta host `MainActivity.kt`.
+- `data/cloudstream/CsPluginRuntime.kt`, `PluginManifest.kt`, loader/store/validasi bundle, `data/ExtensionCatalog.kt`, dan `data/MovieRepository.kt`.
+- `ui/screens/HomeScreen.kt` khususnya `BrandBar`, `HomeViewModel`, wiring di `ui/AppRoot.kt`/factory, komponen gambar, serta ikon launcher MoviRo.
 
-Saat prompt ditulis, `MovieRepository.search()` memakai `selectedSourceId`, sedangkan `ExtensionCatalogState.catalogSources` berisi source usable yang sudah mengikuti `languageFilter` beranda. Verifikasi ulang terhadap checkout aktual. Tambahkan jalur pencarian dengan source eksplisit bila diperlukan; jangan mengakali pencarian paralel dengan mengganti source aktif berkali-kali.
+Fakta saat prompt ditulis, yang harus diverifikasi ulang:
 
-## 2. Tombol dan perpindahan mode
+- `Plugin` sudah mempunyai `resources: Resources?` dan `openSettings: ((Context) -> Unit)?`.
+- `CsPluginRuntime` menyimpan instance plugin loaded dan sudah mengisi resource saat manifest `requiresResources` aktif, sebelum memanggil `load(context)`.
+- IndStream menjalankan `Settings.init(context)` dan mendaftarkan `openSettings = { ctx -> Settings.openSettings(ctx) }`. UI pengaturannya berupa Android Dialog/View yang dibangun extension, dengan preferensi miliknya sendiri; bukan schema form yang harus diterjemahkan MoviRo.
+- Registry menyediakan `CsPlugin.iconUrl`. `BrandBar` saat ini menampilkan `IconWell(Icons.Filled.LocalPlay)` di kiri atas; fallback yang diminta adalah ikon aplikasi MoviRo yang sebenarnya, bukan ikon LocalPlay.
 
-- Tambahkan tombol toggle Global Search di area kanan atas heading halaman pencarian. Gunakan ikon/label yang jelas, state aktif/nonaktif yang terlihat, serta content description dan semantics toggle yang benar.
-- Default mode nonaktif. Mode biasa mempertahankan pencarian source terpilih, tampilan grid, retry, dan pagination yang sudah ada.
-- Saat mode aktif, gunakan kata kunci yang sedang diketik dan kebijakan minimal karakter/debounce yang sudah ada. Jika kata kunci valid, langsung jalankan pencarian mode baru. Input pendek atau kosong menampilkan saran/keadaan awal tanpa request.
-- Saat mode dinonaktifkan, batalkan sesi Global Search lalu jalankan pencarian biasa untuk query valid pada source aktif. Jangan menampilkan hasil mode lama sebagai hasil mode baru.
-- Pertahankan state mode saat recreation melalui mekanisme state UI yang sesuai; tidak perlu menambah pengaturan permanen lintas peluncuran aplikasi.
-- Pada mode global, jelaskan bahasa/cakupan yang sedang digunakan. Selector satu source boleh disembunyikan atau dinonaktifkan dengan penjelasan yang jelas agar tidak menyiratkan bahwa hasil berasal dari satu source pilihan.
+Jelaskan gap yang terbukti sebelum memperbaikinya. Jangan membangun ulang dukungan yang sudah ada atau mengarang API/schema pengaturan CloudStream.
 
-## 3. Kandidat source dan definisi 10 tercepat
+## 3. Perilaku header beranda dan ikon
 
-- Ambil snapshot kandidat dari source yang usable dan sesuai filter bahasa beranda, melalui repository. Gunakan aturan normalisasi metadata bahasa yang sama; jangan menebak bahasa dari nama provider atau bahasa UI aplikasi.
-- Jika filter beranda adalah Semua bahasa, ikuti semantik filter tersebut dan cari pada kandidat usable dari semua bahasa. Jika tidak ada kandidat, tampilkan keadaan kosong yang menjelaskan cakupannya.
-- Hormati status enabled/available, konflik registry, kebijakan konten dewasa, dan pemeriksaan akses yang sudah ada. Jangan mengaktifkan source nonaktif secara otomatis.
-- Cari halaman pertama pada kandidat dengan concurrency terbatas dan timeout per source serta batas waktu sesi yang wajar. Tentukan konstanta yang terdokumentasi dan mudah diuji. Hindari menunggu semua source selesai sebelum menampilkan hasil.
-- Definisi tercepat: urutan respons sukses pertama yang berisi minimal satu kartu, sebagaimana diterima coordinator sesi. Source pertama yang memberikan hasil tampil di atas, source berikutnya ditambahkan di bawahnya. Ini bukan urutan nama, registry, jumlah hasil, ataupun ranking kecepatan historis.
-- Batas 10 berlaku pada source yang tampil, bukan jumlah kartu dan bukan hanya 10 kandidat pertama dari registry. Kandidat lain tetap mendapat kesempatan melalui antrean concurrency sampai 10 source berhasil, kandidat habis, atau deadline sesi tercapai.
-- Source kosong, gagal, atau timeout tidak mengambil slot dari 10 hasil. Bila hanya 3 source memberi hasil, tampilkan 3 deretan. Begitu 10 source dengan hasil diterima, hentikan penjadwalan dan batalkan request tersisa semampunya; cegah hasil terlambat menambah deretan ke-11.
-- Dengan concurrency terbatas, hasil adalah 10 respons berisi hasil yang pertama diterima dalam sesi tersebut, bukan jaminan benchmark mutlak semua provider jika dimulai serentak. Cache yang valid boleh dipakai dan dapat merespons lebih cepat; jangan menampilkan klaim kecepatan jaringan yang tidak diukur.
-- Gunakan structured concurrency dan isolasi kegagalan per source. Jangan menelan `CancellationException`. Hindari retry otomatis tanpa batas dan jangan mengasumsikan DEX yang tidak kooperatif bisa dihentikan paksa.
+- Ganti elemen ikon kiri atas header dengan representasi ikon source aktif. Pertahankan judul aplikasi, tata letak header, dan aksi lain yang masih relevan.
+- Jika plugin source aktif mempunyai callback pengaturan setelah load sukses, ikon dapat diketuk untuk membuka pengaturannya. Berikan indikator kemampuan pengaturan yang mudah dipahami, misalnya badge kecil, serta semantics tombol dan content description terlokalisasi yang menyebut nama source.
+- Jika plugin tidak menyediakan pengaturan, ikon tetap ditampilkan secara noninteraktif tanpa affordance/semantics tombol pengaturan. Jika belum ada source aktif, tampilkan ikon MoviRo noninteraktif.
+- Deteksi kemampuan berdasarkan callback plugin aktual setelah inisialisasi, bukan nama provider, keberadaan ikon, field registry yang diasumsikan, atau `requiresResources`. Pengaturan dapat tersedia meski extension tidak membutuhkan resource terkemas.
+- Integrasikan deteksi dengan lifecycle pemuatan source yang sudah ada. Selama kemampuan belum diketahui, jangan menyatakan tidak didukung secara permanen atau membuat tombol yang membuka dialog kosong. Hindari memuat semua extension hanya untuk mendeteksi pengaturan.
+- Gunakan `iconUrl` milik extension source aktif dan image loader yang sudah ada. Jangan mengambil favicon situs provider atau menebak URL berdasarkan nama.
+- Ikon kosong, URL tidak valid/tidak diizinkan, HTTP 403/404, diblokir, timeout, offline, decode gagal, dan kegagalan jaringan lain harus berakhir pada fallback lokal `@mipmap/ic_launcher` atau drawable launcher aktual yang sesuai. Gunakan fallback juga selama loading agar header tidak kosong.
+- Render bitmap/drawable ikon tanpa tint monokrom yang menghilangkan warna logo. Hormati ukuran/bentuk token tema, aspect ratio, target sentuh minimal 48dp, dan text scaling.
+- Pergantian source langsung memperbarui ikon dan kemampuan pengaturan. Completion gambar/capability lama tidak boleh menimpa source baru. Kegagalan ikon tidak boleh menonaktifkan pengaturan yang sebenarnya tersedia.
+- Jangan melonggarkan kebijakan jaringan atau memakai bypass untuk memuat ikon yang diblokir. Kegagalan ikon cukup memakai fallback tanpa error layar penuh atau retry tanpa batas.
 
-## 4. Tampilan hasil seperti katalog beranda
+## 4. Buka UI pengaturan bawaan extension secara generik
 
-- Gunakan daftar vertikal berisi deretan kartu horizontal, mengikuti komponen dan gaya katalog beranda seperti deretan Terbaru/Populer.
-- Judul setiap deretan adalah nama source aktual. Isi deretan adalah hasil kata kunci dari source itu, bukan katalog Terbaru/Populer milik source tersebut. Jangan menggabungkan semua hasil menjadi satu grid pada mode global.
-- Tampilkan deretan segera saat hasil tersedia dan pertahankan urutan kedatangan. Sediakan indikator pencarian lanjutan selama sesi masih mencari source lain; partial success tidak boleh tertutup loading/error layar penuh.
-- Tangani secara berbeda: belum mencari, sedang mencari, hasil parsial, selesai tanpa hasil, tidak ada source sesuai bahasa, dan seluruh request gagal. Jika sebagian gagal, pertahankan hasil sukses dan tampilkan ringkasan yang jujur tanpa membanjiri layar dengan pesan per provider.
-- Retry adalah tindakan eksplisit pengguna dan memulai sesi baru untuk query serta cakupan terkini. Hasil source kosong tidak boleh keliru dianggap kegagalan jaringan.
-- Cukup tampilkan hasil halaman pertama tiap source untuk versi awal mode global; jangan memakai satu cursor pagination bersama. Pagination mode biasa tetap berfungsi.
-- Ketuk kartu membuka detail dari identitas source/provider kartu itu. Jangan mengubah source aktif hanya untuk membuka detail. Judul identik dari source berbeda tetap terpisah; deduplikasi hanya berdasarkan identitas stabil di dalam deretan yang sama.
+- Sediakan jalur repository/host yang menargetkan source dan registration/bundle yang tepat, memastikan plugin valid dan loaded, membaca kemampuan pengaturan, lalu memanggil callback aktual pada main thread.
+- Extension sendiri yang menentukan dialog, struktur pengaturan, field, pilihan, tab, nested dialog, dan penyimpanannya. Dukung callback generik tanpa hardcode field IndStream, parsing source Kotlin, reflection ke kelas `Settings`, atau pemetaan SharedPreferences menjadi form.
+- Gunakan Activity/context bertema yang valid untuk callback pembuka UI; jangan memberikan application context untuk dialog/window. Jangan menyimpan strong reference Activity/Context UI di repository, singleton runtime, atau state ViewModel berumur panjang.
+- Pisahkan pekerjaan load/IO dari pembukaan UI di main thread. Jika membuka memerlukan lifecycle owner/Activity, gunakan coordinator UI tipis sesuai pola proyek dan tetap akses runtime/data melalui repository.
+- Validasi ulang source aktif, registration/bundle, enabled/available, kebijakan konten, lifecycle host, dan callback sebelum memanggilnya. Request lama setelah source berganti, extension unload/update, atau Activity dihancurkan tidak boleh membuka pengaturan yang salah.
+- Cegah ketukan berulang membuka banyak dialog bersamaan. Jangan mengasumsikan callback bertipe Unit berarti dialog sudah ditutup: callback dapat kembali segera setelah `Dialog.show()`.
+- Pertahankan mekanisme Save/Discard/Back dan dialog lanjutan milik extension. Jangan mengganti listener dismiss yang dipasang extension atau memaksa menutup dialog untuk sekadar mendeteksi selesai.
+- Audit recreation/background/foreground serta unload/update ketika pengaturan terbuka. Tangani apa yang dapat dimiliki host melalui lifecycle resmi tanpa menahan Activity usang, memanggil callback dua kali akibat recomposition, atau mengklaim mampu mengendalikan semua window arbitrer milik DEX.
+- Tangani kegagalan callback dan kesalahan ABI/linkage yang relevan melalui diagnostik serta pesan terlokalisasi, tanpa crash host, tanpa menelan cancellation, dan tanpa membocorkan isi preferensi, token, atau API key ke log.
+- State tanpa callback berbeda dari kegagalan memuat plugin. Tampilkan kegagalan pembukaan secara jujur dengan retry eksplisit bila relevan.
 
-## 5. State, cache, dan race condition
+## 5. Resource dan persistensi yang kompatibel
 
-- Pisahkan state pencarian biasa dan sesi global secara jelas: query, mode, snapshot cakupan, deretan hasil, progress, serta status akhir/error. Jangan menyimpan cache baru menggunakan map ad-hoc.
-- Query berubah, mode berubah, filter bahasa berubah, atau inventory/kebijakan source berubah: batalkan sesi lama, kosongkan hasil yang tidak lagi relevan, dan mulai ulang untuk konteks terbaru bila query valid.
-- Gunakan generation/session ID atau mekanisme setara agar completion terlambat tidak mengubah state sesi baru, termasuk setelah toggle cepat, retry, dan keluar dari layar. Pastikan pembaruan hasil paralel tidak kehilangan deretan atau melampaui batas 10.
-- Pemeriksaan akses tetap berlaku ketika hasil diterima; source yang baru dinonaktifkan/diblokir tidak boleh menyisipkan hasil dari sesi lama.
-- Cache pencarian tetap melalui `TtlCache` + `SingleFlight`, dengan key yang memisahkan source dan query serta generation/policy sesuai pola repository. Jangan mencampur hasil antar source atau membatalkan pemanggil lain yang berbagi single-flight secara tidak sengaja.
-- Jalankan pekerjaan IO di dispatcher yang tepat. Jangan memblokir main thread atau memakai coroutine scope terlepas yang hidup melewati sesi tanpa alasan.
+- Audit jalur `requiresResources`, resource table/assets, assignment `Plugin.resources` sebelum `load`, classloader, serta penggunaan Context/Resources oleh pengaturan extension. Perbaiki hanya gap yang terbukti dan gunakan pendekatan Android/CloudStream yang sesuai rentang SDK aplikasi.
+- Resource bundle harus berasal dari file `.cs3` yang lolos validasi HTTPS, ukuran, SHA-256, apiVersion, dan batas ZIP. Jangan membuat jalur load resource/plugin tanpa verifikasi atau mengubah aturan integritas.
+- Jangan mengasumsikan semua pengaturan memakai resource XML: IndStream menunjukkan UI programmatic, sementara extension lain dapat memakai resource terkemas. Keduanya harus mempunyai jalur yang benar tanpa hardcode ID resource.
+- Jangan mengganti seluruh resource Activity/aplikasi dengan resource extension atau mencampur ID antar bundle. Context/resource wrapper hanya bila dibutuhkan dan terbukti kompatibel; pertahankan akses theme, window token, application context, classloader, dan preferensi yang semestinya.
+- Pertahankan kepemilikan penyimpanan extension. Context pembuka pengaturan dan context inisialisasi harus membaca/menulis store yang konsisten. Jangan mengganti nama key/file SharedPreferences, memigrasikan data tanpa kebutuhan, atau mengarang namespace penyimpanan yang memutus preferensi existing.
+- Pastikan pengaturan yang disimpan terbaca kembali saat membuka pengaturan dan oleh provider sesuai implementasi extension, termasuk setelah process restart. Jangan membaca field/key IndStream dari kode host untuk menerapkan perubahan.
+- Pengaturan yang memengaruhi katalog tidak boleh membuat beranda selamanya menampilkan cache lama. Gunakan invalidasi/generation cache repository dan refresh yang terkendali pada boundary kembali dari pengaturan yang benar-benar dapat diamati. Callback Unit tidak menyediakan sinyal save/dismiss standar; jangan mengarang callback tambahan yang wajib dimiliki semua plugin.
+- Bila penutupan dialog tidak bisa diamati secara generik tanpa merusak extension, sediakan mekanisme refresh beranda eksplisit yang bekerja dan jelaskan batasnya. Jangan memakai polling agresif, selalu me-reload DEX setelah klik, mematikan proses, atau me-restart aplikasi secara paksa.
+- Host tidak memaksakan terjemahan, desain ulang, atau perilaku internal dialog pihak ketiga. String baru milik MoviRo tetap mengikuti dua locale dan token tema aplikasi.
 
-## 6. Test dan kriteria penerimaan
+## 6. Test penerimaan
 
-Tambahkan regression test deterministik dengan fake source dan coroutine test scheduler, tanpa provider live dan tanpa sleep berbasis waktu nyata:
+Tambahkan test perilaku deterministik dengan fake plugin/callback serta fixture resource minimal bila diperlukan, tanpa ketergantungan provider live:
 
-1. Mode biasa tetap mencari satu source dan pagination/retry tetap benar; toggle berada di kanan atas serta state aktifnya terbaca.
-2. Filter bahasa beranda membatasi kandidat dengan benar, termasuk Semua bahasa, tidak ada kandidat, serta source disabled/unavailable/tidak diizinkan.
-3. Source B memberi hasil sebelum A: deretan B langsung muncul di atas A tanpa menunggu source lambat lain selesai.
-4. Lebih dari 10 kandidat: hanya 10 respons sukses berisi hasil pertama yang tampil. Source kosong/gagal/timeout tidak menghabiskan slot; kandidat setelah urutan ke-10 registry tetap bisa masuk.
-5. Kurang dari 10 hasil, semua kosong, semua gagal, dan partial failure menghasilkan state yang benar. Timeout/deadline mengakhiri loading dengan hasil yang sudah ada.
-6. Concurrency tidak melampaui batas; setelah kuota terpenuhi request tersisa dibatalkan dan kandidat baru tidak dijadwalkan.
-7. Perubahan query, bahasa, source inventory/policy, toggle cepat, dan retry membuang completion usang tanpa menelan cancellation atau mencampur hasil.
-8. Kartu tetap membawa identitas source asal, judul sama antar source tidak menyatu, dan global search tidak mengganti source aktif.
-9. Cache source/query terisolasi dan hasil dari sesi terdahulu tidak masuk sesi baru. Mode tetap konsisten setelah recreation sesuai mekanisme yang dipilih.
+1. Plugin dengan callback membuat ikon header interaktif; plugin tanpa callback dan tanpa source tetap noninteraktif. Kemampuan unknown/loading dan load failure berbeda dari unsupported.
+2. Dua plugin dengan UI pengaturan berbeda memakai jalur pembuka yang sama tanpa cabang per provider. Callback menerima context Activity valid, berjalan pada main thread, dan dipanggil sekali per aksi yang diterima.
+3. URL ikon sukses memakai ikon source; ikon kosong/tidak valid/diblokir/HTTP error/offline/decode gagal memakai ikon launcher MoviRo. Pergantian source tidak menampilkan completion ikon lama, dan fallback tidak menghilangkan akses pengaturan.
+4. Source berubah ketika loading, bundle diganti/unload, source dinonaktifkan, atau host dihancurkan: callback usang tidak dijalankan. Ketukan berulang/recomposition tidak menggandakan pembukaan.
+5. Callback yang melempar error/ABI incompatibility ditangani tanpa crash dan tanpa data sensitif masuk log.
+6. Plugin dengan dan tanpa resource terkemas dapat membuka UI sesuai kebutuhannya; resource bundle rusak/tidak tervalidasi tetap ditolak. Jangan menyebut test assignment field sebagai bukti layout/resource berhasil dirender.
+7. Preferensi fixture disimpan oleh UI extension dan dibaca kembali oleh plugin yang sama setelah reopen/recreation sesuai cakupan test; source berbeda tidak diarahkan ke callback/store yang salah oleh host.
+8. Save/Discard/Back serta listener extension tetap bekerja; pembaruan katalog memakai invalidasi/refresh yang diimplementasikan tanpa hasil usang masuk kembali.
 
-Utamakan test perilaku repository/coordinator/ViewModel, serta Compose test terfokus bila infrastrukturnya tersedia. Jangan mengganti test perilaku dengan pemeriksaan teks kode atau melonggarkan assertion agar lulus.
+Gunakan unit test untuk state/capability/identity/race dan instrumentation/Compose test untuk Activity context, dialog, ikon, serta resource Android bila diperlukan. IndStream menjadi referensi alur kompleks dan smoke test jika bundle/perangkat tersedia; jangan memasukkan kode provider referensi ke aplikasi untuk membuat test lulus. Laporkan batas kompatibilitas nyata, bukan janji seluruh extension CloudStream pasti kompatibel.
 
 ## 7. Verifikasi dan hasil akhir
 
-- Tambahkan seluruh string UI di `values/strings.xml` dan `values-in/strings.xml` dengan key identik, termasuk label Global Search, cakupan, loading, keadaan kosong, dan error.
-- Gunakan token tema, typography, target sentuh minimal 48dp, aksesibilitas, serta layout yang tahan Bahasa Indonesia dan text scaling. Hindari dependency besar baru.
-- Tambahkan entri perilaku di `[Unreleased]` pada `CHANGELOG.md`; jelaskan pencarian sesuai bahasa beranda dengan maksimal 10 source yang lebih dahulu memberikan hasil.
-- Jalankan test relevan lalu build yang sesuai setelah perubahan stabil:
+- Tambahkan string baru milik host ke `res/values/strings.xml` dan `res/values-in/strings.xml` dengan key identik. Verifikasi aksesibilitas, dark/light theme, Bahasa Indonesia, dan text scaling untuk header.
+- Tambahkan entri di `[Unreleased]` pada `CHANGELOG.md` tentang pengaturan source bawaan extension dan ikon source dengan fallback MoviRo.
+- Jalankan test relevan, lalu setelah perubahan stabil:
 
 ```sh
 ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-- Bila wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen yang sama. Workspace Termux tidak memiliki Android SDK; laporkan blocker aktual bila bekerja di sana. Di runner CI, periksa tooling yang tersedia dan jangan otomatis melewati build karena catatan lingkungan lokal.
-- Build instrumentation bukan eksekusi test perangkat. Laporkan terpisah test yang benar-benar dijalankan, hasil command, dan keterbatasan SDK/perangkat/jaringan.
-- Akhiri dengan ringkasan implementasi, file utama, nilai concurrency/timeout/deadline yang dipilih, definisi urutan tercepat, cakupan bahasa, serta bukti test dan verifikasi aktual. Jangan mengklaim pencarian seluruh source atau kecepatan mutlak semua provider.
--
+- Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Workspace Termux tidak memiliki Android SDK; laporkan blocker aktual. Di runner CI, periksa tooling yang tersedia dan gunakan setup runner, jangan otomatis melewati build karena batas lingkungan lokal.
+- Build instrumentation bukan eksekusi perangkat. Laporkan terpisah build, unit test, test perangkat/emulator, dan smoke test IndStream yang benar-benar dilakukan.
+- Akhiri dengan gap yang terbukti, implementasi serta file utama, jalur callback/context/resource yang dipakai, perilaku ikon/fallback, strategi refresh dan batas observasi dialog, serta command dan hasil verifikasi aktual. Jangan menyatakan dukungan pengaturan selesai jika tombol hanya membuka form dummy atau dialog khusus IndStream.
+
 <codex>

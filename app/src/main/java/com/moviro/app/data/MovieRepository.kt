@@ -10,6 +10,7 @@ import com.moviro.app.core.SourceDiagnostic
 import com.moviro.app.core.TtlCache
 import com.moviro.app.core.SingleFlight
 import com.moviro.app.data.cloudstream.CsIdentity
+import com.moviro.app.data.cloudstream.CsRegisteredPlugin
 import com.moviro.app.data.cloudstream.CsPluginRuntime
 import com.moviro.app.data.cloudstream.ExtensionRepositories
 import com.moviro.app.data.cloudstream.ExtensionRepository
@@ -39,6 +40,7 @@ import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.DetailFailure
 import com.moviro.app.data.remote.ExtensionIncompatibleException
+import com.moviro.app.data.remote.ExtensionUnavailableException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SourceOperationTimeoutException
@@ -61,6 +63,7 @@ import com.moviro.app.data.subtitle.OnlineSubtitleProvider
 import com.moviro.app.data.subtitle.OnlineSubtitles
 import com.moviro.app.data.subtitle.SubtitleSearchHit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -103,6 +106,7 @@ class MovieRepository(
     private val findDownloadChoices: suspend (ResolvedStream) -> List<DownloadChoice> = { throw StreamFailure.OFFLINE_FORMAT.error() },
     private val enqueueDownload: suspend (MovieDetail, ResolvedStream) -> Unit = { _, _ -> throw SourceException("Download queue unavailable") },
     private val sourceSelection: SourceSelection? = null,
+    catalogDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
 
@@ -189,7 +193,7 @@ class MovieRepository(
     private val detailCache = TtlCache<CatalogKey, MovieDetail>(maxEntries = 80)
 
     private val homeFlight = SingleFlight<Pair<CatalogKey, Boolean>, HomeData>()
-    private val listFlight = SingleFlight<Pair<CatalogKey, Boolean>, ListPage>()
+    private val listFlight = SingleFlight<Pair<CatalogKey, Boolean>, ListPage>(catalogDispatcher)
     private val detailFlight = SingleFlight<Pair<CatalogKey, Boolean>, MovieDetail>()
     private val streamFlight = SingleFlight<Triple<Long, String, StreamSource>, ResolvedStream>()
 
@@ -270,17 +274,45 @@ class MovieRepository(
         }
     }
 
-    suspend fun search(query: String, forceRefresh: Boolean = false): ListPage {
+    suspend fun search(query: String, forceRefresh: Boolean = false): ListPage =
+        searchForSource(selectedSourceId, query, forceRefresh, retryUnavailable = forceRefresh)
+
+    internal suspend fun searchGlobally(
+        scope: GlobalSearchScope,
+        query: String,
+        forceRefresh: Boolean,
+        publish: (GlobalSearchProgress) -> Unit,
+    ) {
+        fun canUse(source: CsRegisteredPlugin): Boolean = extensionCatalog.value.globalSearchScope == scope &&
+            (pluginRuntime?.isCatalogRegistrationCurrent(source) == true)
+
+        searchCatalogs(
+            scope.candidates,
+            search = { source ->
+                if (!canUse(source)) throw ExtensionUnavailableException()
+                searchForSource(source.plugin.id, query, forceRefresh, retryUnavailable = false)
+            },
+            canAccept = ::canUse,
+            publish = publish,
+        )
+    }
+
+    internal suspend fun searchForSource(
+        source: String,
+        query: String,
+        forceRefresh: Boolean = false,
+        retryUnavailable: Boolean = false,
+    ): ListPage {
         val generation = catalogGeneration.current
-        val source = selectedSourceId
         if (source == SourceSelection.UNSELECTED) return ListPage(emptyList(), 1, 1)
-        requireCatalogContentAllowed(source, forceRefresh)
+        requireCatalogContentAllowed(source, retryUnavailable)
         val normalized = query.trim()
         val key = CatalogKey(generation, "$source:search:$normalized")
         if (!forceRefresh) listCache.get(key)?.let { cacheHit(ScrapeKind.LIST); return it }
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
             fromCatalog(source) { it.search(normalized, forceRefresh) }.also { result ->
+                currentCoroutineContext().ensureActive()
                 catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
             }
         }

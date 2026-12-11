@@ -24,6 +24,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Aktifkan Pencarian Global untuk mencari sesuai filter bahasa Beranda dan melihat
+  deretan hasil dari maksimal 10 sumber yang lebih dahulu memberikan hasil.
 - Kelola ekstensi per repositori: cari nama, gabungkan filter bahasa berbendera,
   kategori, dan status, lalu unduh, perbarui, aktifkan, atau hapus bundle
   terverifikasi tanpa menghapus pustaka dan unduhan video.

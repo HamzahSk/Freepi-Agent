@@ -69,11 +69,20 @@ data class ExtensionCatalogState(
     val languageFilter: String? = null,
     val allowAdultExtensions: Boolean = false,
     val initialized: Boolean = false,
+    val searchRevision: Int = 0,
 ) {
     val usableSources get() = sources.filter { it.usable }
     val languageOptions get() = SourceLanguage.options(usableSources.map { it.language })
     val catalogSources get() = usableSources.filter { languageFilter == null || SourceLanguage.fromMetadata(it.language).key == languageFilter }
     val activeSource get() = catalogSources.firstOrNull { it.id == selectedSource }
+    internal val globalSearchScope by lazy {
+        GlobalSearchScope(
+            languageFilter,
+            catalogSources.filter { allowAdultExtensions || !it.isAdult }.map { it.registration },
+            searchRevision,
+            allowAdultExtensions,
+        )
+    }
 
     fun sourcesIn(repoId: String): List<RemoteSourceOption> = sources.filter { it.repoId == repoId }
 }
@@ -111,30 +120,31 @@ internal class ExtensionCatalog(
 
     suspend fun retryUnavailable(id: String) = operations.withLock { runtime.retryUnavailableRegistry(id)?.let { publish(it) } }
 
-    suspend fun add(url: String) = edit { publish(runtime.addRepository(url)) }
-    suspend fun remove(repoId: String) = edit { publish(runtime.removeRepository(repoId)) }
+    suspend fun add(url: String) = edit { publish(runtime.addRepository(url), inventoryEdited = true) }
+    suspend fun remove(repoId: String) = edit { publish(runtime.removeRepository(repoId), inventoryEdited = true) }
     suspend fun clear() = edit {
         runtime.clearRegistry()
-        publish(runtime.syncRegistry(force = true))
+        publish(runtime.syncRegistry(force = true), inventoryEdited = true)
     }
 
     suspend fun install(repoId: String, id: String) = edit {
         runtime.install(repoId, id)
-        registry?.let { publish(it) }
+        registry?.let { publish(it, inventoryEdited = true) }
     }
 
     suspend fun removeBundle(repoId: String, id: String): Boolean = edit {
-        runtime.removeBundle(repoId, id).also { registry?.let { publish(it) } }
+        runtime.removeBundle(repoId, id).also { registry?.let { publish(it, inventoryEdited = true) } }
     }
 
     suspend fun setEnabled(repoId: String, id: String, enabled: Boolean) = edit {
         runtime.setEnabled(repoId, id, enabled)
-        registry?.let { publish(it) }
+        registry?.let { publish(it, inventoryEdited = true) }
     }
 
     suspend fun setAdult(allowed: Boolean) = edit {
         runtime.setAllowAdultExtensions(allowed)
-        registry?.let { publish(it) }
+        registry?.let { publish(it, inventoryEdited = true) }
+            ?: synchronized(selectionLock) { commit(_state.value.copy(allowAdultExtensions = allowed)) }
     }
 
     fun filterLanguage(language: String?) = synchronized(selectionLock) {
@@ -142,7 +152,7 @@ internal class ExtensionCatalog(
         if (language == current.languageFilter) return@synchronized
         selection?.setLanguageFilter(language)
         if (current.initialized) choose(current.copy(languageFilter = language))
-        else _state.value = current.copy(languageFilter = language)
+        else commit(current.copy(languageFilter = language))
     }
 
     fun select(id: String, repoId: String? = null) = synchronized(selectionLock) {
@@ -163,7 +173,7 @@ internal class ExtensionCatalog(
         }
     }
 
-    private suspend fun publish(updated: CsRegistry): ExtensionCatalogState = withContext(Dispatchers.IO) {
+    private suspend fun publish(updated: CsRegistry, inventoryEdited: Boolean = false): ExtensionCatalogState = withContext(Dispatchers.IO) {
         val installed = runtime.installedBundles(updated)
         val allowAdult = runtime.allowAdultExtensions
         val entries = updated.registrations.filter { allowAdult || !it.plugin.isAdult }
@@ -177,20 +187,31 @@ internal class ExtensionCatalog(
         }
         synchronized(selectionLock) {
             registry = updated
-            choose(_state.value.copy(repositories = snapshots, sources = sources, allowAdultExtensions = allowAdult, initialized = true))
+            choose(
+                _state.value.copy(repositories = snapshots, sources = sources, allowAdultExtensions = allowAdult, initialized = true),
+                inventoryEdited,
+            )
         }
     }
 
-    private fun choose(next: ExtensionCatalogState): ExtensionCatalogState {
+    private fun choose(next: ExtensionCatalogState, inventoryEdited: Boolean = false): ExtensionCatalogState {
         val choice = chooseCatalogSource(readSelection(), next)
         choice.persistId?.let(saveSelection)
-        return commit(next.copy(selectedSource = choice.activeId))
+        return commit(next.copy(selectedSource = choice.activeId), inventoryEdited)
     }
 
-    private fun commit(next: ExtensionCatalogState): ExtensionCatalogState {
+    private fun commit(next: ExtensionCatalogState, inventoryEdited: Boolean = false): ExtensionCatalogState {
         val current = _state.value
         val changed = current.activeSource?.registration != next.activeSource?.registration
-        if (changed) invalidateCaches()
-        return next.copy(catalogRevision = current.catalogRevision + if (changed) 1 else 0).also { _state.value = it }
+        val inventoryChanged = inventoryEdited || current.allowAdultExtensions != next.allowAdultExtensions ||
+            current.sources.size != next.sources.size || next.sources.indices.any { index ->
+                current.sources[index].copy(installed = next.sources[index].installed) != next.sources[index]
+            }
+        if (changed || inventoryChanged) invalidateCaches()
+        val searchChanged = inventoryChanged || current.languageFilter != next.languageFilter
+        return next.copy(
+            catalogRevision = current.catalogRevision + if (changed) 1 else 0,
+            searchRevision = current.searchRevision + if (searchChanged) 1 else 0,
+        ).also { _state.value = it }
     }
 }

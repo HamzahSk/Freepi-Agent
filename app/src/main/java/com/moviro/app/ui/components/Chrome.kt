@@ -39,6 +39,7 @@ fun PageHeading(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
         if (onBack == null) IconWell(icon) else IconButton(onClick = onBack) {
@@ -48,6 +49,7 @@ fun PageHeading(
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (trailingContent != null) Box(Modifier.align(Alignment.Top)) { trailingContent() }
     }
 }
 
