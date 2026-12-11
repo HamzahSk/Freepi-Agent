@@ -1,84 +1,89 @@
-# Rapikan pengelolaan extension per repo, filter bendera/bahasa, sinkronisasi, dan bahasa subtitle
+# Perbaiki database histori dan lanjut menonton film/serial MoviRo
 
-Tugas untuk Codex: implementasikan fitur berikut sampai selesai, termasuk regression test, changelog, dan verifikasi yang tersedia. Baca `AGENTS.md` dan periksa perubahan checkout terlebih dahulu; pertahankan pekerjaan yang belum di-commit. Jika dijalankan lewat CI, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan konfigurasi workflow aktual. Jangan berhenti pada rencana atau membuat prompt baru.
+Tugas untuk Codex: audit dan implementasikan perbaikan penyimpanan histori serta alur membuka kembali tontonan sampai selesai, termasuk regression test, migrasi bila diperlukan, changelog, dan verifikasi. Jangan berhenti pada analisis atau membuat prompt tambahan.
 
-## Lingkungan GitHub Actions
+## Tujuan pengguna
 
-Tugas ini dijalankan oleh job `codex-run` dalam `.github/workflows/codex.yml`, bukan Termux. Gunakan checkout `GITHUB_WORKSPACE`, Java dari `.github/.java-version`, dan setup Gradle yang tersedia. Ikuti workflow aktual bila skill/dokumentasi CI tertinggal. Pertahankan penanda kontrol di akhir file. Tinggalkan perubahan pada working tree agar dikumpulkan workflow sebagai artifact; jangan commit, push, memicu workflow lain, atau mencetak secret. Jangan sertakan build output/file sementara dalam perubahan source.
+Film harus mengingat posisi terakhir ditonton. Untuk konten yang memiliki episode, aplikasi harus mengingat episode terakhir yang benar-benar ditonton beserta season dan posisi waktunya. Ketika judul itu dibuka kembali dari beranda, pencarian, favorit, atau histori, halaman detail harus mengenali episode terakhir dan tombol Lanjut menonton harus membuka episode tersebut pada posisi tersimpan, bukan selalu episode pertama.
 
-## 0. Pengaturan extension menjadi repo → source
+Contoh: pengguna menonton season 2 episode 5 sampai menit 12:34, keluar, lalu membuka judul serial yang sama. Detail menampilkan terakhir menonton S2 E5 pada 12:34; tombol lanjut membuka S2 E5 pada posisi tersebut. Memilih episode lain secara eksplisit tetap membuka episode pilihan pengguna dan progres milik episode itu.
 
-Ubah konsep halaman Pengaturan → Extension dan Source agar rapi: tingkat pertama menampilkan daftar repo, lalu mengetuk body/kartu repo membuka halaman pengelolaan source milik repo tersebut. Jangan lagi menumpuk daftar source gabungan seluruh repo di bawah daftar repo pada halaman yang sama. Pertahankan fitur dropdown beranda dan bahasa subtitle di bagian berikut.
+## Aturan kerja dan lingkungan
 
-- Audit `ExtensionsScreen.kt`, `ExtensionsViewModel.kt`, `RemoteSourceOption`, `CsRegistry`, `CsRegisteredPlugin`, `CsRepositorySnapshot`, `MovieRepository`, dan `Routes`/`AppRoot.kt`. Gunakan NavHost yang sudah ada, tanpa library navigasi baru. Navigasikan dengan ID repo stabil; tombol kembali mengembalikan pengguna ke daftar repo beserta posisi scroll/filter yang relevan.
-- Halaman repo menampilkan nama/alamat repo, status sinkronisasi/cache/error, ringkasan jumlah extension, tombol tambah repo, dan tindakan repo yang sesuai. Seluruh body kartu repo dapat diketuk untuk membuka source; tombol hapus/sinkron di kartu memiliki aksi tersendiri dan tidak ikut memicu navigasi. Pertahankan perlindungan repo bawaan dari penghapusan sesuai kebijakan yang sudah ada.
-- Halaman detail repo memuat hanya source/extension yang berasal dari repo terpilih, dengan header nama repo, tombol sinkron repo tersebut, pencarian nama, filter bahasa berbendera, filter kategori dari `tvTypes`, serta filter status Semua/Terpasang/Belum terpasang/Aktif/Nonaktif/Pembaruan tersedia bila statusnya dapat dibuktikan. Filter dapat dikombinasikan, direset, dan menghasilkan keadaan kosong yang jelas. Jangan menampilkan status pembaruan tanpa membandingkan versi/hash registry dengan bundle terpasang.
-- **Bendera wajib terlihat untuk bahasa yang memiliki pemetaan jelas**, baik pada tombol/pilihan filter maupun item source. Tampilkan bendera + nama bahasa + kode dari metadata, misalnya `🇮🇩 Bahasa Indonesia (id)`, serta kode/ID source dalam detail seperlunya. Gunakan helper bahasa/bendera yang sama dengan beranda. Untuk multibahasa/unknown atau bahasa tanpa negara yang jelas, tampilkan globe dengan label dan kode yang akurat, bukan bendera asal. Jangan mengganti seluruh bendera yang tersedia dengan globe.
-- Kategori berasal dari metadata extension, misalnya kategori film/serial/anime yang benar-benar tersedia; jangan membuat daftar provider atau kategori situs hardcode. Satu extension dapat memiliki beberapa kategori. Jangan membuat filter dengan memecah string tampilan hasil `joinToString`; teruskan metadata terstruktur dari repository. Pertahankan ID asli dan normalisasikan hanya untuk pencocokan/tampilan.
-- Item menampilkan nama, bahasa/bendera, kategori, versi tersedia/terpasang bila diketahui, status pemasangan, dan status aktif/nonaktif/error. Pisahkan aksi **Unduh/Pasang**, **Perbarui** jika tersedia, **Hapus bundle**, sakelar **Aktif/Nonaktif**, dan **Pilih sebagai source katalog**. Terpasang, aktif, terpilih, dan sedang dimuat adalah keadaan berbeda; jangan menyamakan semuanya.
-- Unduh berarti mengambil bundle `.cs3` melalui jalur verifikasi resmi, dengan progress/busy state dan error/retry yang terlihat; bukan mengunduh film. Mengaktifkan extension yang belum terpasang harus memasangnya secara terverifikasi sebelum dipakai, atau meminta pengguna memasang lebih dahulu dengan alur jelas. Jangan mengaku berhasil sebelum file valid benar-benar tersimpan. Menyinkronkan repo tidak otomatis memasang/mengaktifkan semua extension.
-- Hapus bundle memakai konfirmasi dan menghapus file extension yang terpasang, bukan menghapus item dari registry, repo, video unduhan, favorit, atau riwayat. Setelah dihapus, item tetap terlihat sebagai belum terpasang dan dapat diunduh ulang. Jangan membuat bundle langsung terunduh lagi akibat auto-load; nonaktifkan pemakaian berikutnya secara konsisten dan tangani source katalog aktif yang dihapus. Bila file hash dipakai registrasi lain, jangan hapus bundle yang masih dibutuhkan. Berikan status jujur karena DEX yang sudah dimuat tidak dapat di-hot-unload; playback aktif harus tetap aman.
-- Sinkron pada detail repo benar-benar fetch ulang manifest/plugin list repo tersebut, merekonsiliasi metadata/versi/source dan mempertahankan konfigurasi pengguna. Jangan diam-diam menyinkronkan semua repo ketika tombol menyebut satu repo. Pertahankan opsi sinkron semua di tingkat daftar repo bila berguna, dengan cakupan tombol yang jelas. Pakai jalur repository bersama dengan refresh beranda pada bagian 2.
-- Pertahankan asal repo dan kebijakan konflik yang sudah ada bila beberapa repo menawarkan internalName/ID yang sama. Jangan mengubah ID persisted `cs1:` atau memuat salinan ganda untuk mengakali konflik. Tampilkan konflik/asal pemenang secara jelas; jangan membuat kontrol pada repo A mengubah extension repo B tanpa penjelasan. Bedakan bundle extension dari provider runtime: satu bundle dapat mendaftarkan beberapa provider; aksi pemasangan berlaku pada bundle dan jangan mengklaim file terpisah per provider.
-- Simpan pilihan enable/disable dan filter yang perlu dipertahankan, dengan scope repo yang tepat. Pertahankan kebijakan NSFW dan konfirmasi yang ada: kategori/filter tidak boleh membocorkan atau mengaktifkan extension dewasa ketika kebijakan mati. Tangani repo dihapus saat detailnya terbuka, proses download/sync dibatalkan, offline/cache, dan kegagalan parsial tanpa crash atau item duplikat.
-- Implementasikan operasi IO melalui `MovieRepository` dan layer store/runtime, dengan sinkronisasi file serta cancellation yang benar. Audit jalur otomatis pemilihan/load agar tindakan hapus/nonaktif tidak dibatalkan diam-diam oleh request lama. Jangan membuat UI palsu yang hanya mengubah label/status lokal tanpa memasang/menghapus bundle sebenarnya.
+- Baca `AGENTS.md`, status Git, dan implementasi aktual terlebih dahulu. Pertahankan perubahan pengguna yang belum di-commit.
+- Jika dijalankan melalui GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`. Gunakan checkout dan tooling runner yang tersedia. Tinggalkan perubahan pada working tree untuk dikumpulkan workflow; jangan commit, push, memicu workflow lain, mengubah workflow, atau menerbitkan rilis.
+- Fokus pada histori, database, resume playback, dan UI yang langsung diperlukan. Pekerjaan carousel, branding, serta pengelolaan extension berada di luar cakupan tugas ini.
+- Semua akses UI/ViewModel ke data harus melalui `MovieRepository`. Pertahankan namespace, identitas `CsIdentity` persisted, validasi playback, integritas extension, dan lokasi unduhan. Jangan menambah logika situs/provider atau dependency besar.
 
-## 1. Dropdown bahasa extension di header beranda
+## 1. Audit alur yang sudah ada dan buktikan penyebabnya
 
-- Tambahkan dropdown filter bahasa tepat di samping tombol refresh pada header beranda (`BrandBar` di `HomeScreen.kt`). Dropdown harus tersedia dalam kondisi loading, sukses, kosong, dan error. Pertahankan tombol pencarian dan selector source yang ada.
-- Isi pilihan bahasa secara dinamis dari metadata bahasa extension/source yang tersedia dari registry. Audit `PluginManifest.kt` (`CsPlugin.language`), pemetaan source/runtime, model repository, `AppRoot.kt`, dan `HomeViewModel.kt`. Jangan membatasi bahasa menjadi Indonesia/Inggris atau membuat daftar provider hardcode.
-- Tampilkan bendera, nama bahasa yang dapat dipahami, dan kode/ID bahasa yang disediakan extension, misalnya `🇮🇩 Bahasa Indonesia (id)` apabila metadatanya memang `id`. Pertahankan ID source asli sebagai identitas pemilihan. Bahasa bukan ID source; jangan mengganti ID source dengan kode bahasa.
-- Bahasa tidak selalu mewakili satu negara. Gunakan bendera hanya bila pemetaannya jelas; gunakan ikon bahasa/globe untuk bahasa multibahasa, tidak dikenal, atau yang tidak memiliki pemetaan bendera yang tepat. Jangan menebak bahasa dari nama provider, domain, atau locale perangkat. Jangan memerlukan download gambar bendera atau dependency besar.
-- Sediakan pilihan “Semua bahasa”. Kelompokkan kode ekuivalen untuk tampilan/filter secara konsisten tanpa mengubah metadata asli; dukung variasi kapitalisasi, alias ISO, tag regional, dan nilai kosong/tidak dikenal tanpa crash. Pilihan tanpa metadata tetap bisa ditemukan melalui Semua bahasa atau kelompok Tidak diketahui.
-- Filter bahasa menyaring pilihan extension/source katalog yang sesuai. Katalog beranda tetap berasal dari source aktif; ini bukan agregasi atau pencarian global lintas provider. Filter tidak mengubah bahasa UI aplikasi dan tidak menonaktifkan/menghapus extension.
-- Simpan pilihan filter agar bertahan setelah restart. Pertahankan source aktif jika masih cocok; bila perlu berpindah, pilih secara deterministik dari source usable yang cocok. Bila tidak ada yang cocok, tampilkan keadaan kosong dan pilihan mengganti filter, bukan diam-diam menampilkan source bahasa lain. Jelaskan perilaku ini pada UI seperlunya.
-- Source yang tersembunyi oleh kebijakan NSFW atau tidak usable tidak boleh muncul kembali akibat filter. Jangan menimpa pilihan source terakhir yang valid hanya karena refresh jaringan sementara gagal.
-- Dropdown dapat di-scroll bila pilihan banyak; pertahankan label/kode terbaca pada layar kecil dan text scaling. Gunakan token tema, target sentuh minimal 48dp, semantics pilihan aktif, dan content description yang sesuai. Audit key Compose agar unik dan stabil.
+Mulai dari:
 
-## 2. Refresh beranda otomatis menyinkronkan source dengan repo terbaru
+- `data/local/Entities.kt`, `Daos.kt`, `AppDatabase.kt`, `WatchKeys.kt`, serta helper pengelompokan histori yang ada.
+- `data/MovieRepository.kt`: `getProgress`, `observeProgress`, `saveProgress`, `continueWatching`, penghapusan histori, dan `playableDetail`.
+- `ui/viewmodel/DetailViewModel.kt`, `PlayerViewModel.kt`, ViewModel beranda/library, `ui/screens/DetailScreen.kt`, komponen Lanjut menonton, dan navigasi `ui/AppRoot.kt`.
+- Jalur playback online/offline, model detail/episode, dan test progres serta `WatchHistoryMigrationTest` yang sudah ada.
 
-- Tombol refresh header harus memicu sinkronisasi registry/source terlebih dahulu, lalu memuat ulang katalog source aktif. Gunakan jalur resmi melalui `MovieRepository`, bukan akses HTTP/extension/DAO dari screen atau ViewModel.
-- Audit alur aktual `HomeViewModel.refresh`, `MovieRepository.home(forceRefresh)`, `CsPluginStore.refresh`, `CsPluginRuntime`, dan state extension/source. Jangan berasumsi `forceRefresh` katalog saat ini sudah memperbarui registry atau bundle.
-- Fetch ulang manifest dan plugin list terbaru seluruh repository yang dikonfigurasi sesuai kebijakan aplikasi, termasuk default `https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/repo.json`. Jangan menambahkan URL default kedua atau menghapus repo tambahan pengguna.
-- Rekonsiliasi penambahan, penghapusan, perubahan metadata bahasa, dan update extension. Perbarui opsi bahasa/source setelah sinkronisasi; pertahankan pilihan berdasarkan ID stabil bila masih tersedia. Tangani source aktif yang benar-benar dihapus dengan fallback deterministik yang menghormati filter dan kebijakan NSFW, atau tampilkan keadaan kosong bila tak ada kandidat.
-- Registry terbaru harus menjadi dasar versi/hash bundle yang dipakai. Gunakan mekanisme update runtime yang ada agar source yang dimuat berikutnya memakai extension terbaru yang terverifikasi; jangan sekadar memperbarui label. Hindari download/reload seluruh DEX tanpa kebutuhan, tetapi jangan menggunakan bundle lama untuk source aktif setelah pembaruan berhasil tanpa status yang jelas.
-- Pertahankan HTTPS, fileSize, SHA-256, batas ZIP, dan apiVersion. Jangan melewati verifikasi, memakai bundle tak terverifikasi, atau memuat extension yang dinonaktifkan. Extension berjalan sebagai native DEX dalam proses; jangan menjanjikan hot-unload atau isolasi sandbox.
-- Gabungkan refresh bersamaan melalui mekanisme sinkronisasi/deduplikasi yang sudah ada, gunakan `TtlCache`/`SingleFlight` sesuai kebutuhan, dan propagasikan cancellation. Cegah request lama menimpa state setelah pengguna mengganti bahasa/source. Hindari loop retry dan refresh berulang akibat recomposition.
-- Tampilkan status refreshing sampai sinkronisasi dan pemuatan katalog selesai; cegah klik refresh berulang. Jika satu repo gagal, pertahankan snapshot valid sesuai kebijakan dan tampilkan kegagalan/hasil parsial secara jujur. Jangan menganggap source dihapus hanya karena fetch repo gagal.
-- Perubahan source/filter atau sinkronisasi tidak boleh menghentikan sesi playback aktif, menghapus unduhan/library, atau merusak identitas persisted `cs1:`.
+Database saat prompt ditulis sudah versi 2, mempunyai `WatchProgressEntity`, kolom `seriesSlug`/`season`/`episode`, `MIGRATION_1_2`, dan query episode terbaru. Jangan menganggap fitur belum ada atau langsung mendesain ulang seluruh database. Telusuri putusnya hubungan ID judul, ID episode, hasil query, pilihan episode, dan persiapan player; periksa ulang fakta tersebut terhadap checkout aktual.
 
-## 3. Pilihan semua bahasa pada pengaturan subtitle
+## 2. Identitas dan persistensi yang benar
 
-- Pengaturan bahasa subtitle saat ini dibatasi oleh `data/subtitle/SubtitleLanguage.kt` ke `INDONESIAN("id")` dan `ENGLISH("en")`. Ganti pembatasan tersebut dengan katalog bahasa lengkap berbasis standar bahasa (ISO 639/BCP 47) yang digunakan secara konsisten di pengaturan, pencarian subtitle, dan pemilihan track player.
-- “Semua bahasa” berarti pengguna dapat memilih bahasa di luar Indonesia/Inggris dari katalog yang luas dan terdefinisi, bukan sekadar menambahkan satu opsi berlabel Semua atau segelintir bahasa populer. Audit utilitas/dependency bahasa yang sudah tersedia sebelum menambah data atau dependency baru; dokumentasikan cakupan standar yang digunakan. Jangan menampilkan kode negara sebagai bahasa.
-- Tampilkan nama bahasa dan kode yang jelas, urutkan dengan stabil sesuai locale UI, dan sediakan daftar yang dapat di-scroll serta pencarian agar banyak pilihan tetap mudah dipakai. Deduplikasi alias dan tangani tag regional/script secara konsisten tanpa menyatukan varian yang memerlukan pemilihan berbeda.
-- Pertahankan mode Otomatis, Mati, dan preferensi bahasa yang sudah ada. Preferensi tersimpan `id`/`en` harus tetap terbaca setelah update; jangan reset pengaturan lama. Nilai bahasa yang tidak dikenal harus ditangani aman tanpa crash atau otomatis dianggap English.
-- Audit `PlaybackPreferences`, `PlaybackSettingsScreen`, `SubtitleSearchDialog`, `SubtitleSearchSession`, `OnlineSubtitles`, `OnlineSubtitleProvider`, `SubdlSubtitleProvider`, `SubtitleTrackSelection`, dan semua penggunaan `SubtitleLanguage`. Jangan hanya memperbanyak opsi UI sementara pencarian/pemilihan masih hardcode dua bahasa.
-- Normalisasikan alias relevan seperti `in/id/ind` dan `en/eng`, tag regional, kode tiga huruf, dan metadata label dengan aturan yang dapat diuji. Cocokkan tag lengkap dahulu, lalu fallback bahasa utama jika sesuai. Hindari pencocokan substring yang memilih bahasa keliru.
-- Petakan pilihan ke kode yang benar-benar diterima provider subtitle. Jika provider tidak mendukung pilihan tertentu, tampilkan status tidak didukung/tidak ada hasil secara jelas; jangan mengirim kode asal, mengganti diam-diam ke English, atau mengklaim semua provider mendukung semua bahasa.
-- Pilihan subtitle manual pada sesi aktif tetap dihormati sesuai perilaku aplikasi. Filter bahasa extension katalog harus terpisah dari preferensi subtitle dan bahasa UI aplikasi.
+- Pertahankan progres per film dan per episode; menonton episode baru tidak boleh menimpa progres episode sebelumnya. Kaitkan episode ke identitas induk serial dan source yang benar.
+- Gunakan identitas stabil yang sudah disediakan metadata/`CsIdentity`. Jangan mengidentifikasi konten berdasarkan judul, URL stream sementara, indeks daftar, atau angka episode saja. Judul sama dari source berbeda serta episode bernomor sama pada season berbeda harus tetap terpisah.
+- Episode terakhir berarti yang paling baru benar-benar ditonton, bukan nomor episode terbesar. Membuka detail atau memuat metadata saja tidak boleh mengubah urutan histori.
+- Tangani season/episode kosong atau tidak lengkap tanpa mengarang metadata. Jangan mengklasifikasikan film/serial dari nama judul. Konten berepisode dikenali dari struktur metadata yang tersedia.
+- Simpan posisi, durasi valid, status selesai, metadata tampilan, dan waktu pembaruan secara konsisten. Jangan menyimpan nilai negatif/durasi tidak diketahui sebagai progres valid atau menimpa progres tersimpan dengan nol saat player masih loading/error.
+- Audit transaksi dan urutan penulisan: request lama milik episode A yang selesai setelah pengguna berpindah ke B tidak boleh mengubah identitas/progres B atau keliru menjadikan A tontonan terbaru. Ambil snapshot identitas dan posisi sebelum operasi asynchronous, serta cegah pembaruan usang dengan mekanisme yang sesuai implementasi.
+- Gunakan Room dan jalur repository yang ada. Ubah skema hanya bila diperlukan; bila berubah, naikkan versi dan sediakan migrasi dari seluruh versi yang didukung, termasuk jalur versi 1 melalui versi 2. Pertahankan histori, favorit, cache, dan keterkaitan unduhan. Dilarang memakai destructive migration, menghapus database, atau mengganti nama file database untuk menghindari migrasi.
+- Jangan mengubah format slug `cs1:`. Pertahankan data legacy yang tidak dapat dipetakan secara pasti; jangan mengaitkannya ke episode secara spekulatif.
 
-## Batas implementasi
+## 3. Membuka kembali tontonan
 
-- Patuhi `AGENTS.md`: aplikasi adalah frontend CloudStream, bukan scraper. Tidak ada logika parsing situs/provider hardcode, source runtime kedua, atau bypass integritas extension.
-- UI/ViewModel mengakses data lewat `MovieRepository`. Utamakan perubahan pada `com.moviro.app`; jangan mengubah ABI upstream tanpa kebutuhan host yang terbukti.
-- Semua string UI baru ada pada `values/strings.xml` dan `values-in/strings.xml` dengan key identik. Nama bahasa dari standar/metadata boleh diformat melalui utilitas locale; jangan hardcode teks kontrol UI di Kotlin.
-- Pertahankan namespace, identitas persisted, penyimpanan unduhan, kebijakan NSFW, serta validasi/fallback playback yang ada. Jangan mengubah workflow, versi rilis, atau menerbitkan rilis.
-- Tambahkan catatan fitur user-visible di `[Unreleased]` pada `CHANGELOG.md`. Jangan mengerjakan kembali bug dari prompt sebelumnya kecuali langsung menghambat fitur ini.
+- Saat detail induk serial dibuka, ambil histori episode terakhir melalui repository dan jadikan itu target tombol Lanjut menonton. Tampilkan season/episode dan posisi terakhir bila diketahui. Buka daftar episode pada season terkait dan tandai episode terakhir bila struktur layar mendukungnya.
+- Membuka halaman detail tetap memberi akses ke sinopsis serta daftar episode; pemilihan resume tidak boleh memutar video otomatis tanpa tindakan pengguna.
+- Ketuk kartu Lanjut menonton harus melanjutkan target tersimpan secara konsisten dengan tombol pada detail. Pertahankan satu kartu per serial pada deretan tersebut, sambil tetap menyimpan progres setiap episode di database.
+- Pilihan episode eksplisit mengalahkan target resume induk serial. Jika pengguna membuka E2 meski histori terbaru E5, putar E2 dengan progres E2. Jangan melakukan seek menggunakan posisi E5.
+- Jika belum ada histori, gunakan alur awal yang tersedia. Jika episode terakhir hilang dari metadata atau source tidak tersedia, tampilkan kondisi yang jujur dan izinkan pengguna memilih episode lain; jangan diam-diam memutar episode pertama seolah berhasil melanjutkan.
+- Bedakan selesai, lanjut, dan tonton ulang sesuai kebijakan completion yang sudah ada. Episode yang selesai tetap tercatat sebagai episode terakhir ditonton. Jika produk mengarahkan lanjut ke episode berikutnya, hanya lakukan bila kandidatnya tersedia dan label UI jelas; jangan menandai episode berikutnya sudah ditonton sebelum playback nyata.
+- Penghapusan progres pada detail serial harus memiliki cakupan yang jelas dan konsisten dengan label UI. Bila menghapus seluruh progres serial, hapus juga progres episode terkait agar state lama tidak muncul kembali; penghapusan satu film/episode tidak boleh menghapus judul/source lain atau file video unduhan.
 
-## Verifikasi dan hasil akhir
+## 4. Lifecycle player dan online/offline
 
-- Tambahkan regression test perilaku untuk bahasa dinamis/alias/unknown, filter source dan persistensi, pilihan aktif saat update/penghapusan/kegagalan repo, refresh konkuren serta pergantian source ketika request berjalan, dan verifikasi bundle versi terbaru tanpa melewati integrity checks.
-- Tambahkan test katalog bahasa subtitle di luar id/en, migrasi preferensi lama, normalisasi serta matching track, pemetaan kode provider dan bahasa tidak didukung. Gunakan fixture/MockWebServer dan hindari ketergantungan test pada jaringan live.
-- Tambahkan Compose test untuk lokasi dan interaksi dropdown, opsi banyak/keadaan kosong, pilihan terpilih, serta pengaturan subtitle. Pastikan daftar tidak memakai key duplikat, kedua locale tetap terbaca, dan playback aktif tidak direset oleh refresh/filter.
-- Tambahkan regression test navigasi repo → source dan kembali, isolasi source/filter per repo, bendera/kode, filter kategori majemuk, status pemasangan/pembaruan, enable/disable, pemasangan terverifikasi, hapus bundle lalu pasang ulang, hash bersama/konflik lintas repo, sinkron per repo dibanding semua repo, kebijakan NSFW, dan source aktif yang dihapus. Gunakan test perilaku dan fixture kecil, bukan assertion yang hanya mencocokkan teks kode.
-- Pada runner GitHub Actions, periksa SDK yang tersedia; jangan menggunakan keterbatasan SDK Termux sebagai alasan melewati test di runner. Siapkan komponen SDK yang diperlukan menggunakan tooling resmi yang tersedia bila perlu, tanpa mengubah workflow. Unduhan dependency build resmi diperbolehkan; test tetap tidak mengakses provider/stream live. Jalankan test relevan, kemudian verifikasi penuh satu kali setelah perubahan stabil:
+- Simpan progres berkala dengan interval wajar, saat pause/keluar/background, sebelum berpindah episode, dan ketika playback selesai melalui jalur lifecycle yang benar. Jangan mengandalkan `onCleared` saja atau menulis ke Room setiap frame.
+- Pastikan seek resume diterapkan ke media dan episode yang benar setelah posisi tersimpan siap, tanpa race antara pembacaan database dan persiapan media. Clamp posisi terhadap durasi aktual, hindari seek berulang setiap buffering, dan pertahankan cancellation.
+- Pergantian kualitas/server, retry terikat, rotasi/recreation, dan kembali dari background tidak boleh mereset progres atau membuat histori duplikat.
+- Progres tetap tersedia setelah aplikasi dibuka ulang/process recreation dari data yang sudah tersimpan. Jangan menjanjikan penyimpanan detik terakhir pada force-stop mendadak; verifikasi penyimpanan berkala dan flush lifecycle yang tersedia.
+- Jika episode yang sama tersedia online dan sebagai unduhan, gunakan pemetaan identitas yang sudah ada agar keduanya melanjutkan progres yang sama. Jangan mencampur episode/season/varian yang berbeda atau menghapus keterkaitan unduhan lama.
+- Kesalahan baca/tulis histori harus dilaporkan lewat penanganan error yang sesuai, tanpa crash atau menyamarkan kegagalan database sebagai sukses. Jangan menelan cancellation.
+
+## 5. Regression test dan kriteria penerimaan
+
+Tambahkan/perbarui test perilaku yang relevan, menggunakan fixture deterministik tanpa provider/stream live:
+
+1. Film disimpan lalu dibuka ulang pada posisi tersimpan; tidak berubah menjadi episode.
+2. S2 E5 pada 12:34 menjadi target resume saat membuka induk serial melalui jalur navigasi yang berbeda.
+3. E1 lalu E5 lalu E2 menghasilkan target terakhir E2; progres E1/E5 tetap utuh.
+4. E1 season 1/season 2 dan judul identik dari source berbeda tidak saling menimpa.
+5. Pemilihan episode eksplisit menggunakan progres episode itu; daftar episode yang berubah urutannya tidak merusak identitas.
+6. Penyimpanan terlambat saat berpindah episode, pembacaan resume lambat, loading/error, pause/background, serta penggantian server tidak mereset atau mencampur progres.
+7. Episode selesai, histori kosong, metadata season tidak lengkap, dan episode terakhir yang hilang memiliki target serta state UI yang benar.
+8. Pengelompokan satu kartu per serial, sinkronisasi online/offline, dan cakupan hapus histori sesuai perilaku yang diimplementasikan.
+9. Data tersimpan dapat dibaca setelah database ditutup dan dibuka ulang. Jika skema berubah, uji migrasi database lama beserta preservasi histori/favorit/cache dan validasi skema; pertahankan test migrasi 1→2 yang sudah ada.
+
+Gunakan unit test untuk pemilihan target, identitas, dan pengelompokan; test Room/instrumentation untuk query, persistensi, dan migrasi; serta test ViewModel/Compose yang terfokus untuk tombol lanjut dan pilihan episode bila infrastruktur mendukung. Jangan mengganti test perilaku dengan pemeriksaan teks source atau melonggarkan assertion agar lulus.
+
+## 6. Verifikasi dan hasil akhir
+
+- Semua string UI baru harus ada pada `values/strings.xml` dan `values-in/strings.xml` dengan key identik. Gunakan token tema, label yang jelas, aksesibilitas, dan layout yang tahan text scaling.
+- Tambahkan catatan perubahan perilaku di `[Unreleased]` pada `CHANGELOG.md`.
+- Jalankan test relevan, lalu setelah perubahan stabil jalankan:
 
 ```sh
 ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-- Jika wrapper tidak executable, gunakan `bash ./gradlew` untuk command yang sama. Job `build-apk` terpisah sudah menyiapkan SDK dan membangun release sesuai input ABI workflow; jangan menggandakan build release universal di job agent. Laporkan hasil release sebagai menunggu job berikutnya bila belum tersedia. Bila test/build terblokir, laporkan command dan penyebab aktual. Build instrumentation bukan bukti eksekusi perangkat.
-- Akhiri dengan ringkasan navigasi repo/source, aksi pemasangan/penghapusan, bendera/filter, alur sinkron per repo dan refresh beranda, cakupan bahasa subtitle dan keterbatasan provider, kompatibilitas preferensi lama, serta command/test dan hasil aktual. Jangan menyatakan sinkronisasi extension live berhasil hanya dari mock test.
+- Bila wrapper tidak executable, gunakan `bash ./gradlew` untuk command yang sama. Di runner GitHub Actions periksa SDK aktual dan gunakan setup resmi yang tersedia; jangan memakai keterbatasan Termux sebagai alasan otomatis melewati test di runner. Jika bekerja lokal tanpa JDK/SDK yang diperlukan, laporkan blocker aktual.
+- Build instrumentation hanya memverifikasi kompilasi. Jalankan test perangkat/emulator bila tersedia dan sebutkan terpisah hasil eksekusinya. Jangan mengklaim migrasi/lifecycle sudah lolos di perangkat hanya karena APK test berhasil dibangun.
+- Akhiri dengan akar masalah yang terbukti, file/perilaku yang diperbaiki, keputusan skema/migrasi, contoh alur resume film/serial, test dan command beserta hasil aktual, serta keterbatasan verifikasi. Jangan menyatakan pekerjaan selesai jika hanya mengubah label sementara target playback tetap episode pertama.
 
 <codex>
