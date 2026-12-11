@@ -10,11 +10,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface WatchProgressDao {
 
-    @Query("SELECT * FROM watch_progress ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM watch_progress ORDER BY updatedAt DESC, id")
     fun observeAll(): Flow<List<WatchProgressEntity>>
-
-    @Query("SELECT * FROM watch_progress WHERE completed = 0 AND positionMs > 0 ORDER BY updatedAt DESC")
-    fun observeContinueWatching(): Flow<List<WatchProgressEntity>>
 
     @Query("SELECT * FROM watch_progress WHERE completed = 1 ORDER BY updatedAt DESC")
     fun observeCompleted(): Flow<List<WatchProgressEntity>>
@@ -32,8 +29,8 @@ interface WatchProgressDao {
     fun observeByAnyKey(keys: List<String>): Flow<List<WatchProgressEntity>>
 
     @Query("""
-        SELECT * FROM watch_progress WHERE seriesSlug = :seriesSlug OR id = :seriesSlug
-        ORDER BY CASE WHEN seriesSlug = :seriesSlug THEN 0 ELSE 1 END, updatedAt DESC LIMIT 1
+        SELECT * FROM watch_progress WHERE (seriesSlug = :seriesSlug OR id = :seriesSlug) AND positionMs > 0 AND durationMs > 0
+        ORDER BY CASE WHEN seriesSlug = :seriesSlug THEN 0 ELSE 1 END, updatedAt DESC, id LIMIT 1
     """)
     fun observeLatestForSeries(seriesSlug: String): Flow<WatchProgressEntity?>
 
@@ -42,6 +39,9 @@ interface WatchProgressDao {
 
     @Query("DELETE FROM watch_progress WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM watch_progress WHERE seriesSlug = :seriesSlug OR id = :seriesSlug")
+    suspend fun deleteSeries(seriesSlug: String)
 
     @Query("DELETE FROM watch_progress")
     suspend fun clear()

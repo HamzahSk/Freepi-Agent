@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moviro.app.R
+import com.moviro.app.data.local.WatchAction
+import com.moviro.app.data.local.watchSeriesSlug
 import com.moviro.app.data.model.MovieCard
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.ui.components.*
@@ -52,18 +54,19 @@ fun DetailScreen(
     state: DetailUiState,
     isFavorite: Boolean,
     onBack: () -> Unit,
-    onPlay: (MovieDetail, Int) -> Unit,
+    onPlay: (String, Int) -> Unit,
     onMovieClick: (MovieCard) -> Unit,
     onOpenEpisode: (String) -> Unit,
     onToggleFavorite: () -> Unit,
     onRetry: () -> Unit,
     onRemoveHistory: () -> Unit,
     inlinePlayer: PlayerViewModel? = null,
-    onInlinePlay: () -> Unit = {},
+    onInlinePlay: (String) -> Unit = {},
+    onExpandPlayer: (() -> Unit)? = null,
     onSelectSource: ((Int) -> Unit)? = null,
-    onDownload: ((MovieDetail, Int) -> Unit)? = null,
+    onDownload: ((MovieDetail, String) -> Unit)? = null,
     downloading: Boolean = false,
-    onWatchDownload: ((MovieDetail) -> Unit)? = null,
+    onWatchDownload: ((String) -> Unit)? = null,
     downloadAvailable: Boolean = false,
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -83,6 +86,10 @@ fun DetailScreen(
         }
         else -> {
             val playbackDetail = playback.detail ?: detail
+            val target = state.target
+            val targetSlug = target?.slug
+            val activeSlug = playback.contentId.takeIf { playback.started && it.isNotBlank() }
+            val downloadSlug = playback.detail?.slug ?: targetSlug
             var expanded by rememberSaveable(detail.slug) { mutableStateOf(false) }
             val uri = LocalUriHandler.current
             LazyColumn(
@@ -102,7 +109,14 @@ fun DetailScreen(
                                     style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        InlinePlayerSurface(inlinePlayer, playback, detail, onInlinePlay) { onPlay(playbackDetail, playback.sourceIndex) }
+                        InlinePlayerSurface(inlinePlayer, playback, detail,
+                            onInlinePlay = { targetSlug?.let(onInlinePlay) },
+                            onFullscreen = {
+                                if (activeSlug != null && onExpandPlayer != null) onExpandPlayer()
+                                else (activeSlug ?: targetSlug)?.let { onPlay(it, playback.sourceIndex) }
+                            },
+                            canStart = targetSlug != null,
+                        )
                     }
                 }
                 item(key = "title") {
@@ -116,8 +130,8 @@ fun DetailScreen(
                                 playbackDetail.series?.let { series ->
                                     val season = series.currentSeason
                                     val episode = series.currentEpisode
-                                    if (season != null) Text(
-                                        if (episode != null) stringResource(R.string.season_episode, season, episode) else stringResource(R.string.season_number, season),
+                                    if (season != null || episode != null) Text(
+                                        watchEpisodeLabel(season, episode),
                                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
@@ -137,12 +151,19 @@ fun DetailScreen(
                 }
                 item(key = "actions") {
                     Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        Button(onClick = { onPlay(playbackDetail, playback.sourceIndex) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.target)) {
+                        val playLabel = when {
+                            activeSlug != null && activeSlug == targetSlug && playback.playWhenReady && !playback.ended -> R.string.player_open_fullscreen
+                            target?.action == WatchAction.Replay -> R.string.watch_again
+                            target?.action == WatchAction.Resume -> R.string.continue_watching
+                            else -> R.string.watch_now
+                        }
+                        Button(
+                            onClick = { targetSlug?.let { onPlay(it, if (it == activeSlug) playback.sourceIndex else 0) } },
+                            enabled = targetSlug != null,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
+                        ) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
-                            val progress = state.progress
-                            val resume = playback.isPlaying || (progress != null && !progress.completed && progress.positionMs > 5_000 &&
-                                (!playback.started || progress.id == playbackDetail.slug))
-                            Text(stringResource(if (resume) R.string.continue_watching else R.string.watch_now), Modifier.padding(start = Space.sm))
+                            Text(stringResource(playLabel), Modifier.padding(start = Space.sm))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             val favoriteAction = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add)
@@ -155,36 +176,51 @@ fun DetailScreen(
                                 Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, Modifier.size(Space.icon))
                                 Text(stringResource(if (isFavorite) R.string.saved else R.string.favorite), Modifier.padding(start = Space.xs))
                             }
-                            OutlinedButton(onClick = { onDownload?.invoke(playbackDetail, playback.sourceIndex) },
+                            OutlinedButton(onClick = { downloadSlug?.let { onDownload?.invoke(playbackDetail, it) } },
                                 enabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
-                                    (playbackDetail.sources.isNotEmpty() || playbackDetail.series?.firstSlug != null),
+                                    downloadSlug != null && (playbackDetail.sources.isNotEmpty() || playbackDetail.watchSeriesSlug != null),
                                 modifier = Modifier.weight(1f).heightIn(min = Space.target), contentPadding = PaddingValues(Space.sm)) {
                                 Icon(Icons.Filled.Download, null, Modifier.size(Space.icon))
                                 Text(stringResource(R.string.download), Modifier.padding(start = Space.xs))
                             }
                         }
-                        if (downloadAvailable && onWatchDownload != null) OutlinedButton(onClick = { onWatchDownload(playbackDetail) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.target)) {
+                        if (downloadAvailable && onWatchDownload != null && downloadSlug != null) OutlinedButton(onClick = { onWatchDownload(downloadSlug) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.target)) {
                             Icon(Icons.Filled.OfflinePin, null, Modifier.size(Space.icon))
                             Text(stringResource(R.string.watch_download), Modifier.padding(start = Space.sm))
                         }
                         if (!detail.trailerUrl.isNullOrBlank()) TextButton(onClick = { runCatching { uri.openUri(detail.trailerUrl) } }) { Text(stringResource(R.string.watch_trailer)) }
-                        state.progress?.takeIf { it.positionMs > 0 && (it.episode != null || !it.completed && it.positionMs > 5_000) }?.let { progress ->
+                        state.progress?.let { progress ->
                             val position = formatMediaTime(progress.positionMs)
                             val duration = formatMediaTime(progress.durationMs)
-                            val label = if (progress.season != null && progress.episode != null) {
-                                stringResource(R.string.last_watched_episode, stringResource(R.string.season_episode, progress.season, progress.episode), position, duration)
+                            val episodeLabel = watchEpisodeLabel(progress.season, progress.episode)
+                            val label = if (episodeLabel.isNotEmpty()) {
+                                stringResource(R.string.last_watched_episode, episodeLabel, position, duration)
                             } else stringResource(R.string.last_watched, position, duration)
-                            Text(label, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(progress = { (progress.positionMs.toFloat() / progress.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-                            TextButton(onClick = onRemoveHistory) { Text(stringResource(R.string.clear_progress)) }
+                            if (progress.positionMs > 0 && progress.durationMs > 0) {
+                                Text(label, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                                LinearProgressIndicator(progress = { (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                            }
+                            if (progress.completed) Text(stringResource(R.string.history_completed), style = MaterialTheme.typography.labelLarge)
+                            TextButton(onClick = onRemoveHistory, modifier = Modifier.heightIn(min = Space.target)) {
+                                Text(stringResource(if (detail.watchSeriesSlug != null) R.string.clear_series_progress else R.string.clear_progress))
+                            }
                         }
+                        if (target?.action == WatchAction.Unavailable) Text(
+                            stringResource(if (state.progress != null) R.string.saved_episode_unavailable else R.string.no_stream_providers),
+                            color = TextSecondary, style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (detail.series?.hasUnidentifiedEpisodes == true) Text(stringResource(R.string.episodes_missing_identity),
+                            color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                         state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error); TextButton(onClick = onRetry) { Text(stringResource(R.string.refresh_details)) } }
-                        state.progressError?.let { Text(stringResource(it), color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
+                        state.progressError?.let {
+                            Text(stringResource(it), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                            if (it == R.string.progress_unavailable) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                        }
                     }
                 }
                 if (!detail.series?.seasons.isNullOrEmpty()) item(key = "episodes") {
-                    EpisodePicker(detail, playback.contentId.ifBlank { detail.slug }, playback.isPlaying, onOpenEpisode)
+                    EpisodePicker(detail, activeSlug, state.progress?.id, playback.isPlaying, onOpenEpisode)
                 }
                 if (playbackDetail.sources.isNotEmpty()) item(key = "providers") {
                     Column {
@@ -192,7 +228,7 @@ fun DetailScreen(
                         LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             items(playbackDetail.sources.size) { index ->
                                 ChipLabel(playbackDetail.sources[index].provider, selected = index == playback.sourceIndex,
-                                    enabled = !playback.resolving, onClick = { onSelectSource?.invoke(index) ?: onPlay(playbackDetail, index) })
+                                    enabled = !playback.resolving, onClick = { onSelectSource?.invoke(index) ?: onPlay(playbackDetail.slug, index) })
                             }
                         }
                     }
@@ -238,6 +274,7 @@ internal fun InlinePlayerSurface(
     detail: MovieDetail?,
     onInlinePlay: () -> Unit,
     onFullscreen: () -> Unit,
+    canStart: Boolean = true,
 ) {
     Column(Modifier.fillMaxWidth().background(CinemaInk)) {
         Box(Modifier.fillMaxWidth().aspectRatio(VideoAspectRatio)) {
@@ -265,7 +302,7 @@ internal fun InlinePlayerSurface(
         val position = if (scrubbing) target else state.positionMs
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                enabled = !state.started || (!state.loadingDetail && !state.resolving && state.error == null),
+                enabled = if (!state.started) viewModel != null || canStart else !state.loadingDetail && !state.resolving && state.error == null,
                 onClick = { if (viewModel == null) onInlinePlay() else if (!state.started) viewModel.start() else viewModel.togglePlay() },
             ) {
                 Icon(if (state.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -284,43 +321,58 @@ internal fun InlinePlayerSurface(
                     modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
                 )
             } else Spacer(Modifier.weight(1f))
-            IconButton(onClick = onFullscreen) { Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText) }
+            IconButton(onClick = onFullscreen, enabled = state.started || canStart) {
+                Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
+            }
         }
         if (state.started) Text(stringResource(R.string.watch_progress, formatMediaTime(position), formatMediaTime(state.durationMs)), color = CinemaMuted,
             style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = Space.gutter, bottom = Space.sm))
+        state.progressError?.let {
+            Text(stringResource(it), color = CinemaText, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.sm))
+        }
     }
 }
 
 @Composable
-private fun EpisodePicker(detail: MovieDetail, activeSlug: String, playing: Boolean, onOpenEpisode: (String) -> Unit) {
+private fun EpisodePicker(detail: MovieDetail, activeSlug: String?, lastSlug: String?, playing: Boolean, onOpenEpisode: (String) -> Unit) {
     val series = detail.series ?: return
     val firstSeason = series.seasons.firstOrNull() ?: return
-    var seasonNumber by rememberSaveable(detail.slug) { mutableIntStateOf(series.currentSeason ?: firstSeason.number) }
+    val preferredSlug = activeSlug ?: lastSlug ?: detail.slug
+    val preferred = series.seasons.firstOrNull { season -> season.episodes.any { it.slug == preferredSlug } } ?: firstSeason
+    var seasonNumber by rememberSaveable(detail.slug, preferredSlug) { mutableStateOf(preferred.number) }
     val season = series.seasons.firstOrNull { it.number == seasonNumber } ?: firstSeason
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         SectionHeader(stringResource(R.string.episodes))
         LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            items(series.seasons, key = { it.number }) { option ->
-                ChipLabel(stringResource(R.string.season_number, option.number), selected = option.number == season.number, onClick = { seasonNumber = option.number })
+            items(series.seasons, key = { it.number ?: -1 }) { option ->
+                val label = option.number?.let { stringResource(R.string.season_number, it) } ?: stringResource(R.string.season_unknown)
+                ChipLabel(label, selected = option.number == season.number, onClick = { seasonNumber = option.number })
             }
         }
         LazyRow(Modifier.selectableGroup(), contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
             items(season.episodes, key = { it.slug }) { episode ->
-                val current = episode.slug == activeSlug
+                val active = episode.slug == activeSlug
+                val last = episode.slug == lastSlug
+                val current = active || last || episode.slug == detail.slug
                 val label = stringResource(R.string.episode_number, episode.number)
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = if (current) colors.primaryContainer else colors.surfaceContainer,
                     contentColor = if (current) colors.onPrimaryContainer else colors.onSurface,
                     modifier = Modifier.width(166.dp).clip(MaterialTheme.shapes.medium)
-                        .selectable(current, enabled = !current, role = Role.Tab, onClick = { onOpenEpisode(episode.slug) }),
+                        .selectable(current, enabled = !active || !playing, role = Role.Tab, onClick = { onOpenEpisode(episode.slug) }),
                 ) {
                     Column(Modifier.heightIn(min = 88.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text(label, style = MaterialTheme.typography.labelLarge)
                         if (episode.title.isNotBlank() && !episode.title.equals(label, ignoreCase = true))
                             Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        if (current) Text(stringResource(if (playing) R.string.playing else R.string.current_episode), style = MaterialTheme.typography.labelMedium)
+                        if (current) Text(stringResource(when {
+                            active && playing -> R.string.playing
+                            last -> R.string.last_watched_marker
+                            else -> R.string.current_episode
+                        }), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

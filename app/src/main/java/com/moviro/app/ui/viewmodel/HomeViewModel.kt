@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,6 +31,7 @@ data class HomeUiState(
     val data: HomeData? = null,
     @field:androidx.annotation.StringRes val error: Int? = null,
     @field:androidx.annotation.StringRes val syncNotice: Int? = null,
+    val progressUnavailable: Boolean = false,
 )
 
 class HomeViewModel internal constructor(
@@ -46,9 +48,10 @@ class HomeViewModel internal constructor(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    val continueWatching = progress.catch { error ->
+    val continueWatching = progress.onEach { _state.value = _state.value.copy(progressUnavailable = false) }.catch { error ->
         if (error is CancellationException || error !is Exception) throw error
         DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+        _state.value = _state.value.copy(progressUnavailable = true)
         emit(emptyList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

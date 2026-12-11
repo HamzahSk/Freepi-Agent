@@ -15,33 +15,19 @@ data class WatchKey(
 )
 
 fun watchKeyFromDetail(detail: MovieDetail): WatchKey {
-    val identity = CsIdentity.parseSafe(detail.slug)
+    val id = detail.initialPlaybackSlug() ?: detail.slug
+    val playable = CsIdentity.parseSafe(id)?.takeIf { it.isEpisode }
     val series = detail.series
-    val listed = if (series == null || identity?.isEpisode == true) null else series.seasons.firstNotNullOfOrNull { season ->
-        season.episodes.firstOrNull { episode ->
-            if (series.currentEpisode == null) episode.slug == series.firstSlug
-            else episode.number == series.currentEpisode && (series.currentSeason == null || season.number == series.currentSeason)
-        }?.let { season.number to it }
-    }
-    val id = when {
-        identity?.isEpisode == true || series == null -> detail.slug
-        listed != null -> listed.second.slug
-        series.currentEpisode != null -> identity?.copy(
-            season = series.currentSeason ?: 1,
-            episode = series.currentEpisode,
-            isEpisode = true,
-        )?.slug() ?: detail.slug
-        else -> series.firstSlug ?: detail.slug
-    }
-    val playable = (if (id == detail.slug) identity else CsIdentity.parseSafe(id))?.takeIf { it.isEpisode }
-    val episode = playable?.episode ?: listed?.second?.number ?: series?.currentEpisode
+    val listed = series?.episodes?.firstOrNull { it.slug == id }
+    val isEpisode = playable != null || listed != null
     return WatchKey(
         id = id,
         downloadId = null,
-        seriesSlug = playable?.hubSlug() ?: (series?.seriesSlug ?: detail.slug).takeIf { episode != null },
-        season = playable?.season ?: listed?.first ?: (series?.currentSeason ?: 1).takeIf { episode != null },
-        episode = episode,
-        title = detail.title,
+        seriesSlug = playable?.hubSlug() ?: (series?.seriesSlug ?: detail.slug).takeIf { isEpisode },
+        season = if (listed != null) series?.seasons?.firstOrNull { listed in it.episodes }?.number
+            else playable?.season?.takeIf { it >= 0 },
+        episode = listed?.number ?: playable?.episode?.takeIf { it >= 0 },
+        title = if (isEpisode) series?.seriesTitle?.takeIf(String::isNotBlank) ?: detail.title else detail.title,
         poster = detail.poster,
     )
 }
@@ -49,15 +35,28 @@ fun watchKeyFromDetail(detail: MovieDetail): WatchKey {
 fun watchKeyFromDownloadMetadata(metadata: JSONObject, requestId: String? = null): WatchKey {
     val storedSlug = metadata.nonBlankString("slug")
     val downloadId = requestId ?: metadata.nonBlankString("downloadId") ?: storedSlug
-    val id = storedSlug ?: downloadId.orEmpty()
-    val playable = CsIdentity.parseSafe(id)?.takeIf { it.isEpisode }
+    val stored = storedSlug?.let(CsIdentity::parseSafe)
+    val requested = downloadId?.let(CsIdentity::parseSafe)
+    val storedSeries = metadata.nonBlankString("seriesSlug")
     val episodeTag = episodePattern.matchEntire(metadata.optString("episode"))
-    val episode = playable?.episode ?: episodeTag?.groupValues?.get(2)?.toIntOrNull()
+    val legacyEpisode = metadata.optString("episodeNumber").toIntOrNull()?.takeIf { it >= 0 }
+        ?: episodeTag?.groupValues?.get(2)?.toIntOrNull()
+    val id = when {
+        stored?.isEpisode == true -> requireNotNull(storedSlug)
+        requested?.isEpisode == true && (storedSlug == null || storedSlug == requested.hubSlug()) -> requireNotNull(downloadId)
+        legacyEpisode != null && (stored == null || storedSeries == storedSlug) -> downloadId.orEmpty()
+        else -> storedSlug ?: downloadId.orEmpty()
+    }
+    val identity = CsIdentity.parseSafe(id)
+    val playable = identity?.takeIf { it.isEpisode }
+    val episode = if (identity != null) playable?.episode?.takeIf { it >= 0 } else legacyEpisode
+    val season = if (identity != null) playable?.season?.takeIf { it >= 0 } else
+        metadata.optString("season").toIntOrNull()?.takeIf { it >= 0 } ?: episodeTag?.groupValues?.get(1)?.toIntOrNull()
     return WatchKey(
         id = id,
         downloadId = downloadId,
-        seriesSlug = playable?.hubSlug() ?: metadata.nonBlankString("seriesSlug").takeIf { episode != null },
-        season = playable?.season ?: episodeTag?.groupValues?.get(1)?.toIntOrNull(),
+        seriesSlug = playable?.hubSlug() ?: storedSeries?.takeIf { episode != null && it != id },
+        season = season,
         episode = episode,
         title = metadata.nonBlankString("title").orEmpty(),
         poster = metadata.nonBlankString("poster"),
@@ -66,21 +65,31 @@ fun watchKeyFromDownloadMetadata(metadata: JSONObject, requestId: String? = null
 
 internal fun CsIdentity.hubSlug(): String = copy(season = 0, episode = 0, variant = "", isEpisode = false).slug()
 
-internal val WatchKey.lookupKeys: List<String> get() = listOfNotNull(id, downloadId, seriesSlug).distinct()
+internal val WatchKey.lookupKeys: List<String> get() = listOfNotNull(id, downloadId).distinct()
 
 internal fun WatchKey.legacyProgress(rows: List<WatchProgressEntity>): WatchProgressEntity? {
     val requestId = downloadId?.takeUnless { it == id } ?: return null
+    if (requestId != seriesSlug && CsIdentity.parseSafe(requestId) != null) return null
     return rows.firstOrNull { row ->
         row.id != id && row.episode == null && row.seriesSlug == null &&
-            (row.id == requestId || row.downloadId == requestId)
+            (row.id == requestId || row.downloadId == requestId && CsIdentity.parseSafe(row.id) == null)
     }
 }
 
 internal fun WatchKey.matchProgress(rows: List<WatchProgressEntity>): WatchProgressEntity? =
     rows.firstOrNull { it.id == id } ?: legacyProgress(rows)
 
-internal fun groupContinueWatching(rows: List<WatchProgressEntity>): List<WatchProgressEntity> =
-    rows.sortedByDescending { it.updatedAt }.distinctBy { it.seriesSlug ?: it.id }
+internal fun groupContinueWatching(rows: List<WatchProgressEntity>): List<WatchProgressEntity> {
+    val watched = rows.filter { it.hasValidPosition }
+    val series = watched.mapNotNull { it.seriesSlug }.toSet()
+    return watched.sortedWith(compareByDescending<WatchProgressEntity> { it.updatedAt }.thenBy { it.id })
+        .filterNot { it.seriesSlug == null && it.id in series }
+        .distinctBy { it.seriesSlug ?: it.id }
+        .filter { it.canResume }
+}
+
+internal val WatchProgressEntity.hasValidPosition: Boolean get() = positionMs > 0 && durationMs > 0
+internal val WatchProgressEntity.canResume: Boolean get() = !completed && hasValidPosition
 
 private val episodePattern = Regex("S([0-9]+)E([0-9]+)", RegexOption.IGNORE_CASE)
 

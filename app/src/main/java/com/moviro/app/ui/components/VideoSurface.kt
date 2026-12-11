@@ -75,10 +75,13 @@ internal fun PlaybackLifecycle(viewModel: PlayerViewModel, backgroundPlayback: B
     val activity = remember(context) { context.findActivity() }
     DisposableEffect(owner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) {
-                viewModel.onPlaybackHidden(inBackground = activity?.isFinishing == false)
-            } else if (event == Lifecycle.Event.ON_START) {
-                viewModel.onPlaybackVisible()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.saveProgress(force = true)
+                Lifecycle.Event.ON_STOP -> if (activity?.isChangingConfigurations != true) {
+                    viewModel.onPlaybackHidden(inBackground = activity?.isFinishing == false)
+                }
+                Lifecycle.Event.ON_START -> viewModel.onPlaybackVisible()
+                else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)

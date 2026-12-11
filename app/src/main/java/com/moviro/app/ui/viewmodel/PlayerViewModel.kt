@@ -29,6 +29,7 @@ import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.PlaybackSettings
 import com.moviro.app.data.download.OfflinePlayback
 import com.moviro.app.data.local.WatchKey
+import com.moviro.app.data.local.canResume
 import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
@@ -60,6 +61,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +110,7 @@ data class PlayerUiState(
     val contentId: String = "",
     val offlineKey: WatchKey? = null,
     val playWhenReady: Boolean = false,
+    @field:androidx.annotation.StringRes val progressError: Int? = null,
 )
 
 class PlayerViewModel(
@@ -162,15 +165,13 @@ class PlayerViewModel(
     private var lastPlaybackFailure: Int? = null
     private var resolveJob: Job? = null
     private var loadJob: Job? = null
-    private var progressJob: Job? = null
-    private var foregroundJob: Job? = null
-    private var resumePositionMs: Long = 0L
-    private var resumeApplied = false
+    private data class MediaStart(val positionMs: Long, val shouldPlay: Boolean)
+    private var pendingStart: MediaStart? = null
+    private var replayRequested = false
     private var playAfterPrepare = true
-    private var lastSaveAt = 0L
     private var stoppedForLifecycle = false
 
-    private var watchKey: WatchKey? = null
+    private var history: PlaybackHistory? = null
     private val subtitleSearch = SubtitleSearchSession(
         viewModelScope, repository::searchSubtitles,
         { hit -> repository.downloadSubtitle(hit).also { it.validateForPlayback() } },
@@ -180,6 +181,7 @@ class PlayerViewModel(
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (player.playbackState != playbackState) return
             val buffering = playbackState == Player.STATE_BUFFERING
             _state.value = _state.value.copy(
                 buffering = buffering,
@@ -208,17 +210,9 @@ class PlayerViewModel(
                     return
                 }
                 lastPlaybackFailure = null
-                val duration = player.duration.takeIf { it > 0 } ?: _state.value.durationMs
-                if (!resumeApplied) {
-                    resumeApplied = true
-                    if (resumePositionMs > 0 && duration > 0 &&
-                        resumePositionMs < duration
-                    ) {
-                        player.seekTo(resumePositionMs)
-                    }
-                }
+                startPreparedMedia()
                 _state.value = _state.value.copy(
-                    durationMs = duration,
+                    durationMs = player.duration.takeIf { it > 0 } ?: _state.value.durationMs,
                     positionMs = player.currentPosition,
                 )
             }
@@ -230,11 +224,17 @@ class PlayerViewModel(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.value = _state.value.copy(isPlaying = isPlaying)
-            if (isPlaying) connectBackgroundSession()
+            if (isPlaying && player.isPlaying) {
+                history?.playing()
+                connectBackgroundSession()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            _state.value = _state.value.copy(playWhenReady = playWhenReady)
+            _state.value = _state.value.copy(playWhenReady = pendingStart?.shouldPlay ?: playWhenReady)
+            if (history?.isPrepared == true && !stoppedForLifecycle && player.playerError == null) {
+                playAfterPrepare = playWhenReady
+            }
             if (!playWhenReady) saveProgress(force = true)
         }
 
@@ -270,8 +270,6 @@ class PlayerViewModel(
             rejectedUrls += failed.url
             failed.candidateUrl?.let { rejectedUrls += it }
             fallbackCount++
-            resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
-            playAfterPrepare = player.playWhenReady
             resolveAndPlay(current.sourceIndex, preserveFallback = true)
         } else {
             backgroundSession.release()
@@ -293,11 +291,14 @@ class PlayerViewModel(
         rollbackSubtitleAttachment()
         backgroundSession.release()
         loadJob?.cancel()
+        saveProgress(force = true)
+        clearPreparedMedia()
+        _state.value = _state.value.copy(loadingDetail = true, error = null, resolved = null)
         loadJob = viewModelScope.launch {
             try {
                 val download = repository.prepareDownload(slug)
                 val key = download.key
-                val resume = readSavedProgress(key)?.takeUnless { it.completed }?.positionMs ?: 0L
+                if (history?.key != key) loadHistory(key)
                 val saved = if (offlinePlayback == null) validatedSavedSubtitle(download) else null
                 playbackVisible.first { it }
                 offlinePlayback = download
@@ -310,10 +311,7 @@ class PlayerViewModel(
                     resolved = ResolvedStream("Offline", download.item.localConfiguration?.uri.toString(),
                         download.item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
                 resetSourceTracks()
-                watchKey = key
-                resumeApplied = false
-                resumePositionMs = 0L
-                prepareMedia(resume, playAfterPrepare)
+                prepareMedia(history?.checkpointMs ?: 0L, playAfterPrepare)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -342,26 +340,20 @@ class PlayerViewModel(
     private fun load(index: Int, episodeSlug: String = currentSlug, forceRefresh: Boolean = false) {
         subtitleSearch.close()
         loadJob?.cancel()
-        progressJob?.cancel()
+        resolveJob?.cancel()
         _state.value = _state.value.copy(loadingDetail = true, error = null)
         loadJob = viewModelScope.launch {
             try {
                 val detail = repository.playableDetail(repository.detail(episodeSlug, forceRefresh))
                 ensureActive()
                 val key = watchKeyFromDetail(detail)
-                watchKey = key
-                lastSaveAt = 0L
+                if (history?.key != key) loadHistory(key)
                 _state.value = _state.value.copy(
                     loadingDetail = false,
                     detail = detail, title = detail.title,
                     contentId = key.id,
                     durationMs = detail.durationMs ?: 0L,
                 )
-                // Resolve the essential source while Room independently loads optional resume metadata.
-                resumePositionMs = 0L
-                progressJob = viewModelScope.launch {
-                    resumePositionMs = readSavedProgress(key)?.takeUnless { it.completed }?.positionMs ?: 0L
-                }
                 if (detail.sources.isEmpty()) {
                     _state.value = _state.value.copy(
                         error = R.string.no_stream_providers,
@@ -394,16 +386,14 @@ class PlayerViewModel(
             lastPlaybackFailure = null
         }
         val retainCandidates = candidate != null || (preserveFallback && index == _state.value.sourceIndex)
+        saveProgress(force = true)
         backgroundSession.release()
         resolveJob?.cancel()
         subtitleSearch.close()
         rollbackSubtitleAttachment()
         playbackSources = null
-        resumeApplied = false
-        player.pause()
-        player.stop()
+        clearPreparedMedia()
         resetSourceTracks()
-        player.clearMediaItems()
         _state.value = _state.value.copy(
             sourceIndex = index,
             resolving = true,
@@ -425,7 +415,6 @@ class PlayerViewModel(
                     excludedUrls = rejectedUrls.toSet(), candidate = candidate, preferredVideoHeight = desiredHeight,
                 )
                 val resolved = repository.resolve(detail, source)
-                progressJob?.join()
                 playbackVisible.first { it }
                 if (!isActive) return@launch
                 _state.value = _state.value.copy(resolving = false, resolved = resolved,
@@ -494,7 +483,15 @@ class PlayerViewModel(
             }
             listOf(primary) + audio
         }
-        prepareMedia(resumePositionMs, playAfterPrepare)
+        prepareMedia(history?.checkpointMs ?: 0L, playAfterPrepare)
+    }
+
+    private fun clearPreparedMedia() {
+        pendingStart = null
+        history?.preparing()
+        player.pause()
+        player.stop()
+        player.clearMediaItems()
     }
 
     private fun prepareMedia(positionMs: Long, shouldPlay: Boolean) {
@@ -505,13 +502,31 @@ class PlayerViewModel(
         }
         val sources = checkNotNull(playbackSources).invoke() + listOfNotNull(extra?.mediaSource())
         val mediaSource = if (live && sources.size == 1) sources.single() else MergingMediaSource(*sources.toTypedArray())
-        player.setMediaSource(mediaSource, positionMs.coerceAtLeast(0))
-        player.prepare()
-        player.playWhenReady = shouldPlay && !stoppedForLifecycle
+        saveProgress(force = true)
+        history?.preparing()
+        playAfterPrepare = shouldPlay
+        pendingStart = MediaStart(positionMs, shouldPlay)
         _state.value = _state.value.copy(
             buffering = true,
             positionMs = positionMs,
+            playWhenReady = shouldPlay,
         )
+        player.pause()
+        player.setMediaSource(mediaSource)
+        player.prepare()
+    }
+
+    private fun startPreparedMedia() {
+        val start = pendingStart ?: return
+        pendingStart = null
+        replayRequested = false
+        val seekable = _state.value.resolved?.isLive != true && player.isCurrentMediaItemSeekable
+        val position = if (seekable) resumeSeekPosition(start.positionMs, player.duration) else player.currentPosition
+        if (seekable) history?.ready(position)
+        else if (start.positionMs > 0) _state.value = _state.value.copy(progressError = R.string.progress_unavailable)
+        if (seekable && position != player.currentPosition) player.seekTo(position)
+        player.playWhenReady = start.shouldPlay && !stoppedForLifecycle
+        _state.value = _state.value.copy(playWhenReady = player.playWhenReady)
     }
 
     private fun updateTracks(tracks: Tracks) {
@@ -588,7 +603,7 @@ class PlayerViewModel(
             while (isActive) {
                 val state = _state.value
                 if (state.resolved != null) {
-                    val position = player.currentPosition.coerceAtLeast(0)
+                    val position = (pendingStart?.positionMs ?: player.currentPosition).coerceAtLeast(0)
                     val duration = player.duration.takeIf { it > 0 } ?: state.durationMs
                     _state.value = state.copy(
                         positionMs = position,
@@ -596,10 +611,12 @@ class PlayerViewModel(
                         isPlaying = player.isPlaying,
                         buffering = player.playbackState == Player.STATE_BUFFERING,
                     )
-                    saveTick++
-                    if (saveTick >= 4 && player.isPlaying) { // every ~2s
-                        saveTick = 0
-                        saveProgress()
+                    if (player.isPlaying && player.playerError == null) {
+                        saveTick++
+                        if (saveTick >= 4) {
+                            saveTick = 0
+                            saveProgress()
+                        } else history?.capture(position, player.duration, ended = false, write = false)
                     }
                 }
                 delay(500)
@@ -608,38 +625,49 @@ class PlayerViewModel(
     }
 
     fun saveProgress(force: Boolean = false) {
-        val key = watchKey ?: return
-        if (!resumeApplied || stoppedForLifecycle) return
-        val position = player.currentPosition
-        val duration = if (player.duration > 0) player.duration else _state.value.durationMs
-        if (duration <= 0) return
-        if (!force && position < 2_000) return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastSaveAt < 1_500) return
-        lastSaveAt = now
-        val safePosition = if (player.playbackState == Player.STATE_ENDED) duration else position
+        val playback = history ?: return
+        val playbackState = player.playbackState
+        if (stoppedForLifecycle || _state.value.error != null || player.playerError != null || playbackState == Player.STATE_IDLE) return
+        if (!force && !player.isPlaying) return
+        val sample = playback.capture(player.currentPosition, player.duration, playbackState == Player.STATE_ENDED) ?: return
+        val watchedAt = repository.watchEventTime()
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                repository.saveProgress(key, safePosition, duration, now)
+                repository.saveProgress(sample.key, sample.positionMs, sample.durationMs, watchedAt)
+                viewModelScope.launch {
+                    if (history === playback && playback.isLatest(sample)) _state.value = _state.value.copy(progressError = null)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+                viewModelScope.launch {
+                    if (playback.writeFailed(sample) && history === playback) {
+                        _state.value = _state.value.copy(progressError = R.string.progress_save_failed)
+                    }
+                }
             }
         }
     }
 
-    private suspend fun readSavedProgress(key: WatchKey) = try {
-        repository.getProgress(key)
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (error: Exception) {
-        DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
-        null
+    private suspend fun loadHistory(key: WatchKey) {
+        try {
+            val saved = repository.getProgress(key)
+            currentCoroutineContext().ensureActive()
+            val position = saved?.takeIf { !replayRequested && it.canResume }?.positionMs ?: 0L
+            history = PlaybackHistory(key, position, canWrite = true)
+            _state.value = _state.value.copy(progressError = null)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+            history = PlaybackHistory(key, 0L, canWrite = false)
+            _state.value = _state.value.copy(progressError = R.string.progress_unavailable)
+        }
     }
 
     fun onPlaybackHidden(inBackground: Boolean) {
-        foregroundJob?.cancel()
         playbackVisible.value = false
         if (inBackground && playbackSettings().backgroundPlayback && backgroundSession.ongoing &&
             player.playWhenReady && player.playbackState in setOf(Player.STATE_READY, Player.STATE_BUFFERING)
@@ -650,22 +678,19 @@ class PlayerViewModel(
         backgroundSession.release()
         if (stoppedForLifecycle) return
         val current = _state.value
-        resumeOnStart = player.playWhenReady ||
-            (current.started && (current.loadingDetail || current.resolving) && playAfterPrepare)
+        resumeOnStart = pendingStart?.shouldPlay ?: (player.playWhenReady ||
+            (current.started && (current.loadingDetail || current.resolving) && playAfterPrepare))
         saveProgress(force = true)
         stoppedForLifecycle = true
         player.pause()
     }
 
     fun onPlaybackVisible() {
-        if (foregroundJob?.isActive == true) return
-        foregroundJob = viewModelScope.launch {
-            syncProgressOnStart()
-            playbackVisible.value = true
-            if (resumeOnStart && player.currentMediaItem != null) player.play()
-            resumeOnStart = false
-            connectBackgroundSession()
-        }
+        stoppedForLifecycle = false
+        playbackVisible.value = true
+        if (resumeOnStart && pendingStart == null && player.currentMediaItem != null) player.play()
+        resumeOnStart = false
+        connectBackgroundSession()
     }
 
     private fun connectBackgroundSession() {
@@ -699,20 +724,13 @@ class PlayerViewModel(
         backgroundSession.release()
     }
 
-    private suspend fun syncProgressOnStart() {
-        if (!stoppedForLifecycle) return
-        val key = watchKey
-        val position = player.currentPosition
-        val saved = if (key != null && resumeApplied && !player.playWhenReady) readSavedProgress(key) else null
-        if (saved != null && saved.updatedAt > lastSaveAt && watchKey == key && resumeApplied &&
-            !player.playWhenReady && player.currentPosition == position) {
-            seekTo(saved.positionMs)
-            lastSaveAt = saved.updatedAt
-        }
-        stoppedForLifecycle = false
-    }
-
     fun togglePlay() {
+        pendingStart?.let { pending ->
+            playAfterPrepare = !pending.shouldPlay
+            pendingStart = pending.copy(shouldPlay = playAfterPrepare)
+            _state.value = _state.value.copy(playWhenReady = playAfterPrepare)
+            return
+        }
         if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0)
             player.play()
@@ -724,8 +742,26 @@ class PlayerViewModel(
         }
     }
 
+    internal fun replayFromBeginning() {
+        saveProgress(force = true)
+        replayRequested = true
+        playAfterPrepare = true
+        history?.rewind()
+        if (pendingStart != null) {
+            pendingStart = MediaStart(0L, shouldPlay = true)
+            _state.value = _state.value.copy(playWhenReady = true, positionMs = 0L)
+        } else if (player.currentMediaItem != null && player.playerError == null && player.isCurrentMediaItemSeekable) {
+            replayRequested = false
+            player.seekTo(0L)
+            player.play()
+        } else if (_state.value.error != null || player.currentMediaItem != null) retry()
+    }
+
     fun seekTo(positionMs: Long) {
-        player.seekTo(positionMs.coerceIn(0, player.duration.coerceAtLeast(0)))
+        if (pendingStart != null || player.duration <= 0) return
+        val position = positionMs.coerceIn(0, player.duration)
+        history?.seeked(position)
+        player.seekTo(position)
     }
 
     fun seekBy(deltaMs: Long) {
@@ -745,29 +781,20 @@ class PlayerViewModel(
             return
         }
         if (index == _state.value.sourceIndex && _state.value.resolved != null) return
-        resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
-        playAfterPrepare = player.playWhenReady
         resolveAndPlay(index)
     }
 
     fun selectCandidate(candidate: StreamCandidate) {
         manualQuality = true
         manualVideoHeight = candidate.quality.takeIf { it > 0 }
-        resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
-        playAfterPrepare = player.playWhenReady
         resolveAndPlay(_state.value.sourceIndex, candidate = candidate)
     }
 
     fun retry() {
-        if (offline) { playAfterPrepare = player.playWhenReady; loadOffline(); return }
+        if (offline) { loadOffline(); return }
         repository.invalidateStreamResolution()
         if (_state.value.detail?.sources.isNullOrEmpty()) load(_state.value.sourceIndex, forceRefresh = true)
-        else {
-            if (player.currentMediaItem != null) {
-                resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, true)
-            }
-            resolveAndPlay(_state.value.sourceIndex)
-        }
+        else resolveAndPlay(_state.value.sourceIndex)
     }
 
     fun selectQuality(height: Int?) {
@@ -797,7 +824,7 @@ class PlayerViewModel(
         val download = offlinePlayback
         val query = download?.subtitleQuery ?: OnlineSubtitleQuery(
             title = (detail?.series?.seriesTitle?.takeIf(String::isNotBlank) ?: current.title).take(OnlineSubtitleQuery.MAX_TITLE_LENGTH),
-            year = detail?.year?.toIntOrNull(), season = watchKey?.season, episode = watchKey?.episode,
+            year = detail?.year?.toIntOrNull(), season = history?.key?.season, episode = history?.key?.episode,
         )
         val identity = download?.subtitleIdentity ?: detail?.slug ?: currentSlug
         subtitleSearch.open(subtitleContentId(), query.copy(languageCode = streamDefaults.subtitleLanguage?.code), identity)
@@ -825,8 +852,8 @@ class PlayerViewModel(
             val window = timeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
             if (window.firstPeriodIndex != window.lastPeriodIndex) return false
         }
-        val position = player.currentPosition
-        val keepPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+        val position = pendingStart?.positionMs ?: player.currentPosition
+        val keepPlaying = pendingStart?.shouldPlay ?: (player.playWhenReady && player.playbackState != Player.STATE_ENDED)
         val previous = SubtitleAttachment(onlineSubtitle, manualSubtitle, save = offline)
         return try {
             onlineSubtitle = subtitle
@@ -852,8 +879,8 @@ class PlayerViewModel(
     }
 
     private fun restoreSubtitleSource(
-        position: Long = player.currentPosition,
-        shouldPlay: Boolean = player.playWhenReady,
+        position: Long = pendingStart?.positionMs ?: player.currentPosition,
+        shouldPlay: Boolean = pendingStart?.shouldPlay ?: playAfterPrepare,
     ): Boolean {
         if (subtitleAttachment == null) return false
         if (playbackSources == null) return false
@@ -909,19 +936,18 @@ class PlayerViewModel(
         if (offline || episodeSlug == _state.value.contentId && _state.value.started) return
         if (!_state.value.started) streamDefaults = playbackSettings()
         saveProgress(force = true)
-        watchKey = null
-        resumeApplied = false
+        history = null
+        replayRequested = false
         currentSlug = episodeSlug
         subtitleSearch.close()
         onlineSubtitle = null
         manualSubtitle = null
         subtitleAttachment = null
         playbackSources = null
+        loadJob?.cancel()
         resolveJob?.cancel()
         backgroundSession.release()
-        player.stop()
-        player.clearMediaItems()
-        resumePositionMs = com.moviro.app.ui.player.playbackSwitchPosition(player.currentPosition, false)
+        clearPreparedMedia()
         playAfterPrepare = true
         _state.value = PlayerUiState(started = true, speed = _state.value.speed, resizeMode = _state.value.resizeMode, contentId = episodeSlug)
         load(0, episodeSlug)

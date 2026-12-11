@@ -33,6 +33,8 @@ import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.core.DiagnosticLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.download.OfflineDownloads
 import com.moviro.app.data.local.WatchKey
@@ -142,10 +144,16 @@ internal fun DownloadList(
                 }
                 items(rows, key = { "download:${it.id}" }) { row ->
                     val key = row.watchKey
-                    val progress = if (key != null && repository != null) {
-                        remember(repository, key) { repository.observeProgress(key) }.collectAsStateWithLifecycle(initialValue = null).value
-                    } else null
-                    DownloadTile(row, paused, progress, onPause = { onPause(row.id) }, onResume = { onResume(row.id) },
+                    val (progress, progressUnavailable) = if (key != null && repository != null) {
+                        remember(repository, key) {
+                            repository.observeProgress(key).map { it to false }.catch { error ->
+                                if (error is CancellationException || error !is Exception) throw error
+                                DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
+                                emit(null to true)
+                            }
+                        }.collectAsStateWithLifecycle(initialValue = null to false).value
+                    } else null to false
+                    DownloadTile(row, paused, progress, progressUnavailable, onPause = { onPause(row.id) }, onResume = { onResume(row.id) },
                         onDelete = { removeId = row.id }, onRetry = { onRetry(key?.id ?: row.id) }, onPlay = { onPlay(row.id) })
                 }
             }
@@ -164,7 +172,7 @@ internal fun DownloadList(
 }
 
 @Composable
-private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, progress: WatchProgressEntity?, onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit, onPlay: () -> Unit) {
+private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, progress: WatchProgressEntity?, progressUnavailable: Boolean, onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit, onPlay: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val canPause = row.state == Download.STATE_DOWNLOADING || row.state == Download.STATE_QUEUED || row.state == Download.STATE_RESTARTING
     val pending = canPause || row.state == Download.STATE_STOPPED
@@ -193,7 +201,7 @@ private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, progress: Watch
     val size = if (row.length > 0) stringResource(R.string.watch_progress, downloaded, Formatter.formatShortFileSize(formatContext, row.length)) else downloaded
     val season = row.watchKey?.season
     val episodeNumber = row.watchKey?.episode
-    val episode = if (season != null && episodeNumber != null) stringResource(R.string.season_episode, season, episodeNumber) else row.episode
+    val episode = watchEpisodeLabel(season, episodeNumber).ifBlank { row.episode.orEmpty() }
     Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
@@ -211,6 +219,8 @@ private fun DownloadTile(row: DownloadRow, queuePaused: Boolean, progress: Watch
                 stringResource(R.string.last_watched, formatMediaTime(progress.positionMs), formatMediaTime(progress.durationMs)),
                 color = TextSecondary, style = MaterialTheme.typography.bodyMedium,
             )
+            if (progressUnavailable) Text(stringResource(R.string.progress_unavailable),
+                color = colors.error, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(size, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
                 if (row.percent >= 0 && pending) Text(stringResource(R.string.download_percent, row.percent.toInt().coerceIn(0, 100)),

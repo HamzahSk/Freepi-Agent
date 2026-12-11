@@ -8,6 +8,7 @@ import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.local.WatchProgressEntity
+import com.moviro.app.data.local.watchTarget
 import com.moviro.app.data.model.MovieDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -26,7 +27,10 @@ data class DetailUiState(
     val progress: WatchProgressEntity? = null,
     val loadingProgress: Boolean = false,
     @field:androidx.annotation.StringRes val progressError: Int? = null,
-)
+) {
+    internal val target get() = detail?.takeUnless { loadingProgress || (progressError != null && progress == null) }
+        ?.watchTarget(progress)
+}
 
 class DetailViewModel(
     private val repository: MovieRepository,
@@ -50,7 +54,7 @@ class DetailViewModel(
 
     fun load(forceRefresh: Boolean = false) {
         loadJob?.cancel()
-        _state.value = _state.value.copy(loading = _state.value.detail == null, error = null)
+        _state.value = _state.value.copy(loading = _state.value.detail == null, loadingProgress = true, error = null)
         loadJob = viewModelScope.launch {
             try {
                 val detail = repository.detail(slug, forceRefresh)
@@ -58,7 +62,7 @@ class DetailViewModel(
                 _state.value = DetailUiState(loading = false, detail = detail, loadingProgress = true)
                 try {
                     repository.observeProgress(detail).collect { progress ->
-                        _state.value = _state.value.copy(progress = progress, loadingProgress = false)
+                        _state.value = _state.value.copy(progress = progress, loadingProgress = false, progressError = null)
                     }
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -69,7 +73,7 @@ class DetailViewModel(
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 ensureActive()
-                _state.value = _state.value.copy(loading = false, error = error.userMessage())
+                _state.value = _state.value.copy(loading = false, loadingProgress = false, error = error.userMessage())
             }
         }
     }
@@ -86,13 +90,13 @@ class DetailViewModel(
     }
 
     fun removeFromHistory() {
-        val progress = _state.value.progress ?: return
+        val detail = _state.value.detail ?: return
         viewModelScope.launch {
-            try { repository.markUnwatched(progress.id) }
+            try { repository.markUnwatched(detail) }
             catch (error: Exception) {
                 if (error is CancellationException) throw error
                 DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
-                _state.value = _state.value.copy(progressError = R.string.progress_unavailable)
+                _state.value = _state.value.copy(progressError = R.string.progress_remove_failed)
             }
         }
     }

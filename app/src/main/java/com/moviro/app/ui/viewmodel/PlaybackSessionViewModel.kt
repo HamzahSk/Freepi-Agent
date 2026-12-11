@@ -36,7 +36,10 @@ internal class PlaybackSessionViewModel(
         episodeSlug: String? = null,
         sourceIndex: Int? = null,
     ): PlayerViewModel {
-        val existing = _active.value?.takeIf { it.page == page || it.returnPage == page }
+        val existing = _active.value?.takeIf {
+            it.page == page || it.returnPage == page ||
+                (page is PlaybackPage.Detail && it.page is PlaybackPage.Detail && it.player.state.value.contentId == episodeSlug)
+        }
         if (existing != null) {
             _active.value = existing.copy(presentation = presentation)
             if (episodeSlug != null) existing.player.openEpisode(episodeSlug)
@@ -63,10 +66,16 @@ internal class PlaybackSessionViewModel(
 
     fun showFullscreen() = updatePresentation { it.fullscreen() }
 
-    fun minimize() = updatePresentation { PlaybackPresentation.Mini }
+    fun minimize() {
+        _active.value?.player?.saveProgress(force = true)
+        updatePresentation { PlaybackPresentation.Mini }
+    }
 
-    fun destinationChanged(destinationId: String, fullscreen: Boolean) = updatePresentation {
-        it.atDestination(destinationId, fullscreen)
+    fun destinationChanged(destinationId: String, fullscreen: Boolean) {
+        val current = _active.value ?: return
+        val next = current.presentation.atDestination(destinationId, fullscreen)
+        if (next == PlaybackPresentation.Mini && next != current.presentation) current.player.saveProgress(force = true)
+        _active.value = current.copy(presentation = next)
     }
 
     private inline fun updatePresentation(transform: (PlaybackPresentation) -> PlaybackPresentation) {
@@ -75,6 +84,7 @@ internal class PlaybackSessionViewModel(
     }
 
     fun close() {
+        _active.value?.player?.saveProgress(force = true)
         val store = playerStore
         playerStore = null
         _active.value = null

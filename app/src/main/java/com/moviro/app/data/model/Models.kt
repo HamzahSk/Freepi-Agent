@@ -125,7 +125,7 @@ data class SeriesEpisode(
 
 /** One season (episodes in wave order). */
 data class SeriesSeason(
-    val number: Int,
+    val number: Int?,
     val episodes: List<SeriesEpisode>,
 )
 
@@ -142,6 +142,7 @@ data class SeriesInfo(
     val seriesSlug: String? = null,
     val seriesTitle: String? = null,
     val seasons: List<SeriesSeason> = emptyList(),
+    val hasUnidentifiedEpisodes: Boolean = false,
 ) {
     val episodes: List<SeriesEpisode> get() = seasons.flatMap { it.episodes }
 }

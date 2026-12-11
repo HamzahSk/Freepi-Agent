@@ -149,6 +149,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     var showSubtitles by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
     var resizeNotice by remember { mutableStateOf(false) }
+    LaunchedEffect(state.progressError) { if (state.progressError != null) controls = controls.interact() }
     val pipAvailable = remember(activity) { canEnterPip(activity) }
     var inPip by remember(activity) { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     LaunchedEffect(state.resizeMode, resizeNotice) { if (resizeNotice) { delay(1500); resizeNotice = false } }
@@ -369,7 +370,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    state.audioWarning?.let { warning ->
+                    (state.progressError ?: state.audioWarning)?.let { warning ->
                         Text(stringResource(warning), color = CinemaText, style = MaterialTheme.typography.bodySmall,
                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = Space.sm))
                     }
@@ -506,7 +507,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         val options = detail?.series?.seasons.orEmpty().flatMap { season ->
             season.episodes.map { episode -> Triple(episode.slug, season.number, episode) }
         }.map { (slug, season, episode) ->
-            val position = stringResource(R.string.season_episode, season, episode.number)
+            val position = watchEpisodeLabel(season, episode.number)
             slug to listOf(position, episode.title).filter(String::isNotBlank).joinToString(" · ")
         }
         OptionDialog(stringResource(R.string.episodes), options, detail?.slug.orEmpty(), onSelect = {

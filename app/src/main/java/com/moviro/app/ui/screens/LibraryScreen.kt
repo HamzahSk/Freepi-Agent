@@ -43,6 +43,7 @@ fun LibraryScreen(
     onRemoveHistory: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onContinue: (WatchProgressEntity) -> Unit = { onOpen(it.id) },
 ) {
     var tab by rememberSaveable { mutableStateOf(LibraryTab.Favorites) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -60,6 +61,10 @@ fun LibraryScreen(
                 modifier = Modifier.padding(Space.gutter))
             LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 items(LibraryTab.entries) { option -> ChipLabel(stringResource(option.label), selected = option == tab, onClick = { tab = option }) }
+            }
+            if (tab != LibraryTab.Favorites) state.progressError?.let { error ->
+                Text(stringResource(error), Modifier.padding(horizontal = Space.gutter, vertical = Space.sm),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             if (tab != LibraryTab.Favorites && state.history.isNotEmpty()) {
                 TextButton(onClick = { confirmClear = true }, modifier = Modifier.align(Alignment.End).padding(end = Space.gutter)) {
@@ -80,9 +85,9 @@ fun LibraryScreen(
                         })
                     }
                 }
-                LibraryTab.Continue -> ProgressList(state.continueWatching, R.string.history_progress_empty, onOpen, onRemoveHistory)
-                LibraryTab.History -> ProgressList(state.history, R.string.history_empty, onOpen, onRemoveHistory)
-                LibraryTab.Completed -> ProgressList(state.completed, R.string.history_completed_empty, onOpen, onRemoveHistory)
+                LibraryTab.Continue -> ProgressList(state.continueWatching, R.string.history_progress_empty, onContinue, onRemoveHistory)
+                LibraryTab.History -> ProgressList(state.history, R.string.history_empty, { onOpen(it.id) }, onRemoveHistory)
+                LibraryTab.Completed -> ProgressList(state.completed, R.string.history_completed_empty, { onOpen(it.id) }, onRemoveHistory)
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = Space.gutter))
@@ -97,7 +102,7 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, onOpen: (String) -> Unit, onRemove: (String) -> Unit) {
+private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, onOpen: (WatchProgressEntity) -> Unit, onRemove: (String) -> Unit) {
     if (entries.isEmpty()) {
         EmptyState(stringResource(emptyMessage), icon = Icons.Filled.History)
         return
@@ -106,7 +111,7 @@ private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, 
         items(entries, key = { it.id }) { entry ->
             val colors = MaterialTheme.colorScheme
             val progress = if (entry.durationMs > 0) (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f) else 0f
-            Surface(onClick = { onOpen(entry.id) }, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
+            Surface(onClick = { onOpen(entry) }, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
                 Row(Modifier.fillMaxWidth().padding(Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(58.dp).aspectRatio(PosterRatio), contentAlignment = Alignment.Center) {
                         PosterImage(entry.poster, Modifier.matchParentSize())
@@ -114,7 +119,9 @@ private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, 
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (entry.season != null && entry.episode != null) Text(stringResource(R.string.season_episode, entry.season, entry.episode), color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                        watchEpisodeLabel(entry.season, entry.episode).takeIf(String::isNotEmpty)?.let {
+                            Text(it, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                        }
                         if (entry.completed) StatusTag(stringResource(R.string.history_completed), colors.secondaryContainer, colors.onSecondaryContainer)
                         else {
                             Text(stringResource(R.string.watch_progress, formatMediaTime(entry.positionMs), formatMediaTime(entry.durationMs)),

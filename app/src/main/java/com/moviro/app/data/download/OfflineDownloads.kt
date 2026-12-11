@@ -124,8 +124,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
             active.values.filter { current -> downloads.value.none { it.request.id == current.request.id } }
     }
 
-    fun findForPlayback(detail: MovieDetail, entries: List<Download>): Download? {
-        val playableId = watchKeyFromDetail(detail).id
+    fun findForPlayback(playableId: String, entries: List<Download>): Download? {
         return entries.firstOrNull { download ->
             val metadata = runCatching { JSONObject(String(download.request.data, Charsets.UTF_8)) }.getOrNull()
             val id = metadata?.let { watchKeyFromDownloadMetadata(it, download.request.id).id } ?: download.request.id
@@ -163,10 +162,11 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
         // Validate finite, non-DRM HLS even if enqueue is called outside the selection dialog.
         if (stream.mimeType != "video/mp4") require(downloadChoices(http, stream).size == 1) { "Choose one HLS variant first" }
         val key = watchKeyFromDetail(detail)
-        val episode = key.episode?.let { String.format(Locale.ROOT, "S%02dE%02d", key.season, it) }.orEmpty()
+        val episode = if (key.season != null && key.episode != null) String.format(Locale.ROOT, "S%02dE%02d", key.season, key.episode) else ""
         val metadata = JSONObject().put("poster", key.poster).put("slug", key.id).put("title", key.title)
             .put("headers", JSONObject(stream.headers)).put("quality", stream.label).put("episode", episode)
             .put("seriesSlug", key.seriesSlug).put("year", detail.year).put("seriesTitle", detail.series?.seriesTitle)
+            .put("season", key.season).put("episodeNumber", key.episode)
         val request = DownloadRequest.Builder(key.id, Uri.parse(stream.url)).setMimeType(stream.mimeType).setData(metadata.toString().toByteArray()).build()
         val previous = snapshot().firstOrNull { it.request.id == request.id }
         require(previous == null || previous.request.uri == request.uri) { "Delete the existing download before changing its server or quality" }

@@ -66,6 +66,12 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Lanjut menonton membuka film atau episode terakhir pada posisi tersimpan.
+  Detail menandai episode dan musim terkait; memilih episode lain memakai
+  progres episode itu, dan episode selesai dapat ditonton ulang. Episode yang
+  sudah tidak tersedia tidak dialihkan diam-diam ke episode pertama.
+- Progres online dan unduhan untuk episode yang sama tetap sinkron saat berganti
+  server atau keluar dari player. Menghapus progres serial tidak menghapus unduhan.
 - Katalog beranda dan rekomendasi tidak lagi mengulang judul yang mengarah ke
   rute yang sama. Ini mencegah benturan key saat daftar diukur tanpa menyatukan
   judul berbeda yang kebetulan bernama sama. Episode dengan rute sama muncul

@@ -15,6 +15,17 @@ class WatchGroupingTest {
         assertEquals(listOf(previousEpisode, otherSeries, movie, latestEpisode), history)
     }
 
+    @Test fun aCompletedLatestEpisodeDoesNotBringBackAnOlderUnfinishedEpisode() {
+        val previous = row("episode-1", 100, "series", episode = 1)
+        val completed = row("episode-5", 200, "series", episode = 5).copy(completed = true)
+        val legacy = row("series", 300)
+        val zero = row("episode-8", 400, "series", episode = 8).copy(positionMs = 0)
+        val movie = row("movie", 250)
+
+        assertEquals(listOf(movie), groupContinueWatching(listOf(previous, completed, zero, movie, legacy)))
+        assertEquals(listOf(movie, previous), groupContinueWatching(listOf(previous, zero, movie, legacy)))
+    }
+
     private fun row(id: String, at: Long, series: String? = null, episode: Int? = null) = WatchProgressEntity(
         id = id, downloadId = null, seriesSlug = series, season = if (episode != null) 1 else null, episode = episode,
         title = id, poster = null, positionMs = 12_000, durationMs = 60_000, completed = false, updatedAt = at,

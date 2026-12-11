@@ -1,18 +1,17 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: eb92fcc0284df44d429d09095b2077f3e6ceb604680c5627b4640f6e329a33f1
-Session ID: 01a26369-41c3-7410-afde-3a27cd854520
-Resume tag: <codex: 01a26369-41c3-7410-afde-3a27cd854520>
+Prompt hash: f0e45004d2fa0fcb42300e448296c0704a5bf00e5b9834ff493147651486f9ce
+Session ID: 01a263e5-42a8-7d82-8453-9cd3a77bfdbf
+Resume tag: <codex: 01a263e5-42a8-7d82-8453-9cd3a77bfdbf>
 Last status: completed
 
 Final Codex response:
-**Perubahan**
-- Pengaturan ekstensi kini memakai alur **repositori → sumber**, dengan pencarian nama dan filter gabungan bahasa berbendera, kategori, dan status. Pemasangan dan pembaruan memverifikasi bundle `.cs3`; penghapusan menonaktifkan sumber tanpa menghapus unduhan, favorit, atau riwayat.
-- Sinkronisasi di detail hanya memperbarui repositori itu. Refresh Beranda menyinkronkan semua repositori sebelum memuat ulang satu katalog aktif. Filter bahasa tersimpan, dan kegagalan parsial tidak membuang snapshot yang masih valid.
-- Pemilih subtitle mendukung ISO 639-1 dan varian BCP 47 yang tersedia di perangkat. Preferensi `id` dan `en` tetap terbaca; hasil pencarian online bergantung pada bahasa yang didukung penyedia. Perubahan dicatat di `CHANGELOG.md:23`.
+**Lanjut menonton sudah diperbaiki.** Film kembali ke posisi tersimpan. Jika episode terakhir adalah S2 E5 pada 12:34, detail menandai S2 E5 dan tombol lanjut membukanya di 12:34. Memilih E2 tetap memakai progres E2. Episode selesai bisa ditonton ulang; episode yang hilang tidak diam-diam diganti dengan episode pertama.
+
+- Akar masalahnya: tombol utama, pemutar inline, dan kartu Lanjut menonton memakai aturan pemilihan yang berbeda. Saat ID episode tidak diteruskan, pemutar jatuh ke episode pertama. Aturannya kini disatukan di `app/src/main/java/com/moviro/app/data/local/WatchTarget.kt:29`.
+- Progres disimpan per film atau episode, dipakai bersama oleh pemutaran online dan unduhan untuk identitas yang sama, serta tidak ditimpa saat media masih dimuat. Room tetap versi 2 dengan migrasi 1→2; menghapus progres serial tidak menghapus unduhan. Perubahan dicatat di `CHANGELOG.md:69`.
 
 **Verifikasi**
-- `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest` lulus: 178 tes unit dan kedua APK debug berhasil dibangun. `:app:lintDebug` melaporkan 0 error.
-- Emulator API 36: 10 tes lulus, termasuk kontinuitas pemutaran. Dua tes UI juga lulus di masing-masing orientasi dengan skala teks 130%. Pengujian memakai fixture, bukan penyedia live.
-- `npm test --prefix tools/extension-integration` terblokir karena fixture `app/src/test/resources/extensions/REVISION` tidak ada. APK rilis menunggu job `build-apk`.
+- `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest` lulus: **193 uji unit**, APK debug dan APK instrumentasi berhasil dibangun. `lintDebug` juga lulus.
+- Uji Room, migrasi, Compose, dan lifecycle berhasil dikompilasi, tetapi belum dijalankan karena runner tidak memiliki perangkat atau emulator Android.

@@ -192,6 +192,33 @@ class CsCatalogTest {
         assertEquals(listOf("first", "alternate"), detail.sources.map { it.decodedUrl })
     }
 
+    @Test fun incompleteSeasonUsesADistinctReorderSafeKeyWithoutInventingEpisodeNumbers(): Unit = runBlocking {
+        var episodes = listOf(
+            Episode("one", "Explicit season", 1, 1),
+            Episode("unknown-season", "Unknown season", null, 1),
+            Episode("unknown-number", "Unknown number", 1, null),
+        )
+        val provider = object : MainAPI() {
+            override var name = "Fixture"
+            override suspend fun load(url: String) = TvSeriesLoadResponse("Series", url, name, TvType.TvSeries, episodes)
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val hub = CsIdentity(plugin, provider.name, "https://fixture.test/show").slug()
+        val before = requireNotNull(catalog.detail(hub).series)
+        val unknown = before.seasons.single { it.number == null }.episodes.single()
+        val known = before.seasons.single { it.number == 1 }.episodes.single()
+        assertNotEquals(known.slug, unknown.slug)
+        assertTrue(before.hasUnidentifiedEpisodes)
+        val episodeBefore = catalog.detail(unknown.slug)
+        assertEquals(null, episodeBefore.series?.currentSeason)
+        assertEquals(1, episodeBefore.series?.currentEpisode)
+
+        episodes = episodes.reversed()
+        assertEquals(before.episodes.map { it.slug }, catalog.detail(hub).series?.episodes?.map { it.slug })
+        assertEquals("unknown-season", catalog.detail(unknown.slug).sources.single().decodedUrl)
+        assertEquals("one", catalog.detail(known.slug).sources.single().decodedUrl)
+    }
+
     @Test fun moviesKeepZeroZeroAndOpaqueLoadLinksPayload(): Unit = runBlocking {
         val detail = catalog().detail(CsIdentity(plugin, "B", "https://example.com/movie").slug())
         assertEquals(0, detail.sources.single().season)

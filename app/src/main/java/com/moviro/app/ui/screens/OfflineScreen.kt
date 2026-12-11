@@ -39,8 +39,7 @@ internal fun OfflineScreen(
                 val season = state.offlineKey?.season
                 val episode = state.offlineKey?.episode
                 Text(
-                    if (season != null && episode != null) stringResource(R.string.season_episode, season, episode)
-                    else stringResource(R.string.nav_downloads),
+                    watchEpisodeLabel(season, episode).ifBlank { stringResource(R.string.nav_downloads) },
                     style = MaterialTheme.typography.labelMedium,
                 )
             }

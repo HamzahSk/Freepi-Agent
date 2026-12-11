@@ -109,8 +109,14 @@
     <string name="watch_progress">%1$s / %2$s</string>
     <string name="last_watched">Terakhir ditonton · %1$s / %2$s</string>
     <string name="last_watched_episode">Terakhir ditonton · %1$s · %2$s / %3$s</string>
+    <string name="last_watched_marker">Terakhir ditonton</string>
     <string name="clear_progress">Hapus progres tontonan</string>
+    <string name="clear_series_progress">Hapus semua progres serial ini</string>
     <string name="progress_unavailable">Progres tontonan tidak tersedia.</string>
+    <string name="progress_save_failed">Progres tontonan tidak bisa disimpan.</string>
+    <string name="progress_remove_failed">Progres tontonan tidak bisa dihapus.</string>
+    <string name="saved_episode_unavailable">Episode yang tersimpan tidak lagi tersedia. Pilih episode untuk ditonton.</string>
+    <string name="episodes_missing_identity">Beberapa episode tidak memiliki informasi yang cukup dari sumber ini untuk dipilih dengan tepat.</string>
     <string name="downloads_subtitle">Koleksimu, ke mana pun kamu pergi.</string>
     <string name="downloads_empty_title">Siap dibawa bepergian</string>
     <string name="downloads_empty_body">Buka judul yang mendukung unduhan, lalu pilih Unduh untuk menonton offline.</string>
@@ -149,6 +155,7 @@
     <string name="loading_details">Memuat detail judul</string>
     <string name="loading_synopsis">Memuat sinopsis</string>
     <string name="watch_now">Tonton sekarang</string>
+    <string name="watch_again">Tonton lagi</string>
     <string name="watch_download">Tonton unduhan</string>
     <string name="watch_trailer">Tonton trailer</string>
     <string name="refresh_details">Segarkan detail</string>
@@ -160,6 +167,7 @@
     <string name="about_title">Tentang judul ini</string>
     <string name="more_like_this">Judul serupa</string>
     <string name="season_number">Musim %1$d</string>
+    <string name="season_unknown">Musim tidak diketahui</string>
     <string name="episode_number">Episode %1$d</string>
     <string name="season_episode">M%1$d · Episode %2$d</string>
     <string name="episodes">Episode</string>

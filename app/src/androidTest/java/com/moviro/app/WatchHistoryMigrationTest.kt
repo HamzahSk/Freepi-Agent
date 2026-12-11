@@ -39,6 +39,7 @@ class WatchHistoryMigrationTest {
             old.execSQL("INSERT INTO watch_progress VALUES (?, 'Movie', 'poster', 700000, 700000, 1, 2)", arrayOf(movie))
             old.execSQL("INSERT INTO watch_progress VALUES (?, 'Series', NULL, 120000, 600000, 0, 3)", arrayOf(series.slug()))
             old.execSQL("INSERT INTO favorites VALUES (?, 'Movie', 'poster', NULL, NULL, 2)", arrayOf(movie))
+            old.execSQL("INSERT INTO movie_cache VALUES (?, 'Movie', 'poster', NULL, NULL, NULL, 'Synopsis', '[]', 2)", arrayOf(movie))
             old.version = 1
         }
         val database = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_1_2).build()
@@ -58,6 +59,7 @@ class WatchHistoryMigrationTest {
             assertEquals("poster", savedMovie.poster)
             assertEquals(2L, savedMovie.updatedAt)
             assertEquals("Movie", database.favoriteDao().get(movie)?.title)
+            assertEquals("Synopsis", database.movieCacheDao().get(movie)?.synopsis)
 
             val metadata = JSONObject().put("slug", second).put("episode", "S01E02").put("title", "Episode 2")
             val offline = watchKeyFromDownloadMetadata(metadata, requestId = series.slug())

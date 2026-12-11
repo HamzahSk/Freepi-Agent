@@ -71,11 +71,14 @@ internal class PlaybackNavigation(
         episode: String? = null,
         sourceIndex: Int? = null,
         resumePaused: Boolean = false,
+        replay: Boolean = false,
     ) {
         if (nav.currentBackStackEntry?.id != destinationId) return
         val player = sessions.play(page, PlaybackPresentation.Inline(destinationId), episode, sourceIndex)
         val state = player.state.value
-        if (resumePaused && state.resolved != null && state.error == null && (state.ended || !state.playWhenReady)) {
+        if (replay) {
+            player.replayFromBeginning()
+        } else if (resumePaused && state.resolved != null && state.error == null && (state.ended || !state.playWhenReady)) {
             player.togglePlay()
         }
     }
@@ -105,7 +108,7 @@ internal class PlaybackNavigation(
         }
         val current = nav.currentBackStackEntry
         if (current?.destination?.route != pattern || current.arguments?.getString(argument) != value) {
-            val route = pattern.replace("{$argument}", Uri.encode(value))
+            val route = if (page is PlaybackPage.Detail) Routes.detail(value) else pattern.replace("{$argument}", Uri.encode(value))
             if (!nav.popBackStack(route, inclusive = false)) nav.navigate(route)
         }
         nav.currentBackStackEntry?.let { sessions.showInline(it.id) }

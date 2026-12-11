@@ -55,6 +55,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moviro.app.R
+import com.moviro.app.data.local.WatchAction
+import com.moviro.app.data.local.WatchProgressEntity
+import com.moviro.app.data.local.titleSlug
 import com.moviro.app.ui.player.PlaybackPage
 import com.moviro.app.ui.screens.AboutSettingsScreen
 import com.moviro.app.ui.screens.AppearanceSettingsScreen
@@ -70,6 +73,7 @@ import com.moviro.app.ui.screens.StorageSettingsScreen
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.viewmodel.BrowseViewModel
+import com.moviro.app.ui.viewmodel.DetailUiState
 import com.moviro.app.ui.viewmodel.DetailViewModel
 import com.moviro.app.ui.viewmodel.ExtensionsViewModel
 import com.moviro.app.ui.viewmodel.HomeViewModel
@@ -79,6 +83,7 @@ import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SearchViewModel
 import com.moviro.app.ui.viewmodel.StorageSettingsViewModel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
 
 internal object Routes {
     const val DOWNLOADS = "downloads"
@@ -94,7 +99,8 @@ internal object Routes {
     const val REPO_SOURCES = "$EXTENSIONS/{repoId}"
     fun repoSources(repoId: String) = "$EXTENSIONS/$repoId"
     const val ABOUT = "settings/about"
-    const val DETAIL = "detail/{slug}"
+    const val DETAIL = "detail/{slug}?resume={resume}"
+    fun detail(slug: String, resume: Boolean = false) = "detail/${Uri.encode(slug)}" + if (resume) "?resume=true" else ""
     const val BROWSE = "browse?path={path}&title={title}"
     const val PLAYER = "player"
     const val OFFLINE = "offline/{id}"
@@ -150,7 +156,7 @@ fun AppRoot() {
                 state = state,
                 continueWatching = continueWatching,
                 onMovieClick = { navController.navigateDetail(it.slug) },
-                onResume = { navController.navigateDetail(it.id) },
+                onResume = { navController.navigateContinue(it) },
                 onBrowse = { path, title -> navController.navigateBrowse(path, title) },
                 onSearch = { navController.navigate(Routes.SEARCH) },
                 onRefresh = vm::refresh,
@@ -190,9 +196,16 @@ fun AppRoot() {
             LibraryScreen(
                 state = state,
                 onOpen = { navController.navigateDetail(it) },
-                onRemoveHistory = vm::removeHistory,
+                onContinue = { navController.navigateContinue(it) },
+                onRemoveHistory = {
+                    sessions.active.value?.player?.saveProgress(force = true)
+                    vm.removeHistory(it)
+                },
                 onRemoveFavorite = vm::removeFavorite,
-                onClearHistory = vm::clearHistory,
+                onClearHistory = {
+                    sessions.active.value?.player?.saveProgress(force = true)
+                    vm.clearHistory()
+                },
             )
         }
 
@@ -239,7 +252,10 @@ fun AppRoot() {
 
         composable(
             route = Routes.DETAIL,
-            arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+            arguments = listOf(
+                navArgument("slug") { type = NavType.StringType },
+                navArgument("resume") { type = NavType.BoolType; defaultValue = false },
+            ),
         ) { entry ->
             val slug = entry.arguments?.getString("slug").orEmpty()
             val vm: DetailViewModel = viewModel(
@@ -251,29 +267,21 @@ fun AppRoot() {
             val page = PlaybackPage.Detail(slug)
             val currentEntry by navController.currentBackStackEntryAsState()
             val isCurrent = currentEntry?.id == entry.id
-            var shown by rememberSaveable { mutableStateOf(false) }
-            LaunchedEffect(isCurrent) {
-                if (isCurrent && !shown) {
-                    shown = true
-                    if (container.playback.state.value.autoPlayInline && sessions.active.value == null) {
-                        val ready = vm.state.first { !it.loading }
-                        if (ready.detail != null && ready.error == null && sessions.active.value == null) {
-                            playbackNavigation.playInline(entry.id, page)
-                        }
-                    }
-                }
-            }
+            PlayOnDetailEntry(isCurrent, entry.arguments?.getBoolean("resume") == true, vm.state,
+                allowAutoPlay = { container.playback.state.value.autoPlayInline && sessions.active.value == null },
+                onPlay = { playbackNavigation.playInline(entry.id, page, episode = it, resumePaused = true) },
+            )
             val inlinePlayer = inlinePlayer(entry.id)
             val preparingDownload = false
             val detailDownloads by container.downloads.downloads.collectAsStateWithLifecycleCompat()
             val activePlayback = inlinePlayer?.state?.collectAsStateWithLifecycleCompat()?.value
-            val playbackDetail = activePlayback?.detail ?: state.detail
-            val playbackDownload = remember(playbackDetail, detailDownloads) {
-                playbackDetail?.let { container.downloads.findForPlayback(it, detailDownloads) }
+            val downloadSlug = activePlayback?.detail?.slug ?: state.target?.slug
+            val playbackDownload = remember(downloadSlug, detailDownloads) {
+                downloadSlug?.let { container.downloads.findForPlayback(it, detailDownloads) }
             }
-            var downloadDetail by remember(slug) { mutableStateOf<com.moviro.app.data.model.MovieDetail?>(null) }
-            downloadDetail?.let { detail ->
-                com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository) { downloadDetail = null }
+            var downloadDetail by remember(slug) { mutableStateOf<Pair<com.moviro.app.data.model.MovieDetail, String>?>(null) }
+            downloadDetail?.let { (detail, target) ->
+                com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository, target) { downloadDetail = null }
             }
             DetailScreen(
                 state = state,
@@ -281,28 +289,36 @@ fun AppRoot() {
                 onBack = { navController.popBackStack() },
                 downloading = preparingDownload,
                 downloadAvailable = playbackDownload?.state in setOf(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, androidx.media3.exoplayer.offline.Download.STATE_QUEUED, androidx.media3.exoplayer.offline.Download.STATE_STOPPED),
-                onWatchDownload = { detail ->
-                    val download = container.downloads.findForPlayback(detail, container.downloads.snapshot())
+                onWatchDownload = { target ->
+                    val download = container.downloads.findForPlayback(target, container.downloads.snapshot())
                     if (download != null && container.downloads.canPlay(download)) playbackNavigation.openDownload(download.request.id)
                     else navController.navigate(Routes.DOWNLOADS)
                 },
-                onPlay = { _, _ ->
-                    val resumeEpisode = state.progress?.takeIf { progress ->
-                        sessions.active.value?.let { it.page == page || it.returnPage == page } != true &&
-                            progress.seriesSlug == slug && !progress.completed && progress.positionMs > 5_000
-                    }
-                    playbackNavigation.playInline(entry.id, page, episode = resumeEpisode?.id)
+                onPlay = { target, _ ->
+                    val expanding = activePlayback?.let { it.contentId == target && it.playWhenReady && !it.ended } == true
+                    val replay = !expanding && state.target?.let { it.slug == target && it.action == WatchAction.Replay } == true
+                    playbackNavigation.playInline(entry.id, page, episode = target, resumePaused = true, replay = replay)
                     playbackNavigation.fullscreen()
                 },
-                onInlinePlay = { playbackNavigation.playInline(entry.id, page, resumePaused = true) },
-                onSelectSource = { playbackNavigation.playInline(entry.id, page, sourceIndex = it) },
+                onInlinePlay = {
+                    playbackNavigation.playInline(entry.id, page, episode = it, resumePaused = true,
+                        replay = state.target?.action == WatchAction.Replay)
+                },
+                onExpandPlayer = playbackNavigation::fullscreen,
+                onSelectSource = { index ->
+                    val target = activePlayback?.detail?.slug ?: state.detail?.slug
+                    playbackNavigation.playInline(entry.id, page, episode = target, sourceIndex = index)
+                },
                 onMovieClick = { navController.navigateDetail(it.slug) },
-                onOpenEpisode = { playbackNavigation.playInline(entry.id, page, episode = it) },
+                onOpenEpisode = { playbackNavigation.playInline(entry.id, page, episode = it, resumePaused = true) },
                 onToggleFavorite = vm::toggleFavorite,
                 onRetry = { vm.load(forceRefresh = true) },
-                onRemoveHistory = vm::removeFromHistory,
+                onRemoveHistory = {
+                    sessions.active.value?.player?.saveProgress(force = true)
+                    vm.removeFromHistory()
+                },
                 inlinePlayer = inlinePlayer,
-                onDownload = { detail, _ -> downloadDetail = detail },
+                onDownload = { detail, target -> downloadDetail = detail to target },
             )
         }
 
@@ -388,7 +404,29 @@ internal fun navigateTab(navController: NavHostController, route: String) {
 }
 
 private fun NavHostController.navigateDetail(slug: String) {
-    navigate("detail/${Uri.encode(slug)}")
+    navigate(Routes.detail(slug))
+}
+
+internal fun NavHostController.navigateContinue(progress: WatchProgressEntity) = navigate(Routes.detail(progress.titleSlug, resume = true))
+
+@Composable
+internal fun PlayOnDetailEntry(
+    isCurrent: Boolean,
+    resumeRequested: Boolean,
+    state: StateFlow<DetailUiState>,
+    allowAutoPlay: () -> Boolean,
+    onPlay: (String) -> Unit,
+) {
+    var handled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isCurrent, resumeRequested, state) {
+        if (!isCurrent || handled || (!resumeRequested && !allowAutoPlay())) return@LaunchedEffect
+        val ready = state.first { !it.loading && !it.loadingProgress }
+        handled = true
+        val target = ready.target ?: return@LaunchedEffect
+        val slug = target.slug ?: return@LaunchedEffect
+        val play = if (resumeRequested) target.action == WatchAction.Resume else ready.progress == null && allowAutoPlay()
+        if (ready.error == null && play) onPlay(slug)
+    }
 }
 
 private fun NavHostController.navigateBrowse(path: String, title: String) {

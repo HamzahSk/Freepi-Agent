@@ -30,7 +30,7 @@ import com.moviro.app.data.model.*
 import com.moviro.app.ui.theme.Space
 
 @Composable
-fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, onDismiss: () -> Unit) {
+fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, targetSlug: String? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var catalogAttempt by remember(detail.slug) { mutableIntStateOf(0) }
@@ -87,10 +87,10 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, on
         if (missing.isEmpty()) submit()
         else { pendingSubmit = true; permission.launch(missing.toTypedArray()) }
     }
-    LaunchedEffect(detail.slug, catalogAttempt) {
+    LaunchedEffect(detail.slug, targetSlug, catalogAttempt) {
         error = null
         try {
-            val playable = repository.playableDetail(detail)
+            val playable = repository.playableDetail(detail, targetSlug)
             val result = repository.downloadCandidates(playable)
             ensureActive()
             playableDetail = playable

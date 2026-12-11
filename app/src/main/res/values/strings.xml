@@ -109,8 +109,14 @@
     <string name="watch_progress">%1$s / %2$s</string>
     <string name="last_watched">Last watched · %1$s / %2$s</string>
     <string name="last_watched_episode">Last watched · %1$s · %2$s / %3$s</string>
+    <string name="last_watched_marker">Last watched</string>
     <string name="clear_progress">Clear watch progress</string>
+    <string name="clear_series_progress">Clear all progress for this series</string>
     <string name="progress_unavailable">Watch progress is unavailable.</string>
+    <string name="progress_save_failed">Could not save watch progress.</string>
+    <string name="progress_remove_failed">Could not clear watch progress.</string>
+    <string name="saved_episode_unavailable">The saved episode is no longer available. Choose an episode to watch.</string>
+    <string name="episodes_missing_identity">Some episodes don’t have enough information from this source to be selected reliably.</string>
     <string name="downloads_subtitle">Your collection, wherever you go.</string>
     <string name="downloads_empty_title">Ready for the road</string>
     <string name="downloads_empty_body">Open a supported title and choose Download to watch offline.</string>
@@ -149,6 +155,7 @@
     <string name="loading_details">Loading title details</string>
     <string name="loading_synopsis">Loading synopsis</string>
     <string name="watch_now">Watch now</string>
+    <string name="watch_again">Watch again</string>
     <string name="watch_download">Watch download</string>
     <string name="watch_trailer">Watch trailer</string>
     <string name="refresh_details">Refresh details</string>
@@ -160,6 +167,7 @@
     <string name="about_title">About this title</string>
     <string name="more_like_this">More like this</string>
     <string name="season_number">Season %1$d</string>
+    <string name="season_unknown">Unknown season</string>
     <string name="episode_number">Episode %1$d</string>
     <string name="season_episode">S%1$d · Episode %2$d</string>
     <string name="episodes">Episodes</string>

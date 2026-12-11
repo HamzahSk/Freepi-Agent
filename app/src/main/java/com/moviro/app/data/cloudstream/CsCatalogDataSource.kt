@@ -292,25 +292,21 @@ class CsCatalogDataSource(
             }
             else -> emptyList()
         }
-        // Preserve explicit S0/E0 specials. Only absent numbers receive per-variant,
-        // per-season deterministic defaults so identities never collide silently.
-        val counters = mutableMapOf<String, Int>()
-        val indexed = referenceEpisodes.map { (variant, episode) ->
-            val season = episode.season ?: 1
-            val key = "$variant|$season"
-            val nextDefault = (counters[key] ?: 0) + 1
-            counters[key] = nextDefault
-            val number = episode.episode ?: nextDefault
+        val indexed = referenceEpisodes.mapNotNull { (variant, episode) ->
+            val number = episode.episode?.takeIf { it >= 0 } ?: return@mapNotNull null
             CsIdentity(
                 plugin = id.plugin,
                 provider = api.name,
                 url = id.url,
-                season = season,
+                season = episode.season?.takeIf { it >= 0 } ?: -1,
                 episode = number,
                 variant = variant,
                 isEpisode = true,
             ) to episode
+        }.groupBy { it.first }.values.flatMap { matches ->
+            if (matches.size > 1 && matches.first().first.season < 0) emptyList() else matches
         }
+        val playableEpisodes = indexed.filter { (_, episode) -> episode.data.isNotBlank() }
 
         fun source(identity: CsIdentity, payload: String, label: String) = StreamSource(
             provider = api.name,
@@ -326,12 +322,11 @@ class CsCatalogDataSource(
             episode = identity.episode,
         )
 
-        val matchingEpisodes = indexed.filter { (identity, episode) ->
+        val matchingEpisodes = playableEpisodes.filter { (identity, _) ->
             id.isEpisode &&
                 identity.season == id.season &&
                 identity.episode == id.episode &&
-                (id.variant.isBlank() || identity.variant == id.variant) &&
-                episode.data.isNotBlank()
+                identity.variant == id.variant
         }
         val sources = when {
             matchingEpisodes.isNotEmpty() -> matchingEpisodes.map { (identity, episode) ->
@@ -351,18 +346,17 @@ class CsCatalogDataSource(
             else -> emptyList()
         }
 
-        val seasons = indexed.groupBy { it.first.season }
+        val seasons = playableEpisodes.groupBy { it.first.season }
             .toSortedMap()
             .map { (season, list) ->
                 SeriesSeason(
-                    number = season,
+                    number = season.takeIf { it >= 0 },
                     episodes = list.distinctBy { it.first }.map { (identity, episode) ->
                         SeriesEpisode(
                             number = identity.episode,
                             title = listOf(identity.variant, episode.name.orEmpty())
                                 .filter { it.isNotBlank() }
-                                .joinToString(" · ")
-                                .ifBlank { "Episode ${identity.episode}" },
+                                .joinToString(" · "),
                             slug = identity.slug(),
                         )
                     },
@@ -371,11 +365,11 @@ class CsCatalogDataSource(
         val flat = seasons.flatMap { it.episodes }
         val currentIndex = flat.indexOfFirst { it.slug == slugOrUrl }
         val seriesIdentity = id.copy(season = 0, episode = 0, variant = "", isEpisode = false).slug()
-        val series = if (seasons.isEmpty()) null else SeriesInfo(
+        val series = if (response !is TvSeriesLoadResponse && response !is AnimeLoadResponse) null else SeriesInfo(
             totalSeasons = seasons.size,
             totalEpisodes = flat.size,
-            currentSeason = id.season.takeIf { id.isEpisode },
-            currentEpisode = id.episode.takeIf { id.isEpisode },
+            currentSeason = id.season.takeIf { currentIndex >= 0 && it >= 0 },
+            currentEpisode = id.episode.takeIf { currentIndex >= 0 },
             firstSlug = flat.firstOrNull()?.slug,
             latestSlug = flat.lastOrNull()?.slug,
             nextSlug = if (currentIndex >= 0) flat.getOrNull(currentIndex + 1)?.slug else null,
@@ -383,6 +377,7 @@ class CsCatalogDataSource(
             seriesSlug = seriesIdentity,
             seriesTitle = response.name,
             seasons = seasons,
+            hasUnidentifiedEpisodes = indexed.size < referenceEpisodes.size,
         )
 
         val tvType = response.type
@@ -423,7 +418,7 @@ class CsCatalogDataSource(
         else Regex("(?i)(?<![0-9])([0-9]{3,4})p\\b").find(name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     private fun epLabel(season: Int, episode: Int): String =
-        if (season == 0 && episode == 0) "" else "S$season E$episode"
+        if (season < 0) "E$episode" else "S$season E$episode"
 
     override suspend fun candidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = call {
         require(source.sourceId.matches(Regex("cs-[a-f0-9]{24}"))) {
