@@ -22,6 +22,11 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Changed
+
+- Situs menandai APK Universal stabil terbaru sebagai rekomendasi dengan warna
+  berbeda, serta menjelaskan kecocokan ARM64 untuk perangkat Android modern.
+
 ## [3.21.0] - 2026-12-12
 
 ### Added

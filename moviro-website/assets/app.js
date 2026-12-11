@@ -187,13 +187,20 @@
       if (apks.length) {
         const assets = node("ul", undefined, "release-assets");
         for (const asset of apks) {
-          const item = node("li");
+          const recommended = release === latest && variant(asset) === "universal" && !isDebugApk(asset);
+          const item = node("li", undefined, recommended ? "release-recommended" : undefined);
           const link = node("a", undefined, "release-apk");
           link.href = asset.browser_download_url;
           link.rel = "noreferrer";
+          if (recommended) link.append(node("span", text("Direkomendasikan", "Recommended"), "apk-recommendation"));
           link.append(node("strong", variantLabel(asset)), node("span", asset.name, "mono"),
             node("span", `${text("Unduh", "Download")} · ${sizeLabel(asset.size)}`));
-          link.setAttribute("aria-label", `${text("Unduh", "Download")} MoviRo ${release.tag_name} · ${variantLabel(asset)} · ${sizeLabel(asset.size)}`);
+          if (variant(asset) === "universal") {
+            link.append(node("span", text("Pilih ini jika belum tahu arsitektur perangkatmu.", "Choose this if you are unsure of your device architecture."), "apk-guidance"));
+          } else if (variant(asset) === "arm64-v8a") {
+            link.append(node("span", text("Untuk kebanyakan perangkat Android modern dengan dukungan aplikasi ARM 64-bit.", "For most modern Android devices that support 64-bit ARM apps."), "apk-guidance"));
+          }
+          link.setAttribute("aria-label", `${recommended ? text("Direkomendasikan · ", "Recommended · ") : ""}${text("Unduh", "Download")} MoviRo ${release.tag_name} · ${variantLabel(asset)} · ${sizeLabel(asset.size)}`);
           item.append(link);
           assets.append(item);
         }

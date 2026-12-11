@@ -180,6 +180,15 @@ test('debug APK is explicit and never selected by the primary public download bu
   const links = descendants(app.cards()[0]).filter((item) => item.className === 'release-apk');
   assert.equal(links.length, 3);
   assert.match(visibleText(links[2]), /Debug/);
+  const recommended = descendants(app.cards()[0]).filter((item) => item.className === 'release-recommended');
+  assert.equal(recommended.length, 1);
+  assert.match(visibleText(recommended[0]), /Direkomendasikan/);
+  assert.match(recommended[0].children[0].href, /-universal\.apk$/);
+  assert.doesNotMatch(recommended[0].children[0].href, /debug/);
+  assert.match(visibleText(links[1]), /kebanyakan perangkat Android modern/);
+  app.get('#lang-toggle').listeners.click();
+  assert.match(visibleText(app.cards()[0]), /Recommended/);
+  assert.match(visibleText(app.cards()[0]), /most modern Android devices/);
   const debugOnly = mount(async () => response([release('v2.2.0', ['debug-universal'])]));
   await debugOnly.settle();
   assert.equal(debugOnly.get('[data-download]').href, '#rilis');

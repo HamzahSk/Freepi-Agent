@@ -395,3 +395,8 @@ details p { margin: 0; padding: 0 1rem 1rem; color: var(--muted); }
 .release-notes-body { padding: 0 1rem 1rem; }
 .release-notes-body h4 { margin: 1rem 0 .5rem; color: var(--accent-bright); }
 .release-notes-body p { padding: 0; margin: 0 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.release-recommended .release-apk { border: 2px solid var(--mint); background: var(--surface-tint); }
+.release-recommended .release-apk:hover { background: var(--surface-raised); }
+.release-apk .apk-recommendation { align-self: flex-start; padding: .2rem .65rem; border-radius: var(--pill); background: var(--mint); color: var(--on-accent); font-weight: 750; }
+.release-apk .apk-guidance { color: var(--muted); }
