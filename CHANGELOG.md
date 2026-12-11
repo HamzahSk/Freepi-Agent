@@ -83,6 +83,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Ekspor playlist unduhan HLS tidak lagi menutup aplikasi saat Android
+  menginisialisasi pola variabel playlist, termasuk untuk playlist tanpa variabel.
 - Pengaturan ekstensi yang memakai switch AppCompat bawaan tidak lagi menutup
   aplikasi saat dialog ditampilkan.
 - Pemutar menampilkan satu pilihan per server dan hanya kualitas yang tersedia

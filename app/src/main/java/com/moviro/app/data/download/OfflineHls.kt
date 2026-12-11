@@ -210,6 +210,6 @@ private fun quotedAttribute(line: String, name: String): String? =
     Regex("(?:[:,])$name=\"([^\"]*)\"").find(line)?.groupValues?.get(1)
 
 private val HLS_URI = Regex("URI=\"([^\"]+)\"")
-private val HLS_VARIABLE = Regex("\\{\\$([\\w-]+)}")
+private val HLS_VARIABLE = Regex("\\{\\$([\\w-]+)\\}")
 private val OPTIONAL_HLS_TAGS = listOf("#EXT-X-PRELOAD-HINT:", "#EXT-X-RENDITION-REPORT:", "#EXT-X-I-FRAME-STREAM-INF:",
     "#EXT-X-IMAGE-STREAM-INF:", "#EXT-X-CONTENT-STEERING:", "#EXT-X-DATERANGE:")

@@ -1,15 +1,16 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: ad4677075c38bf51edff74445726b476f768808be5c3b48de13e8c8242174a2d
-Session ID: 01a265e9-a630-7b62-b655-466a19bb32c0
-Resume tag: <codex: 01a265e9-a630-7b62-b655-466a19bb32c0>
+Prompt hash: 0ca38140b2a6ad3e40e592a85e44304acd2487f794e7acb32037db5450842228
+Session ID: 01a265fa-4983-7d70-a138-040eb853cec0
+Resume tag: <codex: 01a265fa-4983-7d70-a138-040eb853cec0>
 Last status: completed
 
 Final Codex response:
-Saya memperbaiki `Theme.MoviRo` agar dialog pengaturan ekstensi mendapat gaya bawaan `SwitchCompat`. Tema lama mereproduksi pola crash di `moviro.log`; setelah perbaikan, dialog tampil dan switch bisa diubah. Log tidak mengidentifikasi ekstensi asal.
+Crash ekspor HLS diperbaiki di `app/src/main/java/com/moviro/app/data/download/OfflineHls.kt:213`. Android menolak `}` penutup yang tidak di-escape saat menginisialisasi `OfflineHlsKt`, sebelum playlist diperiksa. Karena itu, playlist tanpa variabel pun bisa memicu crash. Patch hanya meng-escape karakter tersebut; substitusi variabel, validasi aset, dan alur retry tidak berubah.
 
-- **Verifikasi:** 232 tes unit dan 2 tes instrumentasi di emulator API 30 lulus. Build debug dan kedua varian rilis berhasil. Tes Node tambahan terhenti karena fixture `REVISION` tidak tersedia.
-- **Ukuran rilis:** ARM64 **21,91 MiB**, universal **21,96 MiB**. DEX menyumbang **91,67%** dari APK ARM64; `material-icons-extended` adalah kontributor kode terbesar menurut estimasi APK Analyzer.
+- **JVM dan build:** Seluruh 236 tes unit lulus, termasuk 28 tes unduhan. `assembleDebug` dan `assembleDebugAndroidTest` berhasil.
+- **Emulator Android API 29:** Kode sebelum patch mereproduksi `ExceptionInInitializerError` akibat `PatternSyntaxException`; sesudah patch, fixture yang sama menghasilkan manifest lokal. Tes pemanggilan pertama di `app/src/androidTest/java/com/moviro/app/OfflineHlsRewriteTest.kt:11` dan tes ekspor video, audio, serta subtitle lulus. Perangkat fisik tidak diuji.
+- Perbaikan dicatat di `CHANGELOG.md:86`. Perubahan ditinggalkan di working tree tanpa commit atau push.
 
-Bukti reproduksi, rincian APK, dan rekomendasi optimasi ada di [RESUME.md](RESUME.md).
+Pekerjaan ini hanya menangani crash HLS; status crash `SwitchCompat` dan analisis ukuran APK tidak dinilai ulang.
