@@ -1,90 +1,98 @@
-# Perbaiki database histori dan lanjut menonton film/serial MoviRo
+# Tambahkan mode Global Search pada pencarian MoviRo
 
-Tugas untuk Codex: audit dan implementasikan perbaikan penyimpanan histori serta alur membuka kembali tontonan sampai selesai, termasuk regression test, migrasi bila diperlukan, changelog, dan verifikasi. Jangan berhenti pada analisis atau membuat prompt tambahan.
+Tugas untuk Codex: implementasikan tombol Global Search di pojok kanan atas halaman pencarian. Saat aktif, cari kata kunci pada source yang sesuai filter bahasa beranda, lalu tampilkan hasil per source dalam deretan katalog seperti beranda. Ambil maksimal 10 source yang paling cepat mengembalikan hasil pencarian yang tidak kosong. Kerjakan implementasi, test, changelog, dan verifikasi sampai selesai; jangan berhenti pada rencana.
 
-## Tujuan pengguna
+## Aturan kerja dan cakupan
 
-Film harus mengingat posisi terakhir ditonton. Untuk konten yang memiliki episode, aplikasi harus mengingat episode terakhir yang benar-benar ditonton beserta season dan posisi waktunya. Ketika judul itu dibuka kembali dari beranda, pencarian, favorit, atau histori, halaman detail harus mengenali episode terakhir dan tombol Lanjut menonton harus membuka episode tersebut pada posisi tersimpan, bukan selalu episode pertama.
+- Baca `AGENTS.md`, status Git, serta implementasi aktual sebelum mengedit. Pertahankan perubahan pengguna yang belum di-commit.
+- Permintaan ini secara eksplisit mengizinkan penambahan pencarian beberapa source dalam cakupan terbatas di bawah. Ini merupakan pengecualian terhadap non-goal agregasi lintas provider untuk fitur ini saja. Semua batas arsitektur dan integritas extension tetap berlaku. Jangan mengiklankan pencarian ke seluruh source: cakupannya mengikuti bahasa beranda dan dibatasi 10 source yang memberikan hasil tercepat.
+- Semua akses data Screen/ViewModel melalui `MovieRepository`. Gunakan `CsCatalogDataSource` dan extension CloudStream yang ada. Jangan menambah scraper, parser situs, source runtime baru, atau mengedit bridge upstream.
+- Jangan mengubah format identitas `CsIdentity`, pilihan source aktif secara diam-diam, kebijakan konten dewasa, atau validasi dan integritas extension.
+- Jika dijalankan melalui GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`. Gunakan tooling runner yang tersedia. Tinggalkan perubahan di working tree; jangan commit, push, memicu workflow lain, mengubah workflow, atau menerbitkan rilis.
+- File ini adalah prompt mandiri. Jangan mengedit `prompt.md` atau menambah, menyalin, maupun menghapus control marker workflow.
 
-Contoh: pengguna menonton season 2 episode 5 sampai menit 12:34, keluar, lalu membuka judul serial yang sama. Detail menampilkan terakhir menonton S2 E5 pada 12:34; tombol lanjut membuka S2 E5 pada posisi tersebut. Memilih episode lain secara eksplisit tetap membuka episode pilihan pengguna dan progres milik episode itu.
+## 1. Audit jalur yang tersedia
 
-## Aturan kerja dan lingkungan
+Periksa setidaknya:
 
-- Baca `AGENTS.md`, status Git, dan implementasi aktual terlebih dahulu. Pertahankan perubahan pengguna yang belum di-commit.
-- Jika dijalankan melalui GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`. Gunakan checkout dan tooling runner yang tersedia. Tinggalkan perubahan pada working tree untuk dikumpulkan workflow; jangan commit, push, memicu workflow lain, mengubah workflow, atau menerbitkan rilis.
-- Fokus pada histori, database, resume playback, dan UI yang langsung diperlukan. Pekerjaan carousel, branding, serta pengelolaan extension berada di luar cakupan tugas ini.
-- Semua akses UI/ViewModel ke data harus melalui `MovieRepository`. Pertahankan namespace, identitas `CsIdentity` persisted, validasi playback, integritas extension, dan lokasi unduhan. Jangan menambah logika situs/provider atau dependency besar.
+- `ui/screens/SearchScreen.kt`, `ui/viewmodel/SearchViewModel.kt`, wiring pencarian di `ui/AppRoot.kt` dan `ViewModelFactory`.
+- `ui/screens/HomeScreen.kt` dan komponen deretan kartu/katalog yang digunakan beranda.
+- `data/MovieRepository.kt`, `data/ExtensionCatalog.kt`, `data/SourceSelection.kt`, serta model bahasa/source.
+- `data/cloudstream/CsCatalogDataSource.kt`, kontrak pencarian, identitas kartu, pagination, cache, dan cancellation.
+- Test pencarian dan pemilihan source yang sudah ada, termasuk `SearchSourceTest`.
 
-## 1. Audit alur yang sudah ada dan buktikan penyebabnya
+Saat prompt ditulis, `MovieRepository.search()` memakai `selectedSourceId`, sedangkan `ExtensionCatalogState.catalogSources` berisi source usable yang sudah mengikuti `languageFilter` beranda. Verifikasi ulang terhadap checkout aktual. Tambahkan jalur pencarian dengan source eksplisit bila diperlukan; jangan mengakali pencarian paralel dengan mengganti source aktif berkali-kali.
 
-Mulai dari:
+## 2. Tombol dan perpindahan mode
 
-- `data/local/Entities.kt`, `Daos.kt`, `AppDatabase.kt`, `WatchKeys.kt`, serta helper pengelompokan histori yang ada.
-- `data/MovieRepository.kt`: `getProgress`, `observeProgress`, `saveProgress`, `continueWatching`, penghapusan histori, dan `playableDetail`.
-- `ui/viewmodel/DetailViewModel.kt`, `PlayerViewModel.kt`, ViewModel beranda/library, `ui/screens/DetailScreen.kt`, komponen Lanjut menonton, dan navigasi `ui/AppRoot.kt`.
-- Jalur playback online/offline, model detail/episode, dan test progres serta `WatchHistoryMigrationTest` yang sudah ada.
+- Tambahkan tombol toggle Global Search di area kanan atas heading halaman pencarian. Gunakan ikon/label yang jelas, state aktif/nonaktif yang terlihat, serta content description dan semantics toggle yang benar.
+- Default mode nonaktif. Mode biasa mempertahankan pencarian source terpilih, tampilan grid, retry, dan pagination yang sudah ada.
+- Saat mode aktif, gunakan kata kunci yang sedang diketik dan kebijakan minimal karakter/debounce yang sudah ada. Jika kata kunci valid, langsung jalankan pencarian mode baru. Input pendek atau kosong menampilkan saran/keadaan awal tanpa request.
+- Saat mode dinonaktifkan, batalkan sesi Global Search lalu jalankan pencarian biasa untuk query valid pada source aktif. Jangan menampilkan hasil mode lama sebagai hasil mode baru.
+- Pertahankan state mode saat recreation melalui mekanisme state UI yang sesuai; tidak perlu menambah pengaturan permanen lintas peluncuran aplikasi.
+- Pada mode global, jelaskan bahasa/cakupan yang sedang digunakan. Selector satu source boleh disembunyikan atau dinonaktifkan dengan penjelasan yang jelas agar tidak menyiratkan bahwa hasil berasal dari satu source pilihan.
 
-Database saat prompt ditulis sudah versi 2, mempunyai `WatchProgressEntity`, kolom `seriesSlug`/`season`/`episode`, `MIGRATION_1_2`, dan query episode terbaru. Jangan menganggap fitur belum ada atau langsung mendesain ulang seluruh database. Telusuri putusnya hubungan ID judul, ID episode, hasil query, pilihan episode, dan persiapan player; periksa ulang fakta tersebut terhadap checkout aktual.
+## 3. Kandidat source dan definisi 10 tercepat
 
-## 2. Identitas dan persistensi yang benar
+- Ambil snapshot kandidat dari source yang usable dan sesuai filter bahasa beranda, melalui repository. Gunakan aturan normalisasi metadata bahasa yang sama; jangan menebak bahasa dari nama provider atau bahasa UI aplikasi.
+- Jika filter beranda adalah Semua bahasa, ikuti semantik filter tersebut dan cari pada kandidat usable dari semua bahasa. Jika tidak ada kandidat, tampilkan keadaan kosong yang menjelaskan cakupannya.
+- Hormati status enabled/available, konflik registry, kebijakan konten dewasa, dan pemeriksaan akses yang sudah ada. Jangan mengaktifkan source nonaktif secara otomatis.
+- Cari halaman pertama pada kandidat dengan concurrency terbatas dan timeout per source serta batas waktu sesi yang wajar. Tentukan konstanta yang terdokumentasi dan mudah diuji. Hindari menunggu semua source selesai sebelum menampilkan hasil.
+- Definisi tercepat: urutan respons sukses pertama yang berisi minimal satu kartu, sebagaimana diterima coordinator sesi. Source pertama yang memberikan hasil tampil di atas, source berikutnya ditambahkan di bawahnya. Ini bukan urutan nama, registry, jumlah hasil, ataupun ranking kecepatan historis.
+- Batas 10 berlaku pada source yang tampil, bukan jumlah kartu dan bukan hanya 10 kandidat pertama dari registry. Kandidat lain tetap mendapat kesempatan melalui antrean concurrency sampai 10 source berhasil, kandidat habis, atau deadline sesi tercapai.
+- Source kosong, gagal, atau timeout tidak mengambil slot dari 10 hasil. Bila hanya 3 source memberi hasil, tampilkan 3 deretan. Begitu 10 source dengan hasil diterima, hentikan penjadwalan dan batalkan request tersisa semampunya; cegah hasil terlambat menambah deretan ke-11.
+- Dengan concurrency terbatas, hasil adalah 10 respons berisi hasil yang pertama diterima dalam sesi tersebut, bukan jaminan benchmark mutlak semua provider jika dimulai serentak. Cache yang valid boleh dipakai dan dapat merespons lebih cepat; jangan menampilkan klaim kecepatan jaringan yang tidak diukur.
+- Gunakan structured concurrency dan isolasi kegagalan per source. Jangan menelan `CancellationException`. Hindari retry otomatis tanpa batas dan jangan mengasumsikan DEX yang tidak kooperatif bisa dihentikan paksa.
 
-- Pertahankan progres per film dan per episode; menonton episode baru tidak boleh menimpa progres episode sebelumnya. Kaitkan episode ke identitas induk serial dan source yang benar.
-- Gunakan identitas stabil yang sudah disediakan metadata/`CsIdentity`. Jangan mengidentifikasi konten berdasarkan judul, URL stream sementara, indeks daftar, atau angka episode saja. Judul sama dari source berbeda serta episode bernomor sama pada season berbeda harus tetap terpisah.
-- Episode terakhir berarti yang paling baru benar-benar ditonton, bukan nomor episode terbesar. Membuka detail atau memuat metadata saja tidak boleh mengubah urutan histori.
-- Tangani season/episode kosong atau tidak lengkap tanpa mengarang metadata. Jangan mengklasifikasikan film/serial dari nama judul. Konten berepisode dikenali dari struktur metadata yang tersedia.
-- Simpan posisi, durasi valid, status selesai, metadata tampilan, dan waktu pembaruan secara konsisten. Jangan menyimpan nilai negatif/durasi tidak diketahui sebagai progres valid atau menimpa progres tersimpan dengan nol saat player masih loading/error.
-- Audit transaksi dan urutan penulisan: request lama milik episode A yang selesai setelah pengguna berpindah ke B tidak boleh mengubah identitas/progres B atau keliru menjadikan A tontonan terbaru. Ambil snapshot identitas dan posisi sebelum operasi asynchronous, serta cegah pembaruan usang dengan mekanisme yang sesuai implementasi.
-- Gunakan Room dan jalur repository yang ada. Ubah skema hanya bila diperlukan; bila berubah, naikkan versi dan sediakan migrasi dari seluruh versi yang didukung, termasuk jalur versi 1 melalui versi 2. Pertahankan histori, favorit, cache, dan keterkaitan unduhan. Dilarang memakai destructive migration, menghapus database, atau mengganti nama file database untuk menghindari migrasi.
-- Jangan mengubah format slug `cs1:`. Pertahankan data legacy yang tidak dapat dipetakan secara pasti; jangan mengaitkannya ke episode secara spekulatif.
+## 4. Tampilan hasil seperti katalog beranda
 
-## 3. Membuka kembali tontonan
+- Gunakan daftar vertikal berisi deretan kartu horizontal, mengikuti komponen dan gaya katalog beranda seperti deretan Terbaru/Populer.
+- Judul setiap deretan adalah nama source aktual. Isi deretan adalah hasil kata kunci dari source itu, bukan katalog Terbaru/Populer milik source tersebut. Jangan menggabungkan semua hasil menjadi satu grid pada mode global.
+- Tampilkan deretan segera saat hasil tersedia dan pertahankan urutan kedatangan. Sediakan indikator pencarian lanjutan selama sesi masih mencari source lain; partial success tidak boleh tertutup loading/error layar penuh.
+- Tangani secara berbeda: belum mencari, sedang mencari, hasil parsial, selesai tanpa hasil, tidak ada source sesuai bahasa, dan seluruh request gagal. Jika sebagian gagal, pertahankan hasil sukses dan tampilkan ringkasan yang jujur tanpa membanjiri layar dengan pesan per provider.
+- Retry adalah tindakan eksplisit pengguna dan memulai sesi baru untuk query serta cakupan terkini. Hasil source kosong tidak boleh keliru dianggap kegagalan jaringan.
+- Cukup tampilkan hasil halaman pertama tiap source untuk versi awal mode global; jangan memakai satu cursor pagination bersama. Pagination mode biasa tetap berfungsi.
+- Ketuk kartu membuka detail dari identitas source/provider kartu itu. Jangan mengubah source aktif hanya untuk membuka detail. Judul identik dari source berbeda tetap terpisah; deduplikasi hanya berdasarkan identitas stabil di dalam deretan yang sama.
 
-- Saat detail induk serial dibuka, ambil histori episode terakhir melalui repository dan jadikan itu target tombol Lanjut menonton. Tampilkan season/episode dan posisi terakhir bila diketahui. Buka daftar episode pada season terkait dan tandai episode terakhir bila struktur layar mendukungnya.
-- Membuka halaman detail tetap memberi akses ke sinopsis serta daftar episode; pemilihan resume tidak boleh memutar video otomatis tanpa tindakan pengguna.
-- Ketuk kartu Lanjut menonton harus melanjutkan target tersimpan secara konsisten dengan tombol pada detail. Pertahankan satu kartu per serial pada deretan tersebut, sambil tetap menyimpan progres setiap episode di database.
-- Pilihan episode eksplisit mengalahkan target resume induk serial. Jika pengguna membuka E2 meski histori terbaru E5, putar E2 dengan progres E2. Jangan melakukan seek menggunakan posisi E5.
-- Jika belum ada histori, gunakan alur awal yang tersedia. Jika episode terakhir hilang dari metadata atau source tidak tersedia, tampilkan kondisi yang jujur dan izinkan pengguna memilih episode lain; jangan diam-diam memutar episode pertama seolah berhasil melanjutkan.
-- Bedakan selesai, lanjut, dan tonton ulang sesuai kebijakan completion yang sudah ada. Episode yang selesai tetap tercatat sebagai episode terakhir ditonton. Jika produk mengarahkan lanjut ke episode berikutnya, hanya lakukan bila kandidatnya tersedia dan label UI jelas; jangan menandai episode berikutnya sudah ditonton sebelum playback nyata.
-- Penghapusan progres pada detail serial harus memiliki cakupan yang jelas dan konsisten dengan label UI. Bila menghapus seluruh progres serial, hapus juga progres episode terkait agar state lama tidak muncul kembali; penghapusan satu film/episode tidak boleh menghapus judul/source lain atau file video unduhan.
+## 5. State, cache, dan race condition
 
-## 4. Lifecycle player dan online/offline
+- Pisahkan state pencarian biasa dan sesi global secara jelas: query, mode, snapshot cakupan, deretan hasil, progress, serta status akhir/error. Jangan menyimpan cache baru menggunakan map ad-hoc.
+- Query berubah, mode berubah, filter bahasa berubah, atau inventory/kebijakan source berubah: batalkan sesi lama, kosongkan hasil yang tidak lagi relevan, dan mulai ulang untuk konteks terbaru bila query valid.
+- Gunakan generation/session ID atau mekanisme setara agar completion terlambat tidak mengubah state sesi baru, termasuk setelah toggle cepat, retry, dan keluar dari layar. Pastikan pembaruan hasil paralel tidak kehilangan deretan atau melampaui batas 10.
+- Pemeriksaan akses tetap berlaku ketika hasil diterima; source yang baru dinonaktifkan/diblokir tidak boleh menyisipkan hasil dari sesi lama.
+- Cache pencarian tetap melalui `TtlCache` + `SingleFlight`, dengan key yang memisahkan source dan query serta generation/policy sesuai pola repository. Jangan mencampur hasil antar source atau membatalkan pemanggil lain yang berbagi single-flight secara tidak sengaja.
+- Jalankan pekerjaan IO di dispatcher yang tepat. Jangan memblokir main thread atau memakai coroutine scope terlepas yang hidup melewati sesi tanpa alasan.
 
-- Simpan progres berkala dengan interval wajar, saat pause/keluar/background, sebelum berpindah episode, dan ketika playback selesai melalui jalur lifecycle yang benar. Jangan mengandalkan `onCleared` saja atau menulis ke Room setiap frame.
-- Pastikan seek resume diterapkan ke media dan episode yang benar setelah posisi tersimpan siap, tanpa race antara pembacaan database dan persiapan media. Clamp posisi terhadap durasi aktual, hindari seek berulang setiap buffering, dan pertahankan cancellation.
-- Pergantian kualitas/server, retry terikat, rotasi/recreation, dan kembali dari background tidak boleh mereset progres atau membuat histori duplikat.
-- Progres tetap tersedia setelah aplikasi dibuka ulang/process recreation dari data yang sudah tersimpan. Jangan menjanjikan penyimpanan detik terakhir pada force-stop mendadak; verifikasi penyimpanan berkala dan flush lifecycle yang tersedia.
-- Jika episode yang sama tersedia online dan sebagai unduhan, gunakan pemetaan identitas yang sudah ada agar keduanya melanjutkan progres yang sama. Jangan mencampur episode/season/varian yang berbeda atau menghapus keterkaitan unduhan lama.
-- Kesalahan baca/tulis histori harus dilaporkan lewat penanganan error yang sesuai, tanpa crash atau menyamarkan kegagalan database sebagai sukses. Jangan menelan cancellation.
+## 6. Test dan kriteria penerimaan
 
-## 5. Regression test dan kriteria penerimaan
+Tambahkan regression test deterministik dengan fake source dan coroutine test scheduler, tanpa provider live dan tanpa sleep berbasis waktu nyata:
 
-Tambahkan/perbarui test perilaku yang relevan, menggunakan fixture deterministik tanpa provider/stream live:
+1. Mode biasa tetap mencari satu source dan pagination/retry tetap benar; toggle berada di kanan atas serta state aktifnya terbaca.
+2. Filter bahasa beranda membatasi kandidat dengan benar, termasuk Semua bahasa, tidak ada kandidat, serta source disabled/unavailable/tidak diizinkan.
+3. Source B memberi hasil sebelum A: deretan B langsung muncul di atas A tanpa menunggu source lambat lain selesai.
+4. Lebih dari 10 kandidat: hanya 10 respons sukses berisi hasil pertama yang tampil. Source kosong/gagal/timeout tidak menghabiskan slot; kandidat setelah urutan ke-10 registry tetap bisa masuk.
+5. Kurang dari 10 hasil, semua kosong, semua gagal, dan partial failure menghasilkan state yang benar. Timeout/deadline mengakhiri loading dengan hasil yang sudah ada.
+6. Concurrency tidak melampaui batas; setelah kuota terpenuhi request tersisa dibatalkan dan kandidat baru tidak dijadwalkan.
+7. Perubahan query, bahasa, source inventory/policy, toggle cepat, dan retry membuang completion usang tanpa menelan cancellation atau mencampur hasil.
+8. Kartu tetap membawa identitas source asal, judul sama antar source tidak menyatu, dan global search tidak mengganti source aktif.
+9. Cache source/query terisolasi dan hasil dari sesi terdahulu tidak masuk sesi baru. Mode tetap konsisten setelah recreation sesuai mekanisme yang dipilih.
 
-1. Film disimpan lalu dibuka ulang pada posisi tersimpan; tidak berubah menjadi episode.
-2. S2 E5 pada 12:34 menjadi target resume saat membuka induk serial melalui jalur navigasi yang berbeda.
-3. E1 lalu E5 lalu E2 menghasilkan target terakhir E2; progres E1/E5 tetap utuh.
-4. E1 season 1/season 2 dan judul identik dari source berbeda tidak saling menimpa.
-5. Pemilihan episode eksplisit menggunakan progres episode itu; daftar episode yang berubah urutannya tidak merusak identitas.
-6. Penyimpanan terlambat saat berpindah episode, pembacaan resume lambat, loading/error, pause/background, serta penggantian server tidak mereset atau mencampur progres.
-7. Episode selesai, histori kosong, metadata season tidak lengkap, dan episode terakhir yang hilang memiliki target serta state UI yang benar.
-8. Pengelompokan satu kartu per serial, sinkronisasi online/offline, dan cakupan hapus histori sesuai perilaku yang diimplementasikan.
-9. Data tersimpan dapat dibaca setelah database ditutup dan dibuka ulang. Jika skema berubah, uji migrasi database lama beserta preservasi histori/favorit/cache dan validasi skema; pertahankan test migrasi 1→2 yang sudah ada.
+Utamakan test perilaku repository/coordinator/ViewModel, serta Compose test terfokus bila infrastrukturnya tersedia. Jangan mengganti test perilaku dengan pemeriksaan teks kode atau melonggarkan assertion agar lulus.
 
-Gunakan unit test untuk pemilihan target, identitas, dan pengelompokan; test Room/instrumentation untuk query, persistensi, dan migrasi; serta test ViewModel/Compose yang terfokus untuk tombol lanjut dan pilihan episode bila infrastruktur mendukung. Jangan mengganti test perilaku dengan pemeriksaan teks source atau melonggarkan assertion agar lulus.
+## 7. Verifikasi dan hasil akhir
 
-## 6. Verifikasi dan hasil akhir
-
-- Semua string UI baru harus ada pada `values/strings.xml` dan `values-in/strings.xml` dengan key identik. Gunakan token tema, label yang jelas, aksesibilitas, dan layout yang tahan text scaling.
-- Tambahkan catatan perubahan perilaku di `[Unreleased]` pada `CHANGELOG.md`.
-- Jalankan test relevan, lalu setelah perubahan stabil jalankan:
+- Tambahkan seluruh string UI di `values/strings.xml` dan `values-in/strings.xml` dengan key identik, termasuk label Global Search, cakupan, loading, keadaan kosong, dan error.
+- Gunakan token tema, typography, target sentuh minimal 48dp, aksesibilitas, serta layout yang tahan Bahasa Indonesia dan text scaling. Hindari dependency besar baru.
+- Tambahkan entri perilaku di `[Unreleased]` pada `CHANGELOG.md`; jelaskan pencarian sesuai bahasa beranda dengan maksimal 10 source yang lebih dahulu memberikan hasil.
+- Jalankan test relevan lalu build yang sesuai setelah perubahan stabil:
 
 ```sh
 ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-- Bila wrapper tidak executable, gunakan `bash ./gradlew` untuk command yang sama. Di runner GitHub Actions periksa SDK aktual dan gunakan setup resmi yang tersedia; jangan memakai keterbatasan Termux sebagai alasan otomatis melewati test di runner. Jika bekerja lokal tanpa JDK/SDK yang diperlukan, laporkan blocker aktual.
-- Build instrumentation hanya memverifikasi kompilasi. Jalankan test perangkat/emulator bila tersedia dan sebutkan terpisah hasil eksekusinya. Jangan mengklaim migrasi/lifecycle sudah lolos di perangkat hanya karena APK test berhasil dibangun.
-- Akhiri dengan akar masalah yang terbukti, file/perilaku yang diperbaiki, keputusan skema/migrasi, contoh alur resume film/serial, test dan command beserta hasil aktual, serta keterbatasan verifikasi. Jangan menyatakan pekerjaan selesai jika hanya mengubah label sementara target playback tetap episode pertama.
+- Bila wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen yang sama. Workspace Termux tidak memiliki Android SDK; laporkan blocker aktual bila bekerja di sana. Di runner CI, periksa tooling yang tersedia dan jangan otomatis melewati build karena catatan lingkungan lokal.
+- Build instrumentation bukan eksekusi test perangkat. Laporkan terpisah test yang benar-benar dijalankan, hasil command, dan keterbatasan SDK/perangkat/jaringan.
+- Akhiri dengan ringkasan implementasi, file utama, nilai concurrency/timeout/deadline yang dipilih, definisi urutan tercepat, cakupan bahasa, serta bukti test dan verifikasi aktual. Jangan mengklaim pencarian seluruh source atau kecepatan mutlak semua provider.
+-
 
 <codex>
-
