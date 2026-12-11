@@ -1,15 +1,16 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 848a2c432f44f2f04ee74761c76ed1786a7dbc44ed565fbf1390a6a032803a44
-Session ID: 01a2655f-13e6-7c32-8d32-667c341c0621
-Resume tag: <codex: 01a2655f-13e6-7c32-8d32-667c341c0621>
+Prompt hash: f11c00455284f0369fb9c8112a706b057379d4b709836286b261af407295a388
+Session ID: 01a265c3-e49d-7681-b758-c81769d5e799
+Resume tag: <codex: 01a265c3-e49d-7681-b758-c81769d5e799>
 Last status: completed
 
 Final Codex response:
-Menu **Stream** kini menampilkan satu baris per server, dan menu **Kualitas** hanya menampilkan resolusi server aktif. Contoh: Dailymotion → 360p, 720p; Okru → 480p, 720p, 1080p. Resolusi yang sama tidak muncul dua kali, dan **Otomatis** hanya ditawarkan jika Media3 mendukung pemilihan adaptif.
+- Unduhan baru disimpan per judul dan sumber, misalnya `Download/moviro/Contoh Film - Sumber A/` atau `Download/moviro/Contoh Serial - Sumber A/Season 02 Episode 05/`. Unduhan lama tetap memakai lokasi, URI, dan jurnal aslinya, tanpa migrasi atau unduh ulang.
+- Ketuk film yang siap untuk langsung memutarnya. Kartu serial membuka daftar episode lokal yang diurutkan berdasarkan season dan nomor episode. Progres tontonan dan kontrol antrean tetap terpisah per episode.
+- Subtitle SRT, WebVTT, TTML, SSA/ASS, dan rendisi HLS yang didukung bisa dipilih offline. Kegagalan subtitle ditampilkan dan bisa dicoba lagi tanpa mengunduh ulang video. Ekspor HLS tetap berupa playlist dan asetnya, bukan MP4.
+- Android 24–28 meminta izin tulis saat diperlukan. Android 29+ memakai MediaStore tanpa izin penyimpanan luas. Menolak notifikasi di Android 33+ tidak membatalkan unduhan.
+- Perubahan dicatat di `CHANGELOG.md:64`. `prompt.md` dan workflow tidak diubah.
 
-- **Akar masalah:** Menu lama menampilkan kandidat dan `detail.sources` sekaligus; fallback menyaring URL tetapi bisa memilih server yang sama lagi. Player kini memakai `StreamOptions.servers()`, `StreamOptions.forServer()`, dan pemetaan kandidat-ke-sumber yang sama dengan download, tanpa memakai aturan kelayakan unduhan.
-- **Fallback:** Maksimal empat percobaan kandidat, termasuk percobaan awal. Player mendahulukan server lain, mempertahankan posisi, putar/jeda, dan kecepatan, serta menampilkan notifikasi saat server berganti. Jika semua gagal, player menampilkan error; mute dan trek audio yang belum ditemukan tidak memicu perpindahan.
-- **Timeout:** Startup Media3 mendapat 60 detik aktif, atau 90 detik jika ada kemajuan nyata. Jeda dan latar belakang tidak menghabiskan waktu startup. Ekstraksi dan validasi masing-masing punya batas 90 detik terpisah; batas per permintaan validasi tetap 25 detik, dan koneksi/baca Media3 tetap 15/30 detik.
-- **Verifikasi:** 220 unit test lulus. `assembleDebug` dan `assembleDebugAndroidTest` berhasil. Tes instrumentasi dan Compose dikompilasi, tetapi tidak dijalankan karena tidak ada perangkat atau emulator terhubung.
+**Verifikasi:** `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest` berhasil. **232 tes unit lulus**, dan paket APK debug terverifikasi sebagai `com.moviro.app`. APK instrumentasi berhasil dibangun, tetapi tes perangkat dan playback dari provider live belum dijalankan.

@@ -65,6 +65,18 @@ class DownloadBufferTest {
         assertEquals("A_B_C__S01E02_720p_unique.mp4", name)
         assertNotEquals(name, DownloadNames.file("A/B:C?", "720p", "S01E02", "other", "mp4"))
     }
+
+    @Test fun aFullDeviceCannotBeReportedAsACopiedSpan() {
+        val full = File("/dev/full")
+        org.junit.Assume.assumeTrue(full.canWrite())
+        val source = File.createTempFile("committed-span", ".tmp")
+        try {
+            source.writeBytes(byteArrayOf(1, 2, 3))
+            java.io.RandomAccessFile(full, "rw").use { target ->
+                assertThrows(java.io.IOException::class.java) { ChunkCopier.copy(source, 0, target.channel, 0, 3) }
+            }
+        } finally { source.delete() }
+    }
     @Test fun exportsAllowStandardAes128ButRejectDrmAndSampleAes() {
         requireSupportedHlsEncryption("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"")
         requireSupportedHlsEncryption("#EXT-X-KEY:METHOD=NONE")
@@ -73,11 +85,15 @@ class DownloadBufferTest {
     }
     @Test fun localPlaylistRewritesKeysMapsSegmentsAndKeepsByteRanges() {
         val original = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-BYTERANGE:10@0\n../seg.ts?session=test\n#EXT-X-ENDLIST"
-        val seen = mutableListOf<String>()
-        val result = PublicDownloadMirror.rewritePlaylist(original, "https://example.org/hls/video.m3u8") { seen += it; "content://downloads/${seen.size}" }
-        assertEquals(listOf("https://example.org/hls/key.bin", "https://example.org/hls/init.mp4", "https://example.org/seg.ts?session=test"), seen)
+        val result = rewriteOfflineHls(original, "https://example.org/hls/video.m3u8", mapOf(
+            "https://example.org/hls/key.bin" to "content://downloads/1",
+            "https://example.org/hls/init.mp4" to "content://downloads/2",
+            "https://example.org/seg.ts?session=test" to "content://downloads/3",
+        ))
         assertFalse(result.contains("example.org"))
         assertTrue(result.contains("#EXT-X-BYTERANGE:10@0"))
         assertTrue(result.contains("URI=\"content://downloads/1\""))
+        assertTrue(result.contains("#EXT-X-MAP:URI=\"content://downloads/2\""))
+        assertTrue(result.lineSequence().any { it == "content://downloads/3" })
     }
 }

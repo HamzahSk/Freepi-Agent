@@ -97,9 +97,8 @@ class AppContainer(application: Application) {
             subtitleHttp = http,
             imageCacheRevision = imageCache.revisions,
             hasNetwork = ::hasNetwork,
-            offlinePlayback = { downloads.playback(it) },
             findDownloadChoices = { com.moviro.app.data.download.downloadChoices(http, it) },
-            enqueueDownload = { detail, stream -> downloads.enqueue(detail, stream) },
+            downloadStore = { downloads },
             clearImageCache = {
                 imageCache.clear {
                     val loader = Coil.imageLoader(application)

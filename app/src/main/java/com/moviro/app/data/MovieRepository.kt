@@ -20,6 +20,8 @@ import com.moviro.app.data.cloudstream.RepositoryInputException
 import com.moviro.app.data.download.OfflinePlayback
 import com.moviro.app.data.download.DownloadCandidate
 import com.moviro.app.data.download.DownloadChoice
+import com.moviro.app.data.download.DownloadLibrary
+import com.moviro.app.data.download.OfflineDownloads
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchKey
@@ -108,9 +110,9 @@ class MovieRepository(
         subtitleHttp?.let { com.moviro.app.data.subtitle.SubdlSubtitleProvider(it) }
     },
     private val findDownloadChoices: suspend (ResolvedStream) -> List<DownloadChoice> = { throw StreamFailure.OFFLINE_FORMAT.error() },
-    private val enqueueDownload: suspend (MovieDetail, ResolvedStream) -> Unit = { _, _ -> throw SourceException("Download queue unavailable") },
     private val sourceSelection: SourceSelection? = null,
     catalogDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val downloadStore: () -> OfflineDownloads? = { null },
 ) {
     private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
 
@@ -148,7 +150,7 @@ class MovieRepository(
         }
     }
 
-    internal suspend fun prepareDownload(id: String): OfflinePlayback = offlinePlayback(id)
+    internal suspend fun prepareDownload(id: String): OfflinePlayback = downloadStore()?.playback(id) ?: offlinePlayback(id)
 
     internal suspend fun saveDownloadSubtitle(playback: OfflinePlayback, subtitle: DownloadedSubtitle) = playback.saveSubtitle(subtitle)
 
@@ -178,7 +180,25 @@ class MovieRepository(
             } ?: throw SourceOperationTimeoutException()
         }
 
-    internal suspend fun queueDownload(detail: MovieDetail, stream: ResolvedStream) = enqueueDownload(detail, stream)
+    internal suspend fun queueDownload(detail: MovieDetail, choice: DownloadChoice) = downloads().enqueue(detail, choice)
+
+    internal fun observeDownloads(): Flow<DownloadLibrary> = downloadStore()?.library() ?: flowOf(DownloadLibrary())
+
+    internal fun observeDownloadAvailability(slug: String?) = slug?.let { downloadStore()?.observeAvailability(it) } ?: flowOf(false)
+
+    internal suspend fun playableDownloadId(slug: String) = downloadStore()?.playableDownloadId(slug)
+
+    internal fun refreshDownloads() = downloads().refresh()
+
+    internal fun setDownloadQueuePaused(paused: Boolean) = if (paused) downloads().pause() else downloads().resume()
+
+    internal fun setDownloadPaused(id: String, paused: Boolean) = if (paused) downloads().pause(id) else downloads().resume(id)
+
+    internal fun removeDownload(id: String) = downloads().remove(id)
+
+    internal suspend fun retryDownload(id: String, subtitlesOnly: Boolean = false) = downloads().retry(id, subtitlesOnly)
+
+    private fun downloads() = downloadStore() ?: throw SourceException("Download queue unavailable")
 
     internal fun invalidateStreamResolution() = streamGeneration.advance()
 

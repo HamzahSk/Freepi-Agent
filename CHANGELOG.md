@@ -61,6 +61,18 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Unduhan baru disimpan di `Download/moviro/Judul - Sumber/` atau, untuk
+  serial, `Download/moviro/Judul Seri - Sumber/Season 02 Episode 05/`.
+  Unduhan lama tetap memakai lokasi, URI, dan cache yang tercatat, tanpa migrasi
+  atau unduh ulang otomatis. Ketuk film untuk memutar langsung atau buka kartu
+  serial untuk memilih episode lokal dan mengelola antrean per episode.
+- Subtitle sumber yang didukung disimpan bersama unduhan (SRT, WebVTT, TTML,
+  SSA/ASS, serta rendisi subtitle HLS yang dapat diunduh Media3). Pemutar dapat
+  memilih trek tersimpan tanpa jaringan. Subtitle yang gagal bisa dicoba lagi
+  tanpa mengunduh ulang video. HLS tetap berupa playlist dan asetnya, bukan MP4.
+- Izin penyimpanan hanya diminta untuk penulisan folder publik pada Android
+  24–28. Android 29+ memakai MediaStore; menolak notifikasi tidak membatalkan unduhan.
+
 - Refresh Beranda menyinkronkan semua repositori sebelum memuat ulang katalog
   aktif. Sinkronisasi di detail repositori hanya memperbarui repositori itu.
 - Registry ekstensi bawaan menggunakan `HamzahSk/moviro-extension`.

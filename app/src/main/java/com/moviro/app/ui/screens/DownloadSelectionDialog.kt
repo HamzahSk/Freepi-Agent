@@ -10,12 +10,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -33,30 +33,28 @@ import com.moviro.app.ui.theme.Space
 fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, targetSlug: String? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var catalogAttempt by remember(detail.slug) { mutableIntStateOf(0) }
-    var playableDetail by remember(detail.slug, catalogAttempt) { mutableStateOf<MovieDetail?>(null) }
-    var entries by remember(detail.slug, catalogAttempt) { mutableStateOf<List<DownloadCandidate>>(emptyList()) }
+    var catalogAttempt by remember(detail.slug, targetSlug) { mutableIntStateOf(0) }
+    var playableDetail by remember(detail.slug, targetSlug, catalogAttempt) { mutableStateOf<MovieDetail?>(null) }
+    var entries by remember(detail.slug, targetSlug, catalogAttempt) { mutableStateOf<List<DownloadCandidate>>(emptyList()) }
     val candidates = entries.map { it.candidate }
-    var server by remember(detail.slug) { mutableStateOf<String?>(null) }
-    var selected by remember(detail.slug, catalogAttempt) { mutableStateOf<StreamCandidate?>(null) }
-    var choices by remember(detail.slug, catalogAttempt, server, selected) { mutableStateOf<List<DownloadChoice>>(emptyList()) }
-    var choice by remember(detail.slug, catalogAttempt, server, selected) { mutableStateOf<DownloadChoice?>(null) }
+    var server by remember(detail.slug, targetSlug) { mutableStateOf<String?>(null) }
+    var selected by remember(detail.slug, targetSlug, catalogAttempt) { mutableStateOf<StreamCandidate?>(null) }
+    var choices by remember(detail.slug, targetSlug, catalogAttempt, server, selected) { mutableStateOf<List<DownloadChoice>>(emptyList()) }
+    var choice by remember(detail.slug, targetSlug, catalogAttempt, server, selected) { mutableStateOf<DownloadChoice?>(null) }
     var catalogLoading by remember(detail.slug, catalogAttempt) { mutableStateOf(true) }
     var validating by remember(detail.slug, catalogAttempt, server, selected) { mutableStateOf(false) }
     val loading = catalogLoading || validating
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
-    fun storageGranted() = ContextCompat.checkSelfPermission(context, DownloadPermissions.STORAGE) == PackageManager.PERMISSION_GRANTED
-    var permissionMessage by remember { mutableStateOf<Int?>(null) }
-    var notificationsAsked by remember { mutableStateOf(false) }
-    var pendingSubmit by remember { mutableStateOf(false) }
-    val submit: () -> Unit = {
-        val stream = choice?.stream
+    var notificationsAsked by rememberSaveable { mutableStateOf(false) }
+    var notificationTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    val submit: (String) -> Unit = { target ->
+        val selection = choice
         val playable = playableDetail
-        if (stream != null && playable != null && !submitting) {
+        if (selection != null && playable?.slug == target && !submitting) {
             submitting = true
             scope.launch {
-                try { repository.queueDownload(playable, stream); onDismiss() }
+                try { repository.queueDownload(playable, selection); onDismiss() }
                 catch (e: CancellationException) { throw e }
                 catch (failure: SecurityException) {
                     DiagnosticLog.record(DiagnosticArea.DOWNLOAD, failure)
@@ -70,22 +68,22 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ta
             }
         }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        notificationsAsked = true
-        if (!DownloadPermissions.canExport(Build.VERSION.SDK_INT, storageGranted())) {
-            permissionMessage = R.string.download_storage_permission
-            pendingSubmit = false
-        } else if (result[DownloadPermissions.NOTIFICATIONS] == false) {
-            permissionMessage = R.string.download_notification_permission
-        } else if (pendingSubmit) { pendingSubmit = false; submit() }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        val target = notificationTarget
+        notificationTarget = null
+        target?.let(submit)
     }
+    val access = rememberDownloadAccess { target ->
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsAsked &&
+            ContextCompat.checkSelfPermission(context, DownloadPermissions.NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationsAsked = true
+            notificationTarget = target
+            notifications.launch(DownloadPermissions.NOTIFICATIONS)
+        } else submit(target)
+    }
+    val busy = submitting || access.waiting || notificationTarget != null
     fun requestDownload() {
-        val missing = DownloadPermissions.requests(Build.VERSION.SDK_INT).filter {
-            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED &&
-                (it != DownloadPermissions.NOTIFICATIONS || !notificationsAsked)
-        }
-        if (missing.isEmpty()) submit()
-        else { pendingSubmit = true; permission.launch(missing.toTypedArray()) }
+        if (!busy && !loading && choice != null) playableDetail?.slug?.let(access.request)
     }
     LaunchedEffect(detail.slug, targetSlug, catalogAttempt) {
         error = null
@@ -122,12 +120,12 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ta
         }
         finally { validating = false }
     }
-    AlertDialog(onDismissRequest = { if (!submitting) onDismiss() }, title = { Text(stringResource(R.string.download_choose_title, detail.title), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, text = {
-        Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(stringResource(R.string.download_choose_title, detail.title), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, text = {
+        Column(Modifier.fillMaxWidth().heightIn(max = Space.downloadPickerHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             Text(stringResource(R.string.stream_server), style = MaterialTheme.typography.titleMedium)
             StreamOptions.servers(candidates).forEach { name ->
                 FilterChip(selected = server == name, onClick = {
-                    if (!submitting && (server != name || selected != null)) {
+                    if (!busy && (server != name || selected != null)) {
                         server = name; selected = null; error = null
                     }
                 }, label = { Text(name) }, modifier = Modifier.heightIn(min = Space.target))
@@ -135,7 +133,7 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ta
             if (server != null) Text(stringResource(R.string.download_variants), style = MaterialTheme.typography.titleMedium)
             StreamOptions.forServer(candidates, server).forEach { candidate ->
                 val quality = if (candidate.quality > 0) candidate.qualityLabel else stringResource(R.string.automatic)
-                FilterChip(selected = selected == candidate, onClick = { if (!submitting) selected = candidate }, label = { Text("${candidate.name} · $quality") }, modifier = Modifier.heightIn(min = Space.target))
+                FilterChip(selected = selected == candidate, onClick = { if (!busy) selected = candidate }, label = { Text("${candidate.name} · $quality") }, modifier = Modifier.heightIn(min = Space.target))
             }
             if (loading) {
                 val message = stringResource(R.string.download_validation)
@@ -143,32 +141,27 @@ fun DownloadSelectionDialog(detail: MovieDetail, repository: MovieRepository, ta
             }
             if (choices.isNotEmpty()) Text(stringResource(R.string.video_quality), style = MaterialTheme.typography.titleMedium)
             choices.forEach { option ->
-                FilterChip(selected = choice == option, onClick = { if (!submitting) choice = option }, modifier = Modifier.heightIn(min = Space.target), label = {
+                FilterChip(selected = choice == option, onClick = { if (!busy) choice = option }, modifier = Modifier.heightIn(min = Space.target), label = {
                     Text(option.label + (option.bitrate?.let { " · ${it / 1000} kbps" } ?: ""))
                 })
             }
             Text(stringResource(R.string.download_destination), style = MaterialTheme.typography.bodySmall)
             error?.let { message ->
                 Text(stringResource(message), color = MaterialTheme.colorScheme.error)
-                if (!loading && !submitting && permissionMessage == null) TextButton(onClick = {
+                if (!loading && !busy && access.message == null) TextButton(onClick = {
                     if (choice != null) requestDownload() else {
                         repository.invalidateStreamResolution()
                         catalogAttempt++
                     }
                 }, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.retry)) }
             }
-            permissionMessage?.let { message ->
-                Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { requestDownload() }) { Text(stringResource(if (message == R.string.download_notification_permission) R.string.resume else R.string.retry)) }
-                TextButton(onClick = {
-                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:${context.packageName}")))
-                }) { Text(stringResource(R.string.open_app_settings)) }
-            }
+            access.message?.let { DownloadAccessNotice(it) }
         }
     }, confirmButton = {
-        Button(enabled = choice != null && !loading && !submitting, onClick = { requestDownload() }) { Text(stringResource(if (submitting) R.string.download_prepare else R.string.download)) }
-    }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+        Button(enabled = choice != null && !loading && !busy, onClick = { requestDownload() }, modifier = Modifier.heightIn(min = Space.target)) {
+            Text(stringResource(if (submitting) R.string.download_prepare else R.string.download))
+        }
+    }, dismissButton = { TextButton(enabled = !busy, onClick = onDismiss, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.cancel)) } })
 }
 
 private fun downloadFailureMessage(error: Exception, fallback: Int): Int = when (val message = error.userMessage()) {

@@ -27,7 +27,13 @@ import com.moviro.app.data.scrape.requireMediaUrl
 import java.io.IOException
 
 /** Only manifest-declared variants are offered. No guessed/static resolution ladder. */
-data class DownloadChoice(val label: String, val stream: ResolvedStream, val bitrate: Int? = null)
+class DownloadChoice internal constructor(
+    val label: String,
+    val stream: ResolvedStream,
+    val bitrate: Int? = null,
+    internal val streamKeys: List<androidx.media3.common.StreamKey> = emptyList(),
+    internal val manifestSubtitles: List<OfflineSubtitleTrack> = emptyList(),
+)
 
 internal typealias DownloadCandidate = SourcedStreamCandidate
 
@@ -70,16 +76,28 @@ suspend fun downloadChoices(http: OkHttpClient, stream: ResolvedStream): List<Do
     when (val playlist = parse(stream.url)) {
         is HlsMediaPlaylist -> { checkVod(playlist); listOf(DownloadChoice(stream.label, stream)) }
         is HlsMultivariantPlaylist -> {
-            if (playlist.audios.isNotEmpty() || playlist.variants.size > 64) throw StreamFailure.OFFLINE_FORMAT.error()
+            if (playlist.variants.size > 64) throw StreamFailure.OFFLINE_FORMAT.error()
             val failures = mutableListOf<SourceException>()
-            playlist.variants.distinctBy { it.url }.mapNotNull { variant ->
+            playlist.variants.mapIndexedNotNull { index, variant ->
                 try {
                     val media = parse(variant.url.toString()) as? HlsMediaPlaylist ?: throw StreamFailure.UNSUPPORTED_MANIFEST.error()
                     checkVod(media)
                     val format = variant.format
                     val bitrate = format.averageBitrate.takeIf { it > 0 } ?: format.peakBitrate.takeIf { it > 0 }
                     val label = if (format.height > 0) "${format.height}p" else bitrate?.let { "${it / 1000} kbps" } ?: "Original"
-                    DownloadChoice(label, stream.copy(url = variant.url.toString(), label = "${stream.provider} · $label"), bitrate)
+                    val audio = playlist.audios.mapIndexedNotNull { trackIndex, rendition ->
+                        androidx.media3.common.StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_AUDIO, trackIndex)
+                            .takeIf { rendition.groupId == variant.audioGroupId && rendition.url != null }
+                    }
+                    if (audio.size > 16) throw StreamFailure.OFFLINE_FORMAT.error()
+                    val subtitles = playlist.subtitles.withIndex().asSequence()
+                        .filter { (_, rendition) -> rendition.groupId == variant.subtitleGroupId && rendition.url != null }
+                        .map { (trackIndex, rendition) ->
+                            OfflineSubtitleTrack(rendition.url.toString(), rendition.name, rendition.format.language,
+                                manifestIndex = trackIndex)
+                        }.take(MAX_OFFLINE_SUBTITLES + 1).toList()
+                    val keys = listOf(androidx.media3.common.StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_VARIANT, index)) + audio
+                    DownloadChoice(label, stream.copy(label = "${stream.provider} · $label"), bitrate, keys, subtitles)
                 } catch (error: SourceException) {
                     failures += error
                     null
@@ -88,14 +106,6 @@ suspend fun downloadChoices(http: OkHttpClient, stream: ResolvedStream): List<Do
         }
         else -> throw StreamFailure.UNSUPPORTED_MANIFEST.error()
     }
-}
-
-object DownloadNames {
-    const val relativePath = "Download/moviro"
-    fun safe(value: String): String = value.replace(Regex("[\\p{Cntrl}\\\\/:*?\"<>|]"), "_")
-        .trim().trim('.').take(100).ifBlank { "Video" }
-    fun file(title: String, quality: String, episode: String = "", suffix: String, extension: String): String =
-        listOf(safe(title), episode.takeIf { it.isNotBlank() }, safe(quality), suffix).filterNotNull().joinToString("_") + ".$extension"
 }
 
 /** Restrict local exports to clear segments or ordinary AES-128 keys. */

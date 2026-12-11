@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,9 +90,12 @@ import com.moviro.app.ui.viewmodel.SearchViewModel
 import com.moviro.app.ui.viewmodel.StorageSettingsViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 internal object Routes {
     const val DOWNLOADS = "downloads"
+    const val DOWNLOAD_SERIES = "$DOWNLOADS/series/{groupId}"
+    fun downloadSeries(groupId: String) = "$DOWNLOADS/series/${Uri.encode(groupId)}"
     const val HOME = "home"
     const val SEARCH = "search"
     const val FAVORITE = "favorite"
@@ -243,8 +247,14 @@ fun AppRoot() {
 
         composable(Routes.DOWNLOADS) {
             com.moviro.app.ui.screens.DownloadsScreen(
-                container.downloads, container.repository,
-                onRetry = { navController.navigateDetail(it) }, onPlay = playbackNavigation::openDownload,
+                container.repository, onPlay = playbackNavigation::openDownload,
+                onOpenSeries = { navController.navigate(Routes.downloadSeries(it)) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.DOWNLOAD_SERIES) { entry ->
+            com.moviro.app.ui.screens.DownloadsScreen(
+                container.repository, onPlay = playbackNavigation::openDownload,
+                seriesId = requireNotNull(entry.arguments?.getString("groupId")), onBack = { navController.popBackStack() },
             )
         }
         composable(Routes.SETTINGS) {
@@ -305,26 +315,32 @@ fun AppRoot() {
             )
             val inlinePlayer = inlinePlayer(entry.id)
             val preparingDownload = false
-            val detailDownloads by container.downloads.downloads.collectAsStateWithLifecycleCompat()
             val activePlayback = inlinePlayer?.state?.collectAsStateWithLifecycleCompat()?.value
             val downloadSlug = activePlayback?.detail?.slug ?: state.target?.slug
-            val playbackDownload = remember(downloadSlug, detailDownloads) {
-                downloadSlug?.let { container.downloads.findForPlayback(it, detailDownloads) }
-            }
-            var downloadDetail by remember(slug) { mutableStateOf<Pair<com.moviro.app.data.model.MovieDetail, String>?>(null) }
-            downloadDetail?.let { (detail, target) ->
-                com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository, target) { downloadDetail = null }
+            val downloadAvailable by remember(downloadSlug) { container.repository.observeDownloadAvailability(downloadSlug) }
+                .collectAsStateWithLifecycle(initialValue = false)
+            val downloadScope = rememberCoroutineScope()
+            var downloadTarget by rememberSaveable(slug) { mutableStateOf<String?>(null) }
+            var downloadDetail by remember(slug) { mutableStateOf<com.moviro.app.data.model.MovieDetail?>(null) }
+            downloadTarget?.let { target ->
+                (downloadDetail ?: state.detail)?.let { detail ->
+                    com.moviro.app.ui.screens.DownloadSelectionDialog(detail, container.repository, target) {
+                        downloadTarget = null
+                        downloadDetail = null
+                    }
+                }
             }
             DetailScreen(
                 state = state,
                 isFavorite = favorite,
                 onBack = { navController.popBackStack() },
                 downloading = preparingDownload,
-                downloadAvailable = playbackDownload?.state in setOf(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, androidx.media3.exoplayer.offline.Download.STATE_QUEUED, androidx.media3.exoplayer.offline.Download.STATE_STOPPED),
+                downloadAvailable = downloadAvailable,
                 onWatchDownload = { target ->
-                    val download = container.downloads.findForPlayback(target, container.downloads.snapshot())
-                    if (download != null && container.downloads.canPlay(download)) playbackNavigation.openDownload(download.request.id)
-                    else navController.navigate(Routes.DOWNLOADS)
+                    downloadScope.launch {
+                        val id = container.repository.playableDownloadId(target)
+                        if (id != null) playbackNavigation.openDownload(id) else navController.navigate(Routes.DOWNLOADS)
+                    }
                 },
                 onPlay = { target, _ ->
                     val expanding = activePlayback?.let { it.contentId == target && it.playWhenReady && !it.ended } == true
@@ -350,7 +366,7 @@ fun AppRoot() {
                     vm.removeFromHistory()
                 },
                 inlinePlayer = inlinePlayer,
-                onDownload = { detail, target -> downloadDetail = detail to target },
+                onDownload = { detail, target -> downloadDetail = detail; downloadTarget = target },
             )
         }
 

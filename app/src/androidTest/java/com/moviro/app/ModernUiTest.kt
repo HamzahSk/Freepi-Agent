@@ -25,7 +25,7 @@ import com.moviro.app.ui.navigateTab
 import com.moviro.app.ui.components.SourceSelector
 import com.moviro.app.ui.screens.HomeScreen
 import com.moviro.app.ui.screens.DownloadList
-import com.moviro.app.ui.screens.DownloadRow
+import com.moviro.app.data.download.DownloadRow
 import com.moviro.app.ui.theme.MoviRoTheme
 import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.viewmodel.HomeUiState

@@ -1,0 +1,21 @@
+2026-12-11T15:59:27.341Z CRASH screen=HOME java.lang.NullPointerException
+  at android.text.StaticLayout.<init>:470
+  at androidx.appcompat.widget.SwitchCompat.makeLayout:995
+  at androidx.appcompat.widget.SwitchCompat.onMeasure:916
+  at android.view.View.measure:25007
+  at android.view.ViewGroup.measureChildWithMargins:7018
+  at android.widget.LinearLayout.measureChildBeforeLayout:1552
+  at android.widget.LinearLayout.measureHorizontal:1204
+  at android.widget.LinearLayout.onMeasure:723
+  at android.view.View.measure:25007
+  at android.view.ViewGroup.measureChildWithMargins:7018
+  at android.widget.LinearLayout.measureChildBeforeLayout:1552
+  at android.widget.LinearLayout.measureVertical:842
+  at android.widget.LinearLayout.onMeasure:721
+  at android.view.View.measure:25007
+  at android.widget.ScrollView.measureChildWithMargins:1455
+  at android.widget.FrameLayout.onMeasure:194
+  at android.widget.ScrollView.onMeasure:475
+  at android.view.View.measure:25007
+  at android.widget.LinearLayout.measureVertical:995
+  at android.widget.LinearLayout.onMeasure:721

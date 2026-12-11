@@ -21,6 +21,7 @@ import com.moviro.app.data.ThemeMode
 import com.moviro.app.data.cloudstream.CsPluginStore
 import com.moviro.app.data.cloudstream.CsRepositorySnapshot
 import com.moviro.app.data.cloudstream.ExtensionRepository
+import com.moviro.app.data.download.DownloadRow
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.*

@@ -23,4 +23,15 @@ class DownloadPermissionsTest {
             assertTrue(DownloadPermissions.canExport(sdk, false))
         }
     }
+
+    @Test fun deniedLegacyWriteCanBeRequestedAgainOrRequiresSettingsAfterPermanentDenial() {
+        assertEquals(StorageAccess.REQUEST, DownloadPermissions.storageAccess(28, false, asked = false, rationale = false))
+        assertEquals(StorageAccess.REQUEST, DownloadPermissions.storageAccess(28, false, asked = true, rationale = true))
+        assertEquals(StorageAccess.SETTINGS, DownloadPermissions.storageAccess(28, false, asked = true, rationale = false))
+        assertEquals(StorageAccess.GRANTED, DownloadPermissions.storageAccess(28, true, asked = true, rationale = false))
+        assertEquals(StorageAccess.SETTINGS, DownloadPermissions.storageAccess(28, false, asked = true, rationale = false))
+        for (sdk in listOf(29, 33, 36)) {
+            assertEquals(StorageAccess.GRANTED, DownloadPermissions.storageAccess(sdk, false, asked = true, rationale = false))
+        }
+    }
 }
