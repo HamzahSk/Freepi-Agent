@@ -14,7 +14,9 @@ import android.view.LayoutInflater
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.activity.ComponentActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +30,7 @@ import androidx.test.espresso.action.ViewActions.pressBack
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isChecked
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -78,6 +81,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,6 +98,10 @@ import java.util.zip.ZipOutputStream
 @RunWith(AndroidJUnit4::class)
 class SourceSettingsHostTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Before fun applyHostTheme() {
+        compose.runOnUiThread { compose.activity.setTheme(R.style.Theme_MoviRo) }
+    }
 
     @Test fun bothDialogShapesOpenAndTheHostObservesReturnWithoutReplacingListeners() = SettingsScenario().use { fixture ->
         val repo = fixture.repository
@@ -117,6 +125,8 @@ class SourceSettingsHostTest {
         val settings = compose.onNodeWithContentDescription("Open settings for Programmatic")
         settings.performClick()
         dialogText("Programmatic fixture").check(matches(isDisplayed()))
+        dialogText("Fixture switch").check(matches(isDisplayed())).perform(click())
+        dialogText("Fixture switch").check(matches(isChecked()))
         assertEquals(1, ProgrammaticSettingsFixture.opens.get())
         dialogText("More settings").perform(click())
         dialogText("Nested fixture").check(matches(isDisplayed())).perform(pressBack())
@@ -223,6 +233,7 @@ class SourceSettingsHostTest {
         dialogEditor().perform(replaceText("Recreated fixture"), closeSoftKeyboard())
         dialogText("Save fixture").perform(click())
         compose.activityRule.scenario.recreate()
+        applyHostTheme()
         assertTrue(host.isDestroyed)
         val recreated = compose.activity
         runBlocking {
@@ -366,13 +377,17 @@ class ProgrammaticSettingsFixture : Plugin() {
             }
             val panel = LinearLayout(host).apply {
                 orientation = LinearLayout.VERTICAL
+                addView(LinearLayout(host).apply {
+                    addView(SwitchCompat(host).apply { text = "Fixture switch" })
+                })
                 addView(field)
                 addView(Button(host).apply {
                     text = "More settings"
                     setOnClickListener { AlertDialog.Builder(host).setMessage("Nested fixture").show() }
                 })
             }
-            AlertDialog.Builder(host).setTitle("Programmatic fixture").setView(panel)
+            val scroll = ScrollView(host).apply { addView(panel) }
+            AlertDialog.Builder(host).setTitle("Programmatic fixture").setView(scroll)
                 .setPositiveButton("Save fixture") { _, _ -> store.edit().putString(FIXTURE_VALUE, field.text.toString()).apply() }
                 .setNegativeButton("Discard fixture", null).create().apply {
                     setOnDismissListener { dismissals.incrementAndGet() }

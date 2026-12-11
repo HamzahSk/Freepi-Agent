@@ -83,6 +83,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Pengaturan ekstensi yang memakai switch AppCompat bawaan tidak lagi menutup
+  aplikasi saat dialog ditampilkan.
 - Pemutar menampilkan satu pilihan per server dan hanya kualitas yang tersedia
   di server aktif. Pergantian mempertahankan posisi dan status putar/jeda;
   jika stream gagal, pemutar mencoba server alternatif secara terbatas.

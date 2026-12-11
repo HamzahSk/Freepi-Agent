@@ -19,3 +19,186 @@
   at android.view.View.measure:25007
   at android.widget.LinearLayout.measureVertical:995
   at android.widget.LinearLayout.onMeasure:721
+2026-12-11T16:03:50.038Z DOWNLOAD host=hls-cdn77.xvideos-cdn.com dns=CLOUDFLARE java.net.SocketTimeoutException
+  at okhttp3.internal.http2.Http2Stream$StreamTimeout.newTimeoutException:731
+  at okhttp3.internal.http2.Http2Stream$StreamTimeout.exitAndThrowIfTimedOut:739
+  at okhttp3.internal.http2.Http2Stream$FramingSource.read:424
+  at okhttp3.internal.connection.Exchange$ResponseBodySource.read:346
+  at okio.RealBufferedSource$inputStream$1.read:169
+  at androidx.media3.datasource.okhttp.OkHttpDataSource.readInternal:520
+  at androidx.media3.datasource.okhttp.OkHttpDataSource.read:350
+  at com.moviro.app.data.download.OfflineDownloads$downloader$1$upstream$1$1.read:7
+2026-12-11T16:04:56.304Z NETWORK_HTTP host=api.wecollege.net dns=CLOUDFLARE java.io.InterruptedIOException
+  at okhttp3.internal.connection.RealCall.timeoutExit:461
+  at okhttp3.internal.connection.RealCall.callDone:423
+  at okhttp3.internal.connection.RealCall.noMoreExchanges$okhttp:381
+  at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp:234
+  at okhttp3.internal.connection.RealCall$AsyncCall.run:574
+  at java.util.concurrent.ThreadPoolExecutor.runWorker:1167
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run:641
+  at java.lang.Thread.run:919
+java.io.IOException
+  at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept:70
+  at okhttp3.internal.http.RealInterceptorChain.proceed:126
+  at com.moviro.app.data.network.DefaultUserAgent.intercept:44
+  at okhttp3.internal.http.RealInterceptorChain.proceed:126
+  at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp:226
+  at okhttp3.internal.connection.RealCall$AsyncCall.run:574
+  at java.util.concurrent.ThreadPoolExecutor.runWorker:1167
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run:641
+2026-12-11T16:06:39.316Z NETWORK_HTTP host=api.wecollege.net dns=CLOUDFLARE java.io.InterruptedIOException
+  at okhttp3.internal.connection.RealCall.timeoutExit:461
+  at okhttp3.internal.connection.RealCall.callDone:423
+  at okhttp3.internal.connection.RealCall.noMoreExchanges$okhttp:381
+  at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp:234
+  at okhttp3.internal.connection.RealCall$AsyncCall.run:574
+  at java.util.concurrent.ThreadPoolExecutor.runWorker:1167
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run:641
+  at java.lang.Thread.run:919
+java.io.IOException
+  at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept:70
+  at okhttp3.internal.http.RealInterceptorChain.proceed:126
+  at com.moviro.app.data.network.DefaultUserAgent.intercept:44
+  at okhttp3.internal.http.RealInterceptorChain.proceed:126
+  at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp:226
+  at okhttp3.internal.connection.RealCall$AsyncCall.run:574
+  at java.util.concurrent.ThreadPoolExecutor.runWorker:1167
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run:641
+2026-12-11T16:07:36.608Z STREAM op=EXTRACT_STREAMS plugin=cs-120ea7061ebb24d377ec59f3 provider=f27a07a941188399 com.moviro.app.data.remote.SourceOperationTimeoutException
+  at com.moviro.app.data.cloudstream.CsCatalogDataSource$call$2.invokeSuspend:48
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith:34
+  at kotlinx.coroutines.internal.ScopeCoroutine.afterResume:35
+  at kotlinx.coroutines.AbstractCoroutine.resumeWith:101
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith:47
+  at kotlinx.coroutines.DispatchedTask.run:98
+  at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run:124
+  at kotlinx.coroutines.scheduling.TaskImpl.run:89
+2026-12-11T16:07:36.610Z PLAYBACK com.moviro.app.data.remote.SourceOperationTimeoutException
+  at com.moviro.app.data.cloudstream.CsCatalogDataSource$call$2.invokeSuspend:48
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith:34
+  at kotlinx.coroutines.internal.ScopeCoroutine.afterResume:35
+  at kotlinx.coroutines.AbstractCoroutine.resumeWith:101
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith:47
+  at kotlinx.coroutines.DispatchedTask.run:98
+  at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run:124
+  at kotlinx.coroutines.scheduling.TaskImpl.run:89
+2026-12-11T16:12:54.226Z CRASH screen=HOME java.lang.ExceptionInInitializerError
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+java.util.regex.PatternSyntaxException
+  at java.util.regex.Pattern.compileImpl
+  at java.util.regex.Pattern.compile:1433
+  at java.util.regex.Pattern.<init>:1408
+  at java.util.regex.Pattern.compile:966
+  at kotlin.text.Regex.<init>:90
+  at com.moviro.app.data.download.OfflineHlsKt.<clinit>:213
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+2026-12-11T16:13:41.750Z CRASH java.lang.ExceptionInInitializerError
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+java.util.regex.PatternSyntaxException
+  at java.util.regex.Pattern.compileImpl
+  at java.util.regex.Pattern.compile:1433
+  at java.util.regex.Pattern.<init>:1408
+  at java.util.regex.Pattern.compile:966
+  at kotlin.text.Regex.<init>:90
+  at com.moviro.app.data.download.OfflineHlsKt.<clinit>:213
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+2026-12-11T16:23:21.820Z CRASH screen=DETAIL java.lang.ExceptionInInitializerError
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+java.util.regex.PatternSyntaxException
+  at java.util.regex.Pattern.compileImpl
+  at java.util.regex.Pattern.compile:1433
+  at java.util.regex.Pattern.<init>:1408
+  at java.util.regex.Pattern.compile:966
+  at kotlin.text.Regex.<init>:90
+  at com.moviro.app.data.download.OfflineHlsKt.<clinit>:213
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+2026-12-11T16:24:24.236Z CRASH screen=LIBRARY java.lang.ExceptionInInitializerError
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+java.util.regex.PatternSyntaxException
+  at java.util.regex.Pattern.compileImpl
+  at java.util.regex.Pattern.compile:1433
+  at java.util.regex.Pattern.<init>:1408
+  at java.util.regex.Pattern.compile:966
+  at kotlin.text.Regex.<init>:90
+  at com.moviro.app.data.download.OfflineHlsKt.<clinit>:213
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+2026-12-11T16:25:01.124Z CRASH screen=DOWNLOADS java.lang.ExceptionInInitializerError
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
+java.util.regex.PatternSyntaxException
+  at java.util.regex.Pattern.compileImpl
+  at java.util.regex.Pattern.compile:1433
+  at java.util.regex.Pattern.<init>:1408
+  at java.util.regex.Pattern.compile:966
+  at kotlin.text.Regex.<init>:90
+  at com.moviro.app.data.download.OfflineHlsKt.<clinit>:213
+  at com.moviro.app.data.download.OfflineHlsKt.rewriteOfflineHls$default
+  at com.moviro.app.data.download.OfflineHls.exportMedia:92
+  at com.moviro.app.data.download.OfflineHls.exportMedia$default:67
+  at com.moviro.app.data.download.OfflineHls.export:35
+  at com.moviro.app.data.download.OfflineHls.export$default:24
+  at com.moviro.app.data.download.OfflineDownloadTask.downloadVideo:109
+  at com.moviro.app.data.download.OfflineDownloadTask.download:54
+  at androidx.media3.exoplayer.offline.DownloadManager$Task.run:1343
