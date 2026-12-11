@@ -76,7 +76,7 @@ PY
         self.assertEqual(self.run_build().returncode, 42)
         self.assertEqual(list((self.work / 'dist').iterdir()), [])
 
-    def test_release_notes_recommend_public_universal_and_describe_debug(self):
+    def test_release_notes_recommend_public_universal_and_list_all_assets(self):
         self.assertEqual(self.run_build().returncode, 0)
         changelog = self.work / 'CHANGELOG.md'
         changelog.write_text('## [2.2.0] - 2026-12-12\n\n### Fixed\n\n- Playback.\n')
@@ -85,8 +85,8 @@ PY
                                 cwd=self.work, env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Choose `moviro-2.2.0-universal.apk`', result.stdout)
-        self.assertIn('com.moviro.app.debug', result.stdout)
-        self.assertIn('18+ switch is absent', result.stdout)
+        self.assertNotIn('18+ switch', result.stdout)
+        self.assertNotIn('**Public APKs:**', result.stdout)
         self.assertIn('adb install -r moviro-2.2.0-universal.apk', result.stdout)
         self.assertNotIn('adb install -r moviro-2.2.0-debug', result.stdout)
         for abi in ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64', 'universal', 'debug-universal']:

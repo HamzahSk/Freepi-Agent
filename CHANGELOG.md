@@ -68,11 +68,6 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
-- APK publik dari workflow rilis menyembunyikan sakelar 18+ dan menolak ekstensi
-  bertanda NSFW pada registry, termasuk preferensi lama yang sudah aktif.
-  Rilis juga menyertakan APK debug universal terpisah, MoviRo Debug, yang tetap
-  menyediakan sakelar 18+ (mati secara bawaan). Build biasa tidak berubah.
-
 - Unduhan baru disimpan di `Download/moviro/Judul - Sumber/` atau, untuk
   serial, `Download/moviro/Judul Seri - Sumber/Season 02 Episode 05/`.
   Unduhan lama tetap memakai lokasi, URI, dan cache yang tercatat, tanpa migrasi
