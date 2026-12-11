@@ -352,6 +352,8 @@
     <string name="all_source_languages">Semua bahasa</string>
     <string name="source_language_empty">Tidak ada sumber katalog yang tersedia untuk bahasa ini. Pilih bahasa lain atau Semua bahasa di bagian atas.</string>
     <string name="home_refreshing">Memuat ulang katalog</string>
+    <string name="source_settings_open">Buka pengaturan untuk %1$s</string>
+    <string name="source_settings_open_failed">Pengaturan sumber tidak dapat dibuka. Ketuk ikon sumber untuk mencoba lagi.</string>
     <string name="language_unknown">Bahasa tidak diketahui</string>
     <string name="language_multiple">Banyak bahasa</string>
     <string name="language_no_content">Tidak memiliki bahasa</string>

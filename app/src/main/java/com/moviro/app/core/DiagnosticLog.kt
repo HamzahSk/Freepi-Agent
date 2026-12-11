@@ -26,7 +26,9 @@ internal data class NetworkDiagnostic(val host: String, val provider: DnsProvide
 
 internal enum class DiagnosticScreen { HOME, BROWSE, DETAIL, EXTENSIONS, LIBRARY, DOWNLOADS, SEARCH, PLAYER, OFFLINE, SETTINGS }
 
-internal enum class DiagnosticOperation { DETAIL, LOAD_EXTENSION, UNLOAD_EXTENSION, EXTRACT_STREAMS, RESOLVE_STREAM, DOWNLOAD_CANDIDATES, DOWNLOAD_CHOICES }
+internal enum class DiagnosticOperation {
+    DETAIL, LOAD_EXTENSION, UNLOAD_EXTENSION, OPEN_EXTENSION_SETTINGS, EXTRACT_STREAMS, RESOLVE_STREAM, DOWNLOAD_CANDIDATES, DOWNLOAD_CHOICES,
+}
 
 internal enum class DiagnosticStage { IDENTITY, EXTENSION_LOOKUP, LOAD_DETAIL, VERIFY_BUNDLE, ENTRY_POINT, PLUGIN_LOAD, REGISTRATION, UNLOAD }
 
@@ -143,7 +145,7 @@ internal class DiagnosticFiles(
         }
         generateSequence(error) { it.cause }.take(4).forEachIndexed { depth, cause ->
             append(if (depth == 0) ' ' else '\n').append(identifier(cause.javaClass.name))
-            appendDetails(cause)
+            if (source?.operation != DiagnosticOperation.OPEN_EXTENSION_SETTINGS) appendDetails(cause)
             val frames = cause.stackTrace
             if (area == DiagnosticArea.CRASH) appendLayoutFailure(cause, frames)
             frames.take(if (area == DiagnosticArea.CRASH) 20 else 8).forEach { frame ->
@@ -152,7 +154,7 @@ internal class DiagnosticFiles(
             }
             cause.suppressed.take(7).forEach { rejected ->
                 append("\n  rejected ").append(identifier(rejected.javaClass.name))
-                appendDetails(rejected)
+                if (source?.operation != DiagnosticOperation.OPEN_EXTENSION_SETTINGS) appendDetails(rejected)
             }
         }
         append('\n')

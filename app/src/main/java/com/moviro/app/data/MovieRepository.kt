@@ -1,5 +1,6 @@
 package com.moviro.app.data
 
+import android.app.Activity
 import androidx.room.withTransaction
 import com.moviro.app.core.CacheGeneration
 import com.moviro.app.core.DiagnosticArea
@@ -71,9 +72,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -210,6 +213,24 @@ class MovieRepository(
     val selectedSourceId: String get() = extensionCatalog.value.takeIf { it.initialized }?.selectedSource ?: selectedSource()
     val extensionStatuses get() = requireNotNull(pluginRuntime).statuses
     internal val bundleRevision get() = requireNotNull(pluginRuntime).bundleRevision
+
+    internal val activeSourceHeader: Flow<ActiveSourceHeader?> by lazy {
+        val runtime = pluginRuntime ?: return@lazy flowOf(null)
+        combine(extensionCatalog, runtime.statuses) { catalog, statuses ->
+            catalog.settingsSource?.let { entry ->
+                ActiveSourceHeader(entry, catalog.catalogRevision, runtime.settingsCapability(entry, statuses[entry.plugin.id]))
+            }
+        }
+    }
+
+    internal suspend fun openSourceSettings(request: SourceSettingsRequest, activity: Activity, canOpen: () -> Boolean): Boolean =
+        pluginRuntime != null && extensions.openSettings(request, activity, canOpen)
+
+    internal fun refreshAfterSourceSettings(request: SourceSettingsRequest) {
+        if (pluginRuntime != null) extensions.refreshAfterSettings(request)
+    }
+
+    internal fun invalidateCatalogForHomeRefresh() = clearCaches()
 
     fun selectSource(id: String, repoId: String? = null) = extensions.select(id, repoId)
     fun filterSourceLanguage(language: String?) = extensions.filterLanguage(language)

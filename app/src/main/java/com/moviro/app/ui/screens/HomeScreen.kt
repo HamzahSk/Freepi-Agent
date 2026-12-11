@@ -26,7 +26,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.LocalPlay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -43,6 +42,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.remember
@@ -56,16 +57,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moviro.app.R
+import com.moviro.app.data.ActiveSourceHeader
 import com.moviro.app.data.local.titleSlug
 import com.moviro.app.data.SourceLanguage
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.model.HomeData
 import com.moviro.app.data.model.MovieCard
 import com.moviro.app.ui.components.ChipLabel
+import com.moviro.app.ui.components.ActiveSourceIcon
 import com.moviro.app.ui.components.EmptyState
 import com.moviro.app.ui.components.ErrorState
 import com.moviro.app.ui.components.HomeSkeleton
-import com.moviro.app.ui.components.IconWell
 import com.moviro.app.ui.components.MovieRowSection
 import com.moviro.app.ui.components.PosterImage
 import com.moviro.app.ui.components.QualityBadge
@@ -83,7 +85,7 @@ import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.viewmodel.HomeUiState
 
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
     state: HomeUiState,
     continueWatching: List<WatchProgressEntity>,
     onMovieClick: (MovieCard) -> Unit,
@@ -97,10 +99,19 @@ fun HomeScreen(
     sourceLanguages: List<SourceLanguage> = emptyList(),
     languageFilter: String? = null,
     onLanguageFilter: (String?) -> Unit = {},
+    sourceHeader: ActiveSourceHeader? = null,
+    onOpenSettings: (() -> Unit)? = null,
+    settingsEnabled: Boolean = true,
+    @androidx.annotation.StringRes settingsError: Int? = null,
 ) {
     val header: @Composable () -> Unit = {
         BrandBar(state.refreshing, onSearch, onRefresh, sourceId, onSourceSelect, sourceOptions,
-            sourceLanguages, languageFilter, onLanguageFilter)
+            sourceLanguages, languageFilter, onLanguageFilter, sourceHeader, onOpenSettings, settingsEnabled)
+        settingsError?.let { message ->
+            Text(stringResource(message), Modifier.padding(horizontal = Space.gutter, vertical = Space.sm)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         state.syncNotice?.let { message ->
             Text(stringResource(message), Modifier.padding(horizontal = Space.gutter, vertical = Space.sm),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -265,6 +276,9 @@ private fun BrandBar(
     sourceLanguages: List<SourceLanguage>,
     languageFilter: String?,
     onLanguageFilter: (String?) -> Unit,
+    sourceHeader: ActiveSourceHeader?,
+    onOpenSettings: (() -> Unit)?,
+    settingsEnabled: Boolean,
 ) {
     Column {
         Row(
@@ -272,7 +286,7 @@ private fun BrandBar(
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconWell(Icons.Filled.LocalPlay)
+            ActiveSourceIcon(sourceHeader, onOpenSettings, settingsEnabled)
             Column(Modifier.weight(1f).padding(start = Space.sm)) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
                 Text(stringResource(R.string.hero_tagline), style = MaterialTheme.typography.labelMedium, color = TextSecondary)

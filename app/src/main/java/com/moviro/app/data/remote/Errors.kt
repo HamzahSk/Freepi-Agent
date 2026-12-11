@@ -78,6 +78,8 @@ internal class ExtensionUnavailableException(cause: Throwable? = null) : SourceE
 
 internal class ExtensionIncompatibleException(cause: Throwable) : SourceException("Extension ABI is incompatible", cause)
 
+internal class ExtensionSettingsException(cause: Throwable) : SourceException("Could not open extension settings", cause)
+
 internal enum class DetailFailure { INVALID_IDENTITY, EMPTY_RESPONSE, PROVIDER_FAILURE }
 
 internal class CatalogDetailException(val reason: DetailFailure, cause: Throwable? = null) :

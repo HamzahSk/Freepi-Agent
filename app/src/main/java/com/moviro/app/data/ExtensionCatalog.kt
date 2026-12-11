@@ -1,5 +1,6 @@
 package com.moviro.app.data
 
+import android.app.Activity
 import com.moviro.app.core.SingleFlight
 import com.moviro.app.data.cloudstream.CsInstalledBundle
 import com.moviro.app.data.cloudstream.CsPluginRuntime
@@ -117,6 +118,20 @@ internal class ExtensionCatalog(
     }
 
     suspend fun reloadInventory() = operations.withLock { registry?.let { publish(it) } }
+
+    suspend fun openSettings(request: SourceSettingsRequest, activity: Activity, canOpen: () -> Boolean): Boolean =
+        operations.withLock {
+            if (!request.matches(state.value)) return@withLock false
+            runtime.openSettings(request, activity) { request.matches(state.value) && canOpen() }
+        }
+
+    fun refreshAfterSettings(request: SourceSettingsRequest) = synchronized(selectionLock) {
+        val current = state.value
+        if (request.matches(current)) {
+            invalidateCaches()
+            _state.value = current.copy(catalogRevision = current.catalogRevision + 1)
+        }
+    }
 
     suspend fun retryUnavailable(id: String) = operations.withLock { runtime.retryUnavailableRegistry(id)?.let { publish(it) } }
 

@@ -24,6 +24,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Buka pengaturan bawaan ekstensi aktif dari ikon sumber di Beranda, bila
+  ekstensi menyediakannya. Jika ikon sumber tidak bisa dimuat, Beranda
+  menampilkan ikon MoviRo tanpa menghilangkan akses ke pengaturan.
 - Aktifkan Pencarian Global untuk mencari sesuai filter bahasa Beranda dan melihat
   deretan hasil dari maksimal 10 sumber yang lebih dahulu memberikan hasil.
 - Kelola ekstensi per repositori: cari nama, gabungkan filter bahasa berbendera,

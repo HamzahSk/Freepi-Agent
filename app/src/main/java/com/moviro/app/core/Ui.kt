@@ -7,6 +7,7 @@ import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.DetailFailure
 import com.moviro.app.data.remote.ExtensionIncompatibleException
+import com.moviro.app.data.remote.ExtensionSettingsException
 import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
@@ -26,6 +27,7 @@ fun Throwable.userMessage(): Int {
     val dnsFailure = dnsProviderFailure()
     return when {
         this is AdultExtensionBlockedException -> R.string.error_adult_extension_blocked
+        this is ExtensionSettingsException -> R.string.source_settings_open_failed
         isTlsFailure() -> R.string.error_tls
         dnsFailure?.initializing == true -> R.string.error_dns_init
         dnsFailure != null -> R.string.error_dns_lookup

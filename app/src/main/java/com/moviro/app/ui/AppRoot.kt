@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -136,6 +137,7 @@ fun AppRoot() {
         factory = viewModelFactory { ExtensionsViewModel(container.repository) },
     )
     val extensions by extensionsViewModel.state.collectAsStateWithLifecycleCompat()
+    val sourceSettings = rememberSourceSettingsCoordinator(container.repository)
     val selectedSource = extensions.selectedSource
     val sourceOptions = extensions.catalog.catalogSources.map {
         it.id to if (it.isAdult) stringResource(R.string.settings_adult_source, it.name) else it.name
@@ -150,12 +152,22 @@ fun AppRoot() {
         hasBottomBar = { route -> navigationItems.any { it.route == route } },
         bottomBar = { route -> MainNavigation(route) { navigateTab(navController, it) } },
     ) { playbackNavigation ->
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { entry ->
             val vm: HomeViewModel = viewModel(
                 factory = viewModelFactory { HomeViewModel(container.repository) }
             )
             val state by vm.state.collectAsStateWithLifecycleCompat()
             val continueWatching by vm.continueWatching.collectAsStateWithLifecycleCompat()
+            val sourceHeader by container.repository.activeSourceHeader.collectAsStateWithLifecycle(initialValue = null)
+            val request = sourceHeader?.settings
+            var settingsError by remember(request) { mutableStateOf<Int?>(null) }
+            val openSourceSettings: (() -> Unit)? = if (request != null && sourceSettings != null) {
+                {
+                    sourceSettings.open(request, routeReady = {
+                        navController.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED
+                    }) { settingsError = it }
+                }
+            } else null
             HomeScreen(
                 state = state,
                 continueWatching = continueWatching,
@@ -163,13 +175,21 @@ fun AppRoot() {
                 onResume = { navController.navigateContinue(it) },
                 onBrowse = { path, title -> navController.navigateBrowse(path, title) },
                 onSearch = { navController.navigate(Routes.SEARCH) },
-                onRefresh = vm::refresh,
+                onRefresh = {
+                    sourceSettings?.acknowledgeManualRefresh()
+                    settingsError = null
+                    vm.refresh()
+                },
                 sourceId = selectedSource,
                 sourceOptions = sourceOptions,
                 onSourceSelect = extensionsViewModel::selectSource,
                 sourceLanguages = extensions.catalog.languageOptions,
                 languageFilter = extensions.catalog.languageFilter,
                 onLanguageFilter = extensionsViewModel::filterLanguage,
+                sourceHeader = sourceHeader,
+                onOpenSettings = openSourceSettings,
+                settingsEnabled = sourceSettings?.busy != true,
+                settingsError = settingsError,
             )
         }
 

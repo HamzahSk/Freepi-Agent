@@ -1,5 +1,6 @@
 package com.moviro.app.data.cloudstream
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.AssetManager
 import android.content.res.Resources
@@ -14,12 +15,16 @@ import com.moviro.app.core.DiagnosticOperation
 import com.moviro.app.core.DiagnosticStage
 import com.moviro.app.core.SingleFlight
 import com.moviro.app.core.SourceDiagnostic
+import com.moviro.app.data.SourceSettingsCapability
+import com.moviro.app.data.SourceSettingsRequest
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.ExtensionIncompatibleException
+import com.moviro.app.data.remote.ExtensionSettingsException
 import com.moviro.app.data.remote.ExtensionUnavailableException
 import com.moviro.app.data.remote.NetworkUnavailableException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.cancellationCause
+import com.moviro.app.data.remote.causes
 import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.subtitle.OnlineSubtitleProvider
 import dalvik.system.PathClassLoader
@@ -54,7 +59,12 @@ class CsPluginRuntime(
     private val preferences = context.getSharedPreferences("cs_plugins", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private val loadFlight = SingleFlight<Pair<CsRegisteredPlugin, Boolean>, List<MainAPI>>()
-    private data class Loaded(val registration: CsRegisteredPlugin, val plugin: Plugin, val added: PluginRegistrations) {
+    private data class Loaded(
+        val registration: CsRegisteredPlugin,
+        val plugin: Plugin,
+        val added: PluginRegistrations,
+        val token: Any = Any(),
+    ) {
         val providers get() = added.providers
     }
     private val loaded = ConcurrentHashMap<String, Loaded>()
@@ -65,6 +75,37 @@ class CsPluginRuntime(
     private fun publish(id: String, status: Status) { _statuses.update { it + (id to status) } }
     internal fun enabled(entry: CsRegisteredPlugin) = preferences.getBoolean(entry.key, preferences.getBoolean(entry.plugin.id, true))
     fun status(id: String): Status = _statuses.value[id] ?: Status.NOT_LOADED
+
+    internal fun settingsCapability(entry: CsRegisteredPlugin, status: Status?): SourceSettingsCapability {
+        if (!isCatalogRegistrationCurrent(entry)) return SourceSettingsCapability.Pending
+        return when (status) {
+            Status.LOADED -> {
+                val active = loaded[entry.plugin.id]?.takeIf { it.registration == entry }
+                    ?: return SourceSettingsCapability.Pending
+                if (active.plugin.openSettings == null) SourceSettingsCapability.Unsupported
+                else SourceSettingsCapability.Available(active.token)
+            }
+            Status.FAILED -> SourceSettingsCapability.LoadFailed
+            else -> SourceSettingsCapability.Pending
+        }
+    }
+
+    internal suspend fun openSettings(request: SourceSettingsRequest, activity: Activity, canOpen: () -> Boolean): Boolean =
+        withContext(Dispatchers.Main.immediate) {
+            lock.withLock {
+                val entry = request.registration
+                val active = loaded[entry.plugin.id]?.takeIf { it.token === request.loadToken && it.registration == entry }
+                    ?: return@withLock false
+                val callback = active.plugin.openSettings ?: return@withLock false
+                currentCoroutineContext().ensureActive()
+                if (status(entry.plugin.id) != Status.LOADED || !isCatalogRegistrationCurrent(entry) ||
+                    activity.isDestroyed || activity.isFinishing || !canOpen()) {
+                    return@withLock false
+                }
+                invokeSettings(entry.plugin.id, callback, activity)
+                true
+            }
+        }
 
     internal suspend fun subtitleProvider(identity: CsIdentity?): OnlineSubtitleProvider? = withContext(Dispatchers.IO) {
         val registry = store.cachedRegistryForRuntime()
@@ -339,6 +380,19 @@ class CsPluginRuntime(
 
     private companion object {
         const val ADULT_EXTENSIONS_KEY = "allow_adult_extensions"
+    }
+}
+
+private fun invokeSettings(id: String, callback: (Context) -> Unit, activity: Activity) {
+    try {
+        callback(activity)
+    } catch (error: Throwable) {
+        if (error !is Exception && error !is LinkageError && error !is AssertionError) throw error
+        error.cancellationCause()?.let { throw it }
+        DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error, source = SourceDiagnostic(DiagnosticOperation.OPEN_EXTENSION_SETTINGS, pluginId = id))
+        throw if (error.causes().any { it is LinkageError || it is ReflectiveOperationException }) {
+            ExtensionIncompatibleException(error)
+        } else ExtensionSettingsException(error)
     }
 }
 

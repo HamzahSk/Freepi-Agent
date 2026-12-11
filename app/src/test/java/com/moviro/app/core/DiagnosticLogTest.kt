@@ -67,6 +67,20 @@ class DiagnosticLogTest {
         assertTrue(log.contains("java.lang.ClassNotFoundException"))
     }
 
+    @Test fun `extension settings errors do not include fields even if shaped like class names`() {
+        val directory = temp.newFolder("settings")
+        val files = DiagnosticFiles({ directory }, { error("No fallback expected") })
+        val error = NoClassDefFoundError("Failed resolution of: Lprivate/FixtureToken;")
+            .apply { addSuppressed(NoClassDefFoundError("Lprivate/FixtureKey;")) }
+        files.append(timestamp, DiagnosticArea.EXTENSIONS, error,
+            source = SourceDiagnostic(DiagnosticOperation.OPEN_EXTENSION_SETTINGS))
+        val log = File(directory, "logs/moviro.log").readText()
+        assertTrue(log.contains("OPEN_EXTENSION_SETTINGS"))
+        assertTrue(log.contains("NoClassDefFoundError"))
+        assertFalse(log.contains("FixtureToken"))
+        assertFalse(log.contains("FixtureKey"))
+    }
+
     @Test fun `Compose failure keeps screen and reason without recording the key or other free text`() {
         val directory = temp.newFolder("crash")
         val files = DiagnosticFiles({ directory }, { error("No fallback expected") })

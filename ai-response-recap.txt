@@ -1,16 +1,17 @@
 Codex recovery result: success
-Attempts used: 1/5
-Resume turns: 0
-Prompt hash: bd5c2b2f8bf354cc22e22de0d8f4f2f32ce8ec7df81fe9cd5f3b7f58f53b4200
-Session ID: 01a264b9-1d48-7902-ae58-f8c01249c1dd
-Resume tag: <codex: 01a264b9-1d48-7902-ae58-f8c01249c1dd>
+Attempts used: 2/5
+Resume turns: 1
+Prompt hash: ff612f7d4f773d14ab0f81e777e3ab0e27e6f120dd9d8a0601301974fb596e10
+Session ID: 01a264ed-110e-7ed2-be8f-b9949b721bfc
+Resume tag: <codex: 01a264ed-110e-7ed2-be8f-b9949b721bfc>
 Last status: completed
 
 Final Codex response:
-**Pencarian Global** tersedia di kanan atas halaman Cari (`app/src/main/java/com/moviro/app/ui/screens/SearchScreen.kt:61`). Mode ini nonaktif secara default dan dipulihkan saat layar dibuat ulang. Pencarian biasa tetap memakai sumber aktif, dengan grid, coba lagi, dan paginasi.
+Ikon di kiri atas Beranda kini menampilkan ikon source aktif, dengan ikon launcher MoviRo selama pemuatan atau jika gambar gagal. Sebelumnya `BrandBar` memakai ikon statis meskipun runtime sudah memuat callback dan resource ekstensi. Kini hanya source yang berhasil dimuat dan menyediakan `openSettings` yang mendapat badge dan tombol pengaturan berlabel lokal (`app/src/main/java/com/moviro/app/ui/components/ActiveSourceIcon.kt:35`).
 
-- Mode global mengikuti filter bahasa Beranda, termasuk **Semua bahasa**, dan hanya mencari pada sumber yang aktif, tersedia, dan diizinkan. Hasil halaman pertama tampil per sumber; membuka kartu tidak mengganti sumber aktif.
-- Deretan muncul begitu hasil diterima, hingga **10 respons pertama yang berisi hasil**. Respons kosong, gagal, atau kedaluwarsa tidak memakai kuota. Batasnya **4 permintaan paralel**, **8 detik per sumber**, dan **25 detik per sesi** (`app/src/main/java/com/moviro/app/data/GlobalSearch.kt:42`).
-- Perilaku baru dicatat di `CHANGELOG.md:27`. `prompt.md`, workflow, dan bridge upstream tidak diubah.
+- `MovieRepository` meneruskan permintaan ke runtime, yang memvalidasi ulang source, bundle, instance, izin, dan Activity sebelum memanggil callback pada main thread. UI dan preferensi tetap milik ekstensi; jalur `Plugin.resources` dan verifikasi bundle tidak berubah (`app/src/main/java/com/moviro/app/data/cloudstream/CsPluginRuntime.kt:93`).
+- Host menahan ketukan ganda dan menginvalidasi cache saat Activity kembali mendapat fokus. Jika penutupan UI ekstensi tidak teramati, gunakan **Segarkan** di Beranda (`app/src/main/java/com/moviro/app/ui/SourceSettingsCoordinator.kt:80`). Changelog diperbarui di `CHANGELOG.md:27`.
 
-**Verifikasi:** 22 tes terkait lulus, dan suite lengkap lulus **207 dari 207 tes unit**. `assembleDebug` dan `assembleDebugAndroidTest` berhasil; paket APK debug terverifikasi sebagai `com.moviro.app`. Tes Compose dikompilasi tetapi tidak dijalankan karena tidak ada perangkat atau emulator yang terhubung.
+**Verifikasi**
+- `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest --continue`: kedua APK berhasil dibangun; 209 dari 210 unit test lulus. Tes pembatalan unduhan `CsPluginMergeTest` gagal pada verifikasi integritas, dan kegagalan yang sama terulang pada checkout tanpa perubahan.
+- `adb shell am instrument`: 6 tes lulus di emulator API 36, mencakup dialog programatik dan XML, penyimpanan preferensi, permintaan usang, fallback ikon, serta header Bahasa Indonesia pada tema terang/gelap dengan skala teks 200%. Smoke test IndStream tidak dijalankan karena bundle-nya tidak tersedia di checkout.

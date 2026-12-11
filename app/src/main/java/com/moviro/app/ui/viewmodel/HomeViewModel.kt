@@ -39,10 +39,11 @@ class HomeViewModel internal constructor(
     private val syncRegistry: suspend () -> ExtensionCatalogState,
     private val loadCatalog: suspend (String, Boolean) -> HomeData,
     progress: Flow<List<WatchProgressEntity>>,
+    private val invalidateCatalog: () -> Unit = {},
 ) : ViewModel() {
     constructor(repository: MovieRepository) : this(
         repository.extensionCatalog, { repository.syncExtensions(force = true) }, repository::homeForSource,
-        repository.continueWatching(),
+        repository.continueWatching(), repository::invalidateCatalogForHomeRefresh,
     )
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -80,6 +81,7 @@ class HomeViewModel internal constructor(
         if (_state.value.refreshing) return
         syncingRegistry = true
         loadJob?.cancel()
+        invalidateCatalog()
         _state.value = _state.value.copy(refreshing = true, error = null, syncNotice = null)
         viewModelScope.launch {
             try {
