@@ -153,6 +153,100 @@ class StreamResponseValidatorTest {
         }
     }
 
+    @Test fun `extensionless MP4 with moov crossing the probe is validated by a second range`() = runBlocking {
+        MockWebServer().use { server ->
+            val fixture = SplitMp4()
+            server.enqueue(fixture.firstResponse())
+            server.enqueue(fixture.nextResponse())
+            val candidate = item(server.url("/opaque").toString()).let {
+                it.copy(headers = it.headers + mapOf("user-agent" to "extension-agent", "rAnGe" to "bytes=20-30"))
+            }
+
+            val result = StreamResponseValidator().resolve(listOf(candidate))
+
+            assertEquals(candidate.url, result.url)
+            assertEquals("video/mp4", result.mimeType)
+            assertFalse(result.headers.containsKey("Range"))
+            assertEquals(2, server.requestCount)
+            for (expectedRange in listOf("bytes=0-524287", "bytes=${fixture.split}-${fixture.tailEnd}")) {
+                val request = server.takeRequest()
+                assertEquals("/opaque", request.path)
+                assertEquals(listOf(expectedRange), request.headers.values("Range"))
+                assertEquals(listOf("extension-agent"), request.headers.values("User-Agent"))
+                assertEquals(listOf(candidate.headers.getValue("Referer")), request.headers.values("Referer"))
+                assertEquals(listOf("identity"), request.headers.values("Accept-Encoding"))
+            }
+        }
+    }
+
+    @Test fun `MP4 continuation must deliver the exact range and start of media`() = runBlocking {
+        MockWebServer().use { server ->
+            val fixture = SplitMp4()
+            val responses = listOf(
+                fixture.nextResponse().setResponseCode(200).removeHeader("Content-Range") to MediaCheck.CONTENT_RANGE,
+                fixture.nextResponse().setHeader("Content-Range", "bytes 0-${fixture.tailEnd}/${fixture.total}") to MediaCheck.CONTENT_RANGE,
+                fixture.nextResponse().setHeader("Content-Range", "bytes ${fixture.split}-${fixture.tailEnd}/${fixture.total + 1}") to MediaCheck.CONTENT_RANGE,
+                fixture.nextResponse(fixture.tail().apply { skip(1) }) to MediaCheck.RANGE_LENGTH,
+                fixture.nextResponse().setChunkedBody(fixture.tail().apply { skip(1) }, 1024) to MediaCheck.RANGE_LENGTH,
+                fixture.nextResponse().setChunkedBody(fixture.tail().writeByte(0), 1024) to MediaCheck.RANGE_LENGTH,
+                fixture.nextResponse().setHeader("Content-Encoding", "gzip") to MediaCheck.CONTENT_ENCODING,
+                fixture.nextResponse(fixture.tail(mediaSize = fixture.total)) to MediaCheck.SIGNATURE,
+                fixture.nextResponse(fixture.tail(box = "free")) to MediaCheck.SIGNATURE,
+            )
+            val validator = StreamResponseValidator()
+            val candidate = item(server.url("/opaque").toString())
+            for ((response, check) in responses) {
+                server.enqueue(fixture.firstResponse())
+                server.enqueue(response)
+                val failure = runCatching { validator.resolve(listOf(candidate)) }.exceptionOrNull() as StreamResolutionException
+                assertEquals(StreamFailure.INVALID_MEDIA, failure.reason)
+                assertEquals(check, failure.mediaResponse?.check)
+            }
+            assertEquals(responses.size * 2, server.requestCount)
+        }
+    }
+
+    @Test fun `bad initial range or oversized MP4 metadata cannot trigger more probes`() = runBlocking {
+        MockWebServer().use { server ->
+            val fixture = SplitMp4()
+            val responses = listOf(
+                fixture.firstResponse().setHeader("Content-Range", "bytes 0-${fixture.split}/${fixture.total}") to MediaCheck.CONTENT_RANGE,
+                fixture.firstResponse().setHeader("Content-Encoding", "gzip") to MediaCheck.CONTENT_ENCODING,
+                fixture.firstResponse(fixture.prefix(fixture.total + 1)) to MediaCheck.SIGNATURE,
+                fixture.firstResponse(fixture.prefix(fixture.split + 9 * 1024 * 1024)) to MediaCheck.PROBE_LIMIT,
+            )
+            val validator = StreamResponseValidator()
+            val candidate = item(server.url("/opaque").toString())
+            for ((response, check) in responses) {
+                server.enqueue(response)
+                val failure = runCatching { validator.resolve(listOf(candidate)) }.exceptionOrNull() as StreamResolutionException
+                assertEquals(StreamFailure.INVALID_MEDIA, failure.reason)
+                assertEquals(check, failure.mediaResponse?.check)
+            }
+            assertEquals(responses.size, server.requestCount)
+        }
+    }
+
+    private class SplitMp4 {
+        val split = 512 * 1024
+        val total = 600_000_000
+        private val moovEnd = split + 16
+        val tailEnd = moovEnd + 4096 - 1
+
+        fun prefix(movieEnd: Int = moovEnd) = Buffer().writeInt(32).writeUtf8("ftypisom").writeInt(512)
+            .writeUtf8("isomiso2avc1mp41").writeInt(movieEnd - 32).writeUtf8("moov").write(ByteArray(split - 40))
+
+        fun tail(mediaSize: Int = total - moovEnd - 8, box: String = "mdat") =
+            Buffer().write(ByteArray(moovEnd - split)).writeInt(8).writeUtf8("free")
+                .writeInt(mediaSize).writeUtf8(box).write(ByteArray(4096 - 16))
+
+        fun firstResponse(body: Buffer = prefix()) = MockResponse().setResponseCode(206).setHeader("Content-Type", "video/mp4")
+            .setHeader("Content-Range", "bytes 0-${split - 1}/$total").setBody(body)
+
+        fun nextResponse(body: Buffer = tail()) = MockResponse().setResponseCode(206).setHeader("Content-Type", "video/mp4")
+            .setHeader("Content-Range", "bytes $split-$tailEnd/$total").setBody(body)
+    }
+
     @Test fun `nonzero ranges cannot validate a standalone stream even with recognizable bytes`(): Unit = runBlocking {
         MockWebServer().use { server ->
             val body = mp4Fixture(fragmented = true)

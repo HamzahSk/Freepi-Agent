@@ -1,18 +1,16 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 624d22d0fa442bbdd07e0de7603ab1e328afdf4e466365cf47f131077957c95c
-Session ID: 01a261d2-7abd-7ba1-9650-1479044e9a8f
-Resume tag: <codex: 01a261d2-7abd-7ba1-9650-1479044e9a8f>
+Prompt hash: 880e0e319c6e88cf76ad513c8c3321215e763a1d5d4b259a2df0b79dcedb772b
+Session ID: 01a26336-8886-7c30-8013-aa8c3adf7353
+Resume tag: <codex: 01a26336-8886-7c30-8013-aa8c3adf7353>
 Last status: completed
 
 Final Codex response:
-- **Crash Compose:** Stack di `moviro.log:829` cocok dengan pemeriksaan key duplikat dan berhasil direproduksi pada APK lama. Katalog kini menampilkan satu item per rute, bukan per judul. Tes emulator memastikan judul sama dengan rute berbeda tetap bisa diklik dan posisi gulir bertahan saat refresh. Layar pada sesi asli tidak tercatat.
-- **Extension:** `CloudStreamApp` dan `DataStore` memang tidak ada di APK lama, bukan terhapus oleh R8. Bridge baru memenuhi ABI context dan preferensi yang ditemukan di DEX terverifikasi. Tes membuktikan kegagalan load tidak mengganggu provider sehat dan versi baru bisa dimuat. Extension publik diperiksa statis, tidak dijalankan langsung.
-- **DNS sistem:** Ada 33 lookup gagal, tetapi tidak ada bukti loop retry di MoviRo. Kebijakan DNS tidak diubah. Tes memastikan `SYSTEM` tidak beralih resolver dan retry eksplisit berhasil saat resolver kembali merespons.
-- **Diagnostik:** Log crash kini mencatat layar dan kategori kegagalan tanpa merekam key atau pesan exception mentah. Bukti audit ada di `docs/2026-12-10-moviro-log.md:1`; perubahan tercatat di `CHANGELOG.md:23`.
+Perbaikan MP4 tanpa ekstensi sudah diterapkan. Capture HTTP `206` menunjukkan bahwa `moov` berukuran sekitar 5,8 MiB, sehingga `mdat` belum terlihat di probe 512 KiB. Tes regresi mereproduksi `INVALID_MEDIA` sebelum stream mencapai Media3, bukan kegagalan decoder.
+
+Validator kini memakai paling banyak satu permintaan `Range` tambahan (maks. 8 MiB) untuk memastikan sisa `moov` diterima dan awal `mdat` valid. URL asli, MIME `video/mp4`, `Referer`, dan `User-Agent` diteruskan ke Media3, yang tetap menentukan `Range` pemutaran sendiri.
 
 **Verifikasi**
-- `bash ./gradlew --offline --continue clean testDebugUnitTest assembleDebug assembleDebugAndroidTest -Pabis=universal` lulus: 156 tes unit.
-- `bash ./gradlew --offline :app:assembleRelease -Pabis=universal` lulus. Signature dan descriptor ABI cocok di kedua APK.
-- `adb shell am instrument` pada emulator API 35: 3 tes debug dan 1 tes ABI release lulus.
+- 61 tes terarah lulus. Verifikasi penuh lulus: 164 tes unit tanpa kegagalan, serta build APK debug dan instrumentasi.
+- Tes instrumentasi belum dijalankan karena tidak ada perangkat Android. Playback live belum diuji; build release menunggu job `build-apk`.

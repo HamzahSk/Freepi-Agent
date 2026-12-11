@@ -9,17 +9,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.FilteringMediaSource
@@ -42,7 +38,6 @@ import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.SubtitleOperationException
 import com.moviro.app.data.remote.hasDnsProviderFailure
-import com.moviro.app.data.scrape.StreamRequestHeaders
 import com.moviro.app.data.scrape.preferredStreamFailure
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
@@ -54,6 +49,8 @@ import com.moviro.app.ui.player.mediaSource
 import com.moviro.app.ui.player.selectTextTrack
 import com.moviro.app.ui.player.subtitleTrackId
 import com.moviro.app.ui.player.validateForPlayback
+import com.moviro.app.ui.player.playbackDataSourceFactory
+import com.moviro.app.ui.player.playbackMediaItem
 import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
 import com.moviro.app.ui.components.VideoOutput
@@ -466,13 +463,7 @@ class PlayerViewModel(
     private fun mediaSourceFactory(
         headers: Map<String, String>,
         subtitleHeaders: Map<String, Map<String, String>> = emptyMap(),
-    ) = DefaultMediaSourceFactory(DefaultDataSource.Factory(
-        appContext,
-        ResolvingDataSource.Factory(OkHttpDataSource.Factory(okHttpClient)) { spec ->
-            val requestHeaders = subtitleHeaders[spec.uri.toString()] ?: headers
-            spec.withRequestHeaders(StreamRequestHeaders.merge(requestHeaders, spec.httpRequestHeaders))
-        },
-    ))
+    ) = DefaultMediaSourceFactory(playbackDataSourceFactory(appContext, okHttpClient, headers, subtitleHeaders))
 
     private fun prepare(resolved: ResolvedStream) {
         val externalSubtitles = resolved.subtitles.distinctBy { it.url }
@@ -492,12 +483,7 @@ class PlayerViewModel(
                 .setSelectionFlags(if (index == 0) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
-        val item = MediaItem.Builder()
-            .setUri(resolved.url)
-            .setMimeType(resolved.mimeType)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(_state.value.title).build())
-            .setSubtitleConfigurations(subtitles)
-            .build()
+        val item = resolved.playbackMediaItem(_state.value.title, subtitles)
 
         playbackSources = {
             val primary = mediaSourceFactory(resolved.headers, externalSubtitles.associate { it.url to it.headers })

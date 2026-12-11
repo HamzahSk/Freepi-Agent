@@ -73,6 +73,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Pemutaran dan penyiapan unduhan mengenali MP4 valid dengan padding di awal.
   Log diagnostik mencatat tahap dan hasil probe tanpa mengungkap URL, query,
   header, atau isi respons.
+- Tautan MP4 tanpa ekstensi yang mendukung HTTP Range tidak lagi ditolak hanya
+  karena metadata video melewati 512 KiB pertama.
 - Transfer video aktif tidak dibatasi durasi total. Jeda koneksi, pembatalan,
   dan batas waktu penyiapan unduhan kini dibedakan. DNS terenkripsi punya
   waktu respons lebih longgar tanpa beralih diam-diam ke DNS sistem.

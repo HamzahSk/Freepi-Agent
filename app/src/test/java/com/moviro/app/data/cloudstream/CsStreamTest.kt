@@ -37,6 +37,7 @@ class CsStreamTest {
         private val subtitleUrl: String? = null,
         private val extra: Pair<String, Int>? = null,
         private val separateAudio: List<AudioFile> = emptyList(),
+        private val linkType: ExtractorLinkType = ExtractorLinkType.M3U8,
     ) : MainAPI() {
         override suspend fun loadLinks(
             data: String,
@@ -47,10 +48,10 @@ class CsStreamTest {
             extra?.let { (url, q) ->
                 callback(newExtractorLink(name, "extra", url, ExtractorLinkType.VIDEO) { quality = q })
             }
-            callback(newExtractorLink(name, "main", mediaUrl, ExtractorLinkType.M3U8) {
+            callback(newExtractorLink(name, "main", mediaUrl, linkType) {
                 quality = this@Provider.quality
                 referer = "https://referer.example/"
-                headers = mapOf("Referer" to "https://referer.example/", "Cookie" to "session=abc")
+                headers = mapOf("Referer" to "https://referer.example/", "Cookie" to "session=abc", "User-Agent" to "extension-agent")
                 audioTracks = separateAudio
             })
             subtitleUrl?.let { subtitleCallback(SubtitleFile("Indonesian", it).apply { headers = mapOf("Referer" to "https://subs.example/") }) }
@@ -152,6 +153,28 @@ class CsStreamTest {
             val resolved = catalog(provider).resolve(detail(), source())
             assertEquals("video/mp4", resolved.mimeType)
         } finally { server.shutdown() }
+    }
+
+    @Test fun videoLinkPreservesOpaqueUrlQualityServerAndRequestHeaders() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(mp4Fixture()))
+            val url = server.url("/opaque").toString()
+            val provider = Provider("A", url, quality = 720, linkType = ExtractorLinkType.VIDEO)
+
+            val resolved = catalog(provider).resolve(detail(), source())
+            val candidate = resolved.candidates.single()
+            assertEquals("A", candidate.server)
+            assertEquals(720, candidate.quality)
+            assertEquals(url, candidate.url)
+            assertEquals("video/mp4", candidate.mimeType)
+            assertEquals(url, resolved.url)
+            assertEquals("video/mp4", resolved.mimeType)
+            assertEquals("extension-agent", resolved.headers["User-Agent"])
+            assertEquals("https://referer.example/", resolved.headers["Referer"])
+            val probe = server.takeRequest()
+            assertEquals(listOf("extension-agent"), probe.headers.values("User-Agent"))
+            assertEquals(listOf("https://referer.example/"), probe.headers.values("Referer"))
+        }
     }
 
     @Test fun validatesSplitAudioWithOriginScopedHeadersAndSkipsBrokenTracks(): Unit = runBlocking {

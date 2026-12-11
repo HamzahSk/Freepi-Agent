@@ -85,7 +85,9 @@ internal class CatalogDetailException(val reason: DetailFailure, cause: Throwabl
 
 class ParseException(message: String, cause: Throwable? = null) : SourceException(message, cause)
 
-internal enum class MediaCheck { STATUS, CONTENT_RANGE, RANGE_LENGTH, SIGNATURE, MANIFEST, ENCRYPTION, DOWNLOAD_MANIFEST }
+internal enum class MediaCheck {
+    STATUS, CONTENT_RANGE, RANGE_LENGTH, CONTENT_ENCODING, SIGNATURE, PROBE_LIMIT, MANIFEST, ENCRYPTION, DOWNLOAD_MANIFEST,
+}
 
 class MediaResponseInfo internal constructor(
     internal val check: MediaCheck,
