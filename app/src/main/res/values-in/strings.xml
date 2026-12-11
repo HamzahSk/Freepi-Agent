@@ -193,6 +193,12 @@
     <string name="player_audio_warning">Format audio tidak didukung perangkat ini. Coba server atau kualitas lain.</string>
     <string name="player_loading">Memuat judul dan penyedia…</string>
     <string name="player_start_source">Memeriksa sumber terpilih…</string>
+    <string name="player_finding_servers">Mencari server stream…</string>
+    <string name="player_finding_qualities">Memeriksa kualitas yang tersedia…</string>
+    <string name="player_no_qualities">Tidak ada pilihan kualitas video yang terdeteksi.</string>
+    <string name="player_resolution">%1$dp</string>
+    <string name="player_server_switched">Beralih ke %1$s</string>
+    <string name="player_loading_cancelled">Pemuatan stream dibatalkan.</string>
     <string name="player_buffering">Menyiapkan video…</string>
     <string name="player_initializing">Menyiapkan pemutar</string>
     <string name="player_validation">Video diputar setelah sumber tervalidasi</string>

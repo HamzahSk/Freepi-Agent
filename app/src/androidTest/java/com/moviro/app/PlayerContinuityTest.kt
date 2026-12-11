@@ -148,10 +148,14 @@ class PlayerContinuityTest {
         }
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val repository = MovieRepository({ catalog }, object : StreamProvider {
+            override suspend fun candidates(detail: MovieDetail, source: StreamSource) = listOf(
+                StreamCandidate(source.provider, source.label, wav.toURI().toString(), 0, "audio/wav", emptyMap()),
+            )
+
             override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream {
                 resolves.incrementAndGet()
-                return ResolvedStream("Fixture", wav.toURI().toString(), "audio/wav", emptyMap(),
-                    listOf(SubtitleTrack("English", vtt.toURI().toString(), "en")), "Fixture")
+                return ResolvedStream(source.provider, wav.toURI().toString(), "audio/wav", emptyMap(),
+                    listOf(SubtitleTrack("English", vtt.toURI().toString(), "en")), source.label)
             }
         }, database, { "fixture" }, {}, catalogIdentity = { CsIdentity("fixture", "Fixture", it) })
         val store = ViewModelStore()
@@ -234,7 +238,7 @@ class PlayerContinuityTest {
             compose.runOnUiThread {
                 vm.state.value.audioOptions.firstOrNull()?.let { vm.selectAudio(it.id) }
                 vm.selectSubtitle(null)
-                vm.selectSource(1)
+                vm.selectServer("Fixture 2")
             }
             compose.waitUntil(10_000) { resolves.get() == 2 && !vm.state.value.buffering && vm.state.value.resolved != null }
             compose.runOnUiThread {
@@ -673,6 +677,10 @@ class PlayerContinuityTest {
         }
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val repository = MovieRepository({ catalog }, object : StreamProvider {
+            override suspend fun candidates(detail: MovieDetail, source: StreamSource) = listOf(
+                StreamCandidate(source.provider, source.label, movie.toURI().toString(), 0, "video/mp4", emptyMap()),
+            )
+
             override suspend fun resolve(detail: MovieDetail, source: StreamSource): ResolvedStream {
                 resolves.incrementAndGet()
                 return ResolvedStream("Fixture", movie.toURI().toString(), "video/mp4", emptyMap(), emptyList(), "Fixture")

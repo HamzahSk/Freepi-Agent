@@ -162,6 +162,8 @@ internal object WatchFixture {
         onDetail: (String) -> MovieDetail = details::getValue,
         resolve: suspend (MovieDetail, StreamSource) -> ResolvedStream = { _, _ -> error("No stream requested") },
         offline: suspend (String) -> com.moviro.app.data.download.OfflinePlayback = { error("No download requested") },
+        candidates: suspend (StreamSource) -> List<com.moviro.app.data.model.StreamCandidate> = { emptyList() },
+        downloadChoices: suspend (ResolvedStream) -> List<com.moviro.app.data.download.DownloadChoice> = { error("No download requested") },
     ): MovieRepository {
         val catalog = object : CatalogDataSource {
             override suspend fun detail(slugOrUrl: String, forceRefresh: Boolean) = onDetail(slugOrUrl)
@@ -170,7 +172,8 @@ internal object WatchFixture {
             override suspend fun search(query: String, forceRefresh: Boolean): ListPage = error("Unused")
         }
         return MovieRepository({ catalog }, object : StreamProvider {
+            override suspend fun candidates(detail: MovieDetail, source: StreamSource) = candidates(source)
             override suspend fun resolve(detail: MovieDetail, source: StreamSource) = resolve.invoke(detail, source)
-        }, database, { identity.plugin }, {}, offlinePlayback = offline)
+        }, database, { identity.plugin }, {}, offlinePlayback = offline, findDownloadChoices = downloadChoices)
     }
 }

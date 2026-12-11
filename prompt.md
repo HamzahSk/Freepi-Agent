@@ -1,102 +1,103 @@
-# Perbaiki pemilihan stream dan kualitas player mengikuti pola fitur download
+# Rapikan folder, subtitle offline, dan navigasi unduhan MoviRo
 
-Tugas untuk Codex: perbaiki pemisahan server stream dan kualitas pada player MoviRo dengan mengacu pada implementasi fitur download yang sudah ada. Pengguna menginginkan alur pemilihan server lalu kualitas seperti fitur download, dengan dua tombol player yang tetap terpisah. Audit dan perbaiki error yang dapat dibuktikan, implementasikan perubahan minimal, tambahkan regression test, lalu verifikasi.
+Tugas untuk Codex: implementasikan penyimpanan unduhan dalam subfolder per judul dan source, unduh subtitle yang tersedia, pastikan izin penyimpanan ditangani dengan benar, dan kelompokkan episode pada halaman Download. Film yang sudah diunduh langsung membuka player saat diketuk; judul berepisode membuka daftar episode yang sudah diunduh. Kerjakan implementasi, regression test, changelog, dan verifikasi sampai selesai tanpa merusak unduhan lama, antrean, atau playback offline.
 
-Prompt ini menggantikan arahan pemisahan server/kualitas pada prompt sebelumnya. Acuan utama adalah perilaku dan model aktual `DownloadSelectionDialog`, bukan desain model server baru dari nol. Permintaan ini tidak menyertakan pesan error atau stack trace; jangan mengarang penyebab error atau mengklaim sudah mereproduksinya tanpa bukti.
+## 1. Aturan kerja dan audit
 
-## 1. Baca implementasi yang sudah ada
+- Baca `AGENTS.md`, status Git, dan implementasi aktual. Pertahankan perubahan pengguna yang belum di-commit, termasuk perbaikan player/server/kualitas.
+- Audit `data/download/OfflineDownloads.kt`, `PublicDownloadMirror.kt`, `DownloadSelection.kt`, `DownloadSubtitles.kt`, `DownloadPermissions.kt`, `OfflinePlayback.kt`, queue/service/cache/playlist rewriting, metadata request Media3, serta test download yang sudah ada.
+- Audit `DownloadSelectionDialog.kt`, `DownloadsScreen.kt`, navigasi download di `ui/AppRoot.kt`, repository, model detail/episode/series, `WatchKeys`, dan integrasi subtitle/player offline.
+- Pada checkout saat prompt ditulis, mirror publik memakai path tetap `Download/moviro`; metadata request sudah memiliki beberapa field `seriesSlug`, `seriesTitle`, `season`, dan `episodeNumber`. Subtitle lokal yang disimpan manual juga sudah memiliki helper sendiri. Verifikasi ulang dan gunakan jalur yang sudah ada sebelum menambah mekanisme baru.
+- Semua akses UI/ViewModel ke data melalui `MovieRepository`; rapikan akses download langsung pada bagian yang disentuh bila diperlukan. Jangan memperluas refactor ke seluruh aplikasi.
+- Pertahankan CloudStream sebagai sumber metadata/stream/subtitle, integritas extension, format persisted `CsIdentity`, serta source-neutral architecture. Jangan menambah parser situs atau menghardcode nama provider.
+- Permintaan ini mengizinkan penambahan struktur subfolder di bawah `Download/moviro`, dengan kompatibilitas unduhan lama yang dijelaskan di bawah. Jangan mengganti root publiknya.
+- Jika dijalankan di GitHub Actions, baca instruksi CI repository, gunakan tooling runner, dan tinggalkan perubahan di working tree tanpa commit, push, modifikasi workflow, atau publikasi rilis. Jangan mengedit `prompt.md` atau control marker workflow.
 
-- Baca `AGENTS.md` dan status Git. Pertahankan perubahan pengguna serta perbaikan ikon/pengaturan source yang sudah ada.
-- Baca `app/src/main/java/com/moviro/app/ui/screens/DownloadSelectionDialog.kt`, khususnya alur `playableDetail`, `downloadCandidates`, `entries`, `server`, `selected`, `choices`, dan `choice`.
-- Baca `StreamCandidate`, `StreamOptions.servers()`, dan `StreamOptions.forServer()` di `data/model/Models.kt`.
-- Telusuri `MovieRepository.downloadCandidates()` dan `downloadChoices()` beserta implementasi di bawahnya untuk memahami cara kandidat dipetakan ke sumber asal, divalidasi, dan diekspansi menjadi kualitas yang benar-benar tersedia.
-- Bandingkan dengan state `candidates`, `qualities`, sumber aktif, `selectSource`, `selectCandidate`, `selectQuality`, `resolveAndPlay`, serta dialog Stream dan Kualitas di `PlayerViewModel.kt`/`PlayerScreen.kt` pada checkout aktual.
-- Jika hasil implementasi sebelumnya ada, identifikasi perubahan yang menyebabkan regresi melalui kode, diff/history, test, atau log yang tersedia. Perbaiki bagian yang terbukti salah tanpa rollback luas atau penulisan ulang player.
+## 2. Struktur folder publik yang diminta
 
-Pada checkout saat prompt ditulis, download memisahkan tiga lapisan: daftar server unik, varian kandidat di server terpilih, kemudian kualitas hasil validasi. Player hanya memerlukan dua tombol: Stream dan Kualitas. Adopsi pemisahan data itu, tetapi jangan menyalin seluruh dialog download atau menampilkan nama kandidat mentah sebagai kualitas.
-
-## 2. Perilaku yang diminta pengguna
-
-Contoh data:
+Gunakan struktur berikut, dengan komponen folder yang aman dan label source dari metadata sebenarnya:
 
 ```text
-Dailymotion: 360p, 720p
-Okru: 480p, 720p, 1080p
+Download/moviro/<judul film - source>/
+    <file video atau manifest beserta aset offline>
+    <subtitle yang tersedia>
+
+Download/moviro/<judul series - source>/<season dan episode>/
+    <file video atau manifest beserta aset offline>
+    <subtitle episode tersebut>
 ```
 
-Hasil yang diharapkan:
+Contoh: `Download/moviro/Contoh Film - Sumber A/` dan `Download/moviro/Contoh Serial - Sumber A/Season 02 Episode 05/`. Anak folder untuk konten berepisode memuat identitas season dan episode dalam satu komponen folder; tidak perlu menambah lapisan season tersendiri.
 
-```text
-Tombol Stream -> Dailymotion, Okru
-Pilih Dailymotion
-Tombol Kualitas -> 360p, 720p
-Pilih Okru
-Tombol Kualitas -> 480p, 720p, 1080p
-```
+- Bedakan film dan konten berepisode dari struktur metadata, bukan kata Anime/Series pada judul. Anime movie diperlakukan sebagai film; anime/serial dengan episode dikelompokkan per induknya.
+- Judul folder serial menggunakan judul induk, bukan judul episode. Source berarti source extension/katalog asal, bukan server extractor seperti Okru, kualitas, atau URL stream.
+- Gunakan ID source/induk/episode stabil sebagai identitas internal; nama folder hanya presentasi. Judul sama di source berbeda harus terpisah. Jika judul/source yang berbeda menghasilkan nama sanitasi sama, tambahkan suffix ID singkat yang deterministik hanya saat diperlukan.
+- Sanitasi slash/backslash, path traversal, control character, nama kosong, titik, Unicode, dan panjang path. Pertahankan containment di root download. Jangan menaruh URL, credential, API key, atau signed query dalam nama publik.
+- Metadata season/episode kosong tidak boleh diisi angka fiktif. Gunakan label/nama episode yang tersedia beserta pembeda stabil bila diperlukan; episode berbeda tetap mendapat folder terpisah. Season 0/special yang valid harus dipertahankan.
+- Untuk Android 29+, gunakan MediaStore `RELATIVE_PATH`; untuk versi lama gunakan direktori publik dengan pengecekan izin dan hasil pembuatan folder. Persist path/URI yang benar-benar dibuat agar retry/process restart tidak membuat folder baru karena perubahan metadata.
+- MP4 dan HLS yang sudah didukung harus tetap bekerja. Manifest, segmen, key yang dibutuhkan, audio terpisah, dan subtitle berada pada cakupan unduhan yang benar; jangan memindahkan file saja tanpa memperbarui referensi playlist/journal. Jangan mengklaim satu file MP4 jika hasil sebenarnya manifest dan segmen.
 
-- Daftar Stream mengikuti pengelompokan `StreamOptions.servers(candidates)` yang digunakan download: satu baris per server aktual. Jangan menampilkan satu baris per kualitas, `server · candidate.name`, atau menambahkan lagi `detail.sources` sehingga server muncul dua kali.
-- Daftar Kualitas dibatasi pada server aktif melalui pola `StreamOptions.forServer(candidates, server)`, kemudian kualitas nyata dari kandidat/manifest yang relevan. Jangan menampilkan seluruh kualitas semua server.
-- Label kualitas cukup resolusi yang tersedia, misalnya `720p`, tanpa nama server. `vidhide - 760p` tidak menjadi label menu; jika metadata benar-benar menyebut 760p, tampilkan `760p`, jangan mengubahnya menjadi resolusi lain.
-- Kualitas sama tidak boleh muncul dua kali karena satu berasal dari kandidat extension dan satu lagi dari track manifest. Bentuk satu daftar opsi kualitas yang mempunyai target aksi jelas; jangan sekadar merender `state.qualities` lalu menambahkan seluruh kandidat di bawahnya.
-- `Otomatis` muncul maksimal satu kali dan hanya jika perilaku pemilihan otomatis benar-benar tersedia. Kualitas tidak diketahui tidak boleh dipalsukan menjadi resolusi tertentu atau dianggap bukti manifest adaptif.
-- Pemilihan kualitas harus melakukan aksi yang benar: track/constraint Media3 untuk kualitas dalam manifest aktif, atau resolusi kandidat URL yang sesuai bila kualitas berada pada kandidat terpisah. Jangan membuat label yang berubah tetapi playback tetap memakai pilihan lama.
-- Bila suatu kandidat masih perlu disiapkan untuk mengetahui kualitas, tampilkan loading lalu perbarui daftar; jangan memanggil semua server bersamaan tanpa batas atau menampilkan kualitas tebakan.
-- Saat server berubah, kosongkan pilihan kualitas yang tidak lagi valid dan reset override TrackGroup lama. Pertahankan preferensi resolusi jika tersedia pada server baru, atau gunakan pilihan default yang benar-benar didukung.
-- Tanda terpilih harus sesuai server/kualitas media aktif. Jika resolusi gagal, jangan mengesahkan pilihan seolah berhasil. Completion request lama tidak boleh menimpa pilihan baru.
+## 3. Unduhan lama, resume, dan penghapusan
 
-## 3. Gunakan kembali pola download tanpa merusak playback/download
+- Jangan menghapus, mengunduh ulang otomatis, atau memutus akses ke unduhan lama di path rata. Terapkan struktur baru pada unduhan baru dan pertahankan URI/journal lama sebagai sumber kebenaran untuk unduhan yang sudah tercatat.
+- Dokumentasikan kompatibilitas path lama sebagai strategi transisi. Jika memindahkan unduhan existing benar-benar diperlukan, lakukan migrasi terukur yang menjaga URI/playlist/journal serta rollback; jangan melakukan bulk rename tanpa kebutuhan atau memaksa akses storage luas.
+- Persist metadata source/induk/episode serta versi metadata bila diperlukan. Parser tetap membaca request lama dengan field yang hilang tanpa crash dan tanpa menebak hubungan serial dari judul saja.
+- Resume/pause/retry dan pemulihan setelah process restart harus memakai lokasi yang sama. Hindari duplikasi MediaStore row, file partial yatim, serta journal yang menunjuk URI salah.
+- Penghapusan satu episode hanya menghapus aset milik episode itu, subtitle terkait, cache/journal terkait sesuai kebijakan existing. Jangan menghapus episode saudara atau video pengguna lain. Bersihkan folder kosong hanya jika aman.
+- Jika skema Room berubah, sediakan migrasi nondestruktif dari semua versi yang didukung; jangan mengubah skema hanya untuk metadata yang lebih tepat disimpan di request/journal existing.
 
-- Gunakan kembali helper pengelompokan dan metadata kandidat yang sudah digunakan download. Jika perlu berbagi kode penemuan kandidat/manifest, ekstrak bagian netral ke repository/helper terfokus tanpa mengubah kontrak unduhan yang sudah bekerja.
-- Jangan langsung memakai aturan kelayakan download untuk menentukan kelayakan streaming. Stream yang tidak bisa diunduh oleh implementasi download tetap dapat valid untuk playback. Jangan mengakses antrean download, menulis file, meminta izin storage, atau memanggil `queueDownload()` dari alur player.
-- Pertahankan pemetaan kandidat ke sumber/resolver asalnya. Memilih kandidat dari server lain harus menggunakan konteks sumber yang benar; jangan selalu mengirim `sourceIndex` lama jika kandidat berasal dari sumber lain.
-- Pertahankan URL, header, MIME type, external audio, subtitle, identitas konten, serta validasi kandidat. Jangan mengubah metadata mentah hanya agar label terlihat rapi.
-- Jika resolusi sama memiliki beberapa kandidat, pilih target secara deterministik sesuai preferensi yang sudah ada sambil mempertahankan kandidat lain untuk fallback. Jangan membuang data audio/codec atau menggabungkan stream yang berbeda secara spekulatif.
-- Pilihan manual server/kualitas mempertahankan posisi terakhir valid, play/pause intent, speed, dan histori. Jangan menulis posisi nol selama persiapan media atau memakai posisi episode lain.
-- Jangan mengubah loader extension, ABI bridge, format slug, provider parser, dependency, atau arsitektur player kecuali ada kebutuhan konkret yang terbukti. UI/ViewModel tetap mengakses data melalui `MovieRepository`.
+## 4. Subtitle ikut diunduh jika tersedia
 
-## 4. Selaraskan fallback yang sudah ada dengan pilihan server
+- Telusuri subtitle yang disediakan extension pada resolved stream dan manifest, serta helper subtitle offline yang sudah ada. Unduh subtitle terkait konten/episode yang dipilih sebagai bagian alur download, bukan hanya menyediakan tombol pencarian subtitle online setelah selesai.
+- Subtitle yang tersimpan harus dapat dipilih dan diputar tanpa jaringan setelah aplikasi dibuka ulang. Sertakan metadata bahasa, label, format/MIME, dan URI lokal yang benar. Simpan sidecar yang tersedia dalam folder film/episode yang sama dan pertahankan keterkaitannya dengan player offline.
+- Dukung format yang memang didukung player/helper saat ini. Jangan memaksa bytes VTT/TTML menjadi SRT hanya dengan mengganti ekstensi. Untuk subtitle manifest tersegmentasi gunakan mekanisme download/track Media3 yang sesuai; jika format tertentu belum didukung, laporkan secara jujur.
+- Bila banyak subtitle tersedia, simpan track yang didukung dengan deduplikasi identitas/bahasa/varian yang benar dan concurrency terbatas. Jangan hanya mengambil track pertama secara diam-diam. Terapkan batas ukuran/jumlah yang wajar terhadap input rusak atau berlebihan tanpa menjanjikan seluruh format selalu berhasil.
+- Gunakan header yang diberikan extension untuk track terkait; jangan menyebarkan credential ke host lain secara spekulatif. Jangan menambah pencarian lintas provider otomatis atau parser situs untuk mengarang subtitle yang tidak disediakan.
+- Bedakan tidak tersedia, sedang diunduh, tersimpan, dan gagal sebagian. Kegagalan satu subtitle tidak boleh merusak video yang sudah selesai atau dinyatakan sukses seolah seluruh subtitle tersedia. Berikan status/peringatan serta retry yang relevan tanpa mengunduh ulang video.
+- Persist pekerjaan/status agar tidak hilang saat process restart. Cancellation/penghapusan episode membatalkan pekerjaan subtitle terkait dan mencegah completion terlambat menghidupkan file yang sudah dihapus.
 
-- Pertahankan tujuan perpindahan otomatis saat server gagal. Gunakan model server yang sama dengan menu Stream agar fallback benar-benar dapat pindah ke server lain, bukan berulang pada kualitas server lama.
-- Perbaiki jalur fallback yang sudah ada secara terfokus; jangan menambahkan sistem polling/health-check baru sebagai prasyarat pemisahan menu.
-- Kegagalan resolve/load dan error decode/audio yang dilaporkan Media3 boleh memicu fallback terbatas. Jangan menganggap mute, pause, buffering awal, atau track audio yang belum ditemukan sebagai bukti server rusak. Jika deteksi audio-hilang sebelumnya menyebabkan false positive, koreksi berdasarkan bukti dan state track yang stabil.
-- Catat server/kandidat yang gagal per sesi, batasi percobaan, cegah loop, dan pertahankan posisi playback saat pindah server. Satu server saja atau semua server gagal harus menghasilkan error akhir yang jelas, bukan loading tanpa akhir.
-- Pilihan manual dan pergantian episode membatalkan fallback lama; callback error dari media lama tidak boleh mengganti pilihan terbaru. Jangan mengalihkan playback offline ke jaringan.
-- Jika server berpindah otomatis, perbarui menu Stream/Kualitas agar cocok dengan media baru dan tampilkan pemberitahuan terlokalisasi singkat.
+## 5. Izin akses storage sesuai Android
 
-### Timeout harus memberi kesempatan stream selesai dimuat
+- Pastikan izin yang diperlukan diminta melalui runtime permission sebelum menulis pada Android yang membutuhkannya. Gunakan kembali `DownloadPermissions` dan launcher permission yang sudah ada; audit juga jalur enqueue/retry/service agar izin tidak dilewati.
+- Android 24–28: minta `WRITE_EXTERNAL_STORAGE` sesuai manifest dan tangani ditolak, ditolak permanen, dicabut setelah enqueue, serta kembali dari Settings. Jangan menulis lebih dulu lalu crash.
+- Android 29+: app-owned MediaStore Downloads tidak memerlukan izin storage luas. Jangan meminta izin legacy yang tidak berlaku, `MANAGE_EXTERNAL_STORAGE`, atau READ_MEDIA hanya untuk menulis unduhan milik aplikasi. Jelaskan dalam laporan bahwa tidak adanya popup storage pada versi ini adalah perilaku Android yang benar.
+- Permission notifikasi Android 33+ terpisah dari izin storage; penolakan notifikasi tidak boleh dianggap penolakan akses file atau menghilangkan antrean. Jika pengguna memilih ulang setelah izin diberikan, enqueue tepat satu kali dengan target episode yang benar.
+- Folder baru tidak memerlukan file picker atau akses semua file selama masih memakai jalur MediaStore yang didukung. Error disk penuh/URI dicabut/penulisan gagal harus tampil sebagai kegagalan yang dapat ditangani, bukan selesai palsu.
 
-- Pengguna menegaskan timeout jangan terlalu singkat karena dapat membuat semua stream gagal sebelum siap. Audit seluruh batas waktu efektif: extractor/resolver, validasi HTTP/manifest, koneksi/read Media3, startup, discovery audio, dan budget fallback sesi. Timeout lapisan terluar tidak boleh memutus operasi lebih cepat dari kesempatan yang diberikan lapisan di dalamnya.
-- Untuk persiapan awal server, gunakan titik awal sekitar 60 detik per percobaan, dapat diperpanjang hingga sekitar 90 detik ketika ada kemajuan pemuatan yang nyata. Sesuaikan berdasarkan implementasi dan bukti pengujian; jangan memakai batas beberapa detik sebagai total waktu resolve, validasi, dan startup sekaligus. Timeout koneksi/read yang sudah sesuai tidak perlu semuanya disamakan menjadi 60/90 detik.
-- Bedakan kegagalan definitif seperti HTTP error fatal atau decoder error dari proses yang masih berjalan. Error definitif boleh segera ditangani; buffering awal yang masih menunjukkan kemajuan tidak boleh langsung memindahkan server. Kemajuan harus berasal dari sinyal pemuatan yang relevan, bukan timer yang terus direset tanpa batas.
-- Mulai penilaian audio setelah discovery/preparation cukup stabil dan external audio mendapat kesempatan dimuat. Jangan menjalankan countdown audio dari awal ekstraksi URL, menganggap daftar track sementara kosong sebagai kegagalan, atau menumpuk timer sehingga server selalu dilewati sebelum siap.
-- Budget sesi harus cukup untuk memberi kesempatan server alternatif setelah server pertama lambat; jangan memakai satu deadline pendek yang habis pada server pertama lalu menandai server lain gagal meskipun belum dicoba. Tetap batasi percobaan dan durasi total, serta jelaskan berapa kesempatan yang benar-benar diberikan.
-- Pengguna tetap dapat membatalkan loading atau memilih server lain secara manual saat menunggu. Pause/background tidak boleh keliru menghabiskan timer health startup aktif. Jangan mengatasi masalah dengan timeout tanpa batas, retry tanpa batas, atau menonaktifkan validasi.
-- Tambahkan test waktu virtual: server yang siap setelah 20–45 detik tetap berhasil tanpa fallback prematur; kemajuan yang sah mendapat perpanjangan terbatas; server yang benar-benar macet akhirnya timeout; error definitif segera ditangani; server alternatif tetap mendapat kesempatan. Laporkan nilai timeout aktual setiap lapisan yang diubah dan alasan pemilihannya.
+## 6. Halaman Download: film langsung player, serial masuk daftar episode
 
-## 5. Regression test dan verifikasi
+- Kelompokkan unduhan berepisode menjadi satu kartu induk berdasarkan identitas serial dan source stabil. Film tetap satu entri mandiri. Jangan menggabungkan judul sama dari source berbeda atau seluruh anime menjadi satu kelompok.
+- Ketuk film yang dapat diputar langsung membuka player offline melalui download ID yang benar. Untuk film belum playable, tampilkan state/progres/aksi yang relevan; jangan memutar file belum siap.
+- Ketuk kartu serial/anime berepisode membuka daftar episode lokal yang sudah selesai diunduh. Tampilkan season, nomor/nama episode, dan progres tontonan bila tersedia; urutkan numerik berdasarkan metadata, bukan leksikografis sehingga Episode 10 mendahului Episode 2.
+- Status episode antre/downloading/paused/failed tetap dapat dilihat dan dikelola, misalnya pada bagian terpisah di halaman kelompok yang sama; jangan menyamarkannya sebagai episode selesai atau menghilangkan akses pause/resume/retry/remove.
+- Episode selesai yang diketuk langsung membuka player offline episode tersebut, bukan detail online, bukan episode pertama, dan bukan episode terbaru yang berbeda. Resume memakai progres episode yang dipilih.
+- Daftar lokal tetap tersedia tanpa internet dan tanpa extension aktif/metadata remote. Jangan fetch katalog untuk sekadar membuka daftar episode yang sudah diunduh. File yang hilang/rusak ditangani dengan state yang jelas, bukan fallback streaming diam-diam.
+- Pertahankan navigasi Back, state scroll/kelompok saat recreation, dan pembaruan UI saat episode baru selesai/dihapus. Gunakan NavHost/pola navigasi existing tanpa library baru.
+- Aksi hapus pada kelompok harus jelas cakupannya. Jika menyediakan hapus semua episode, minta konfirmasi yang menyebut cakupan; hapus satu episode tidak boleh menghapus kelompok lain. Pertahankan kontrol antrean global yang sudah ada.
 
-Gunakan fixture deterministik dan coroutine test scheduler, bukan provider live:
+## 7. Regression test dan verifikasi
 
-1. Dua server dengan banyak kandidat/kualitas menghasilkan tepat dua pilihan Stream, sesuai pengelompokan download.
-2. Memilih server membatasi kualitas hanya ke server itu; tidak ada label nama server atau kualitas ganda dari kandidat dan manifest.
-3. Kualitas kandidat URL terpisah dan kualitas track HLS/DASH sama-sama memilih media/track yang benar; resolusi tidak diketahui dan Auto ditangani tanpa klaim palsu.
-4. Kandidat server berbeda diarahkan ke resolver asal yang benar. Header/audio/subtitle tidak hilang dan helper download tetap mempertahankan perilaku existing.
-5. Pemilihan cepat A -> B, kualitas berubah, hasil resolve terlambat, serta kegagalan pemilihan tidak mencampur state atau tanda pilihan aktif.
-6. Posisi, play/pause intent, dan histori tetap benar saat ganti server/kualitas; override track manifest lama dibersihkan.
-7. Error playback memicu fallback bounded ke server lain; semua gagal berakhir dengan error; mute/loading awal tidak memicu perpindahan palsu.
+Tambahkan test deterministik untuk:
 
-Tambahkan test perilaku model/ViewModel/resolver serta Compose terfokus bila infrastrukturnya tersedia. Jangan mengganti assertion dengan pemeriksaan teks kode. Tambahkan string baru di kedua locale, gunakan token tema, dan catat perubahan di `[Unreleased]` pada `CHANGELOG.md`.
+1. Path film serta serial S2 E5 sesuai struktur, source berbeda terpisah, sanitasi/traversal/Unicode/panjang/collision aman, dan season/episode tidak lengkap tidak dipalsukan.
+2. MediaStore Android 29+ dan path legacy menghasilkan lokasi yang benar; request lama/journal lama tetap terbaca dan resume tidak membuat duplikasi file.
+3. MP4/HLS tetap dapat diputar offline setelah restart; referensi manifest/segmen/audio dan subtitle lokal benar. Test fixture tanpa jaringan membuktikan playback tidak mengambil subtitle remote.
+4. Subtitle tersedia, tidak tersedia, beberapa bahasa, format berbeda, deduplikasi, kegagalan parsial, retry subtitle tanpa video ulang, serta penghapusan saat pekerjaan subtitle berjalan.
+5. Matriks permission Android 28/29/33+, grant/deny/permanent denial/revocation, dan enqueue tepat satu kali setelah grant. Notifikasi tidak disamakan dengan storage.
+6. Film membuka download ID langsung; serial dikelompokkan satu kartu lalu episode lokal terurut; pemilihan episode dan resume tepat, source/judul sama tidak bercampur.
+7. Metadata legacy kurang lengkap, file hilang, disk penuh, restart, pause/resume/remove satu episode, dan update daftar setelah download selesai tidak merusak episode lain.
 
-Jalankan test relevan lalu:
+Gunakan unit test untuk path/grouping/metadata/state; MockWebServer untuk subtitle/manifest dan kegagalan transfer; instrumentation/Compose untuk MediaStore, permission, navigasi, serta player bila tersedia. Jangan mengganti test perilaku dengan pencocokan teks source atau melonggarkan assertion.
+
+- Tambahkan string host baru pada `values/strings.xml` dan `values-in/strings.xml` dengan key identik; gunakan token tema, aksesibilitas, target sentuh 48dp, serta layout tahan text scaling.
+- Dokumentasikan struktur folder baru dan kompatibilitas path lama pada `[Unreleased]` di `CHANGELOG.md`. Hindari dependency besar dan cache ad-hoc.
+- Jalankan test relevan lalu build setelah perubahan stabil:
 
 ```sh
 ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Di Termux tanpa Android SDK, laporkan blocker aktual; di CI gunakan tooling runner yang tersedia. Build instrumentation bukan eksekusi perangkat.
-
-Jika berjalan melalui GitHub Actions, baca instruksi CI repository dan tinggalkan perubahan di working tree tanpa commit, push, atau modifikasi workflow. Jangan mengedit `prompt.md` atau control marker workflow.
-
-Akhiri dengan akar masalah yang terbukti atau keterbatasan bukti error, helper download yang dipakai ulang, contoh menu hasil perbaikan, perilaku fallback, serta hasil test/build aktual. Jangan menyatakan player bebas error atau sudah diuji di perangkat bila belum dilakukan.
+- Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Di Termux tanpa Android SDK, laporkan blocker aktual; di runner CI gunakan tooling yang tersedia. Build instrumentation bukan device run.
+- Akhiri dengan perubahan utama, contoh path film/episode, strategi kompatibilitas data lama, dukungan dan kegagalan parsial subtitle, perilaku permission per Android, navigasi lokal, serta hasil command aktual. Nyatakan batas verifikasi perangkat/jaringan tanpa menjanjikan semua format atau provider selalu bekerja.
 
 <codex>

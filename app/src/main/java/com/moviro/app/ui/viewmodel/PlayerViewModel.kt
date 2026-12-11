@@ -17,8 +17,11 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.FilteringMediaSource
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import com.moviro.app.R
@@ -33,12 +36,16 @@ import com.moviro.app.data.local.canResume
 import com.moviro.app.data.local.watchKeyFromDetail
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
-import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.model.SourcedStreamCandidate
+import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.SourceException
+import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.SubtitleOperationException
+import com.moviro.app.data.remote.error
 import com.moviro.app.data.remote.hasDnsProviderFailure
+import com.moviro.app.data.scrape.MAX_STREAM_PROBES
 import com.moviro.app.data.scrape.preferredStreamFailure
 import com.moviro.app.data.subtitle.DownloadedSubtitle
 import com.moviro.app.data.subtitle.OnlineSubtitleQuery
@@ -54,9 +61,20 @@ import com.moviro.app.ui.player.playbackDataSourceFactory
 import com.moviro.app.ui.player.playbackMediaItem
 import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
+import com.moviro.app.ui.player.PlaybackAttempts
+import com.moviro.app.ui.player.QualityTarget
+import com.moviro.app.ui.player.StreamAttempt
 import com.moviro.app.ui.components.VideoOutput
+import com.moviro.app.ui.player.attempt
+import com.moviro.app.ui.player.awaitPlaybackStartupTimeout
+import com.moviro.app.ui.player.preferredEntry
 import com.moviro.app.ui.player.preferredTracks
+import com.moviro.app.ui.player.qualityTargets
+import com.moviro.app.ui.player.retrieveVideoHeights
+import com.moviro.app.ui.player.selectedVideoQuality
+import com.moviro.app.ui.player.serverEntries
 import com.moviro.app.ui.player.streamResolutionMessage
+import com.moviro.app.ui.player.streamServers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -70,9 +88,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
-
-data class VideoQuality(val label: String, val height: Int)
 
 enum class SubtitleOrigin { MEDIA, SOURCE, ONLINE }
 
@@ -96,8 +113,13 @@ data class PlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val speed: Float = 1f,
-    val candidates: List<com.moviro.app.data.model.StreamCandidate> = emptyList(),
-    val qualities: List<VideoQuality> = emptyList(),
+    val servers: List<String> = emptyList(),
+    val findingServers: Boolean = false,
+    val activeServer: String? = null,
+    val switchedServer: String? = null,
+    val qualities: List<Int?> = emptyList(),
+    val findingQualities: Boolean = false,
+    val automaticQuality: Boolean = false,
     val selectedQualityHeight: Int? = null,
     val subtitleOptions: List<SubtitleOption> = emptyList(),
     val selectedSubtitleId: String? = null,
@@ -152,19 +174,38 @@ class PlayerViewModel(
     private var subtitleAttachment: SubtitleAttachment? = null
     private var subtitleSaveJob: Job? = null
     private var offlinePlayback: OfflinePlayback? = null
-    private var playbackSources: (() -> List<MediaSource>)? = null
+    private var playbackSources: ((String) -> List<MediaSource>)? = null
     private val desiredHeight get() = if (manualQuality) manualVideoHeight else streamDefaults.videoHeight
 
     private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offline, contentId = slug))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var currentSlug = slug
-    private val rejectedUrls = mutableSetOf<String>()
-    private val resolutionFailures = mutableListOf<SourceException>()
-    private var fallbackCount = 0
+    private data class StreamDiscovery(
+        val pending: Set<StreamSource> = emptySet(),
+        val entries: List<SourcedStreamCandidate> = emptyList(),
+        val failures: Map<StreamSource, SourceException> = emptyMap(),
+    )
+    private data class StreamRequest(
+        val source: StreamSource,
+        val server: String? = null,
+        val entry: SourcedStreamCandidate? = null,
+    )
+    private val discovery = MutableStateFlow(StreamDiscovery())
+    private var discoveryJob: Job? = null
+    private var retryRequest: StreamRequest? = null
+    private var attempts = PlaybackAttempts()
+    private var currentAttempt: StreamAttempt? = null
+    private var inspectedHeights = emptyMap<SourcedStreamCandidate, Set<Int>>()
+    private var automaticSwitch = false
     private var lastPlaybackFailure: Int? = null
     private var resolveJob: Job? = null
     private var loadJob: Job? = null
+    private var mediaSequence = 0L
+    private var preparedMediaId: String? = null
+    private var startupJob: Job? = null
+    private val startupActive = MutableStateFlow(false)
+    private var startupProgress = false
     private data class MediaStart(val positionMs: Long, val shouldPlay: Boolean)
     private var pendingStart: MediaStart? = null
     private var replayRequested = false
@@ -179,15 +220,29 @@ class PlayerViewModel(
     )
     internal val onlineSubtitleSearch = subtitleSearch.state
 
+    private fun hasCurrentMedia() = preparedMediaId?.let { it == player.currentMediaItem?.mediaId } == true
+
+    private val loadListener = object : AnalyticsListener {
+        override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+            if (startupJob == null || loadEventInfo.bytesLoaded <= 0 || eventTime.windowIndex !in 0 until eventTime.timeline.windowCount) return
+            if (mediaLoadData.trackType == C.TRACK_TYPE_TEXT || mediaLoadData.dataType !in MEDIA_STARTUP_LOAD_TYPES) return
+            if (eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem.mediaId == preparedMediaId) {
+                startupProgress = true
+            }
+        }
+    }
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (player.playbackState != playbackState) return
+            if (!hasCurrentMedia() || player.playbackState != playbackState) return
             val buffering = playbackState == Player.STATE_BUFFERING
             _state.value = _state.value.copy(
                 buffering = buffering,
                 ended = playbackState == Player.STATE_ENDED,
             )
             if (playbackState == Player.STATE_READY) {
+                startupJob?.cancel()
+                startupJob = null
                 subtitleAttachment?.let { pending ->
                     val available = player.currentTracks.groups.any { group ->
                         group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any {
@@ -202,15 +257,19 @@ class PlayerViewModel(
                     subtitleAttachment = null
                     if (available && pending.save && manualSubtitle == ManualSubtitle.Online) saveOfflineSubtitle()
                 }
-                if (_state.value.resolved?.audioTracks?.isNotEmpty() == true &&
-                    !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
-                ) {
-                    handlePlaybackFailure(R.string.player_format_unsupported)
-                    if (_state.value.error != null) player.stop()
-                    return
+                val current = _state.value
+                val attempt = currentAttempt
+                if (attempt != null && current.activeServer == null) {
+                    val server = attempt.server ?: current.resolved?.provider
+                    _state.value = current.copy(
+                        sourceIndex = current.detail?.sources?.indexOf(attempt.source)?.takeIf { it >= 0 } ?: current.sourceIndex,
+                        activeServer = server,
+                        switchedServer = server.takeIf { automaticSwitch },
+                    )
                 }
                 lastPlaybackFailure = null
                 startPreparedMedia()
+                updateTracks(player.currentTracks)
                 _state.value = _state.value.copy(
                     durationMs = player.duration.takeIf { it > 0 } ?: _state.value.durationMs,
                     positionMs = player.currentPosition,
@@ -223,8 +282,9 @@ class PlayerViewModel(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!hasCurrentMedia() || player.isPlaying != isPlaying) return
             _state.value = _state.value.copy(isPlaying = isPlaying)
-            if (isPlaying && player.isPlaying) {
+            if (isPlaying) {
                 history?.playing()
                 connectBackgroundSession()
             }
@@ -232,13 +292,14 @@ class PlayerViewModel(
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             _state.value = _state.value.copy(playWhenReady = pendingStart?.shouldPlay ?: playWhenReady)
-            if (history?.isPrepared == true && !stoppedForLifecycle && player.playerError == null) {
+            if (pendingStart == null && hasCurrentMedia() && !stoppedForLifecycle && player.playerError == null) {
                 playAfterPrepare = playWhenReady
             }
             if (!playWhenReady) saveProgress(force = true)
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (!hasCurrentMedia() || player.playerError !== error) return
             if (restoreSubtitleSource()) {
                 DiagnosticLog.record(DiagnosticArea.SUBTITLE, error)
                 return
@@ -249,31 +310,35 @@ class PlayerViewModel(
         }
 
         override fun onTracksChanged(tracks: Tracks) {
-            updateTracks(tracks)
+            if (hasCurrentMedia() && player.currentTracks == tracks) {
+                if (startupJob != null && tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }) {
+                    startupProgress = true
+                }
+                updateTracks(tracks)
+            }
         }
     }
 
     init {
         player.addListener(listener)
+        player.addAnalyticsListener(loadListener)
         startPositionTicker()
         if (autoPlay) start()
     }
 
     private fun handlePlaybackFailure(@androidx.annotation.StringRes message: Int) {
-        val current = _state.value
-        val failed = current.resolved
-        val source = current.detail?.sources?.getOrNull(current.sourceIndex)
-        if (message !in setOf(R.string.error_dns_init, R.string.error_dns_lookup, R.string.error_network, R.string.error_tls) &&
-            playbackVisible.value && failed != null && source?.sourceId?.startsWith("cs-") == true && fallbackCount < 3
-        ) {
-            lastPlaybackFailure = message
-            rejectedUrls += failed.url
-            failed.candidateUrl?.let { rejectedUrls += it }
-            fallbackCount++
-            resolveAndPlay(current.sourceIndex, preserveFallback = true)
-        } else {
+        val failed = currentAttempt
+        recordProgress(force = true, failedMedia = true)
+        if (offline) {
             backgroundSession.release()
-            _state.value = current.copy(buffering = false, isPlaying = false, error = message)
+            _state.value = _state.value.copy(buffering = false, isPlaying = false, error = message)
+        } else if (failed != null && message !in setOf(R.string.error_dns_init, R.string.error_dns_lookup, R.string.error_tls)) {
+            lastPlaybackFailure = message
+            attempts.failed(failed)
+            resolveAndPlay(null, message)
+        } else {
+            clearForStreamSelection()
+            _state.value = _state.value.copy(resolving = false, buffering = false, error = message)
         }
     }
 
@@ -341,6 +406,7 @@ class PlayerViewModel(
         subtitleSearch.close()
         loadJob?.cancel()
         resolveJob?.cancel()
+        discoveryJob?.cancel()
         _state.value = _state.value.copy(loadingDetail = true, error = null)
         loadJob = viewModelScope.launch {
             try {
@@ -360,7 +426,9 @@ class PlayerViewModel(
                         buffering = false,
                     )
                 } else {
-                    resolveAndPlay(index.coerceIn(0, detail.sources.lastIndex))
+                    val source = detail.sources[index.coerceIn(0, detail.sources.lastIndex)]
+                    discoverStreams(detail, source)
+                    resolveAndPlay(StreamRequest(source))
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -376,76 +444,133 @@ class PlayerViewModel(
         }
     }
 
-    private fun resolveAndPlay(index: Int, preserveFallback: Boolean = false, candidate: StreamCandidate? = null) {
-        val detail = _state.value.detail ?: return
-        if (index !in detail.sources.indices) return
-        if (!preserveFallback) {
-            rejectedUrls.clear()
-            resolutionFailures.clear()
-            fallbackCount = 0
-            lastPlaybackFailure = null
+    private fun discoverStreams(detail: MovieDetail, first: StreamSource) {
+        discoveryJob?.cancel()
+        val sources = (listOf(first) + detail.sources).distinct().take(MAX_STREAM_PROBES)
+        discovery.value = StreamDiscovery(pending = sources.toSet())
+        _state.value = _state.value.copy(servers = emptyList(), findingServers = true)
+        discoveryJob = viewModelScope.launch {
+            for (source in sources) {
+                playbackVisible.first { it }
+                val previous = discovery.value
+                val found = try {
+                    val entries = repository.playbackCandidates(detail, source)
+                    previous.copy(entries = previous.entries + entries)
+                } catch (failure: SourceException) {
+                    previous.copy(failures = previous.failures + (source to failure))
+                }
+                ensureActive()
+                val updated = found.copy(pending = found.pending - source)
+                discovery.value = updated
+                _state.value = _state.value.copy(servers = streamServers(updated.entries), findingServers = updated.pending.isNotEmpty())
+                if (hasCurrentMedia()) refreshVideoQualities(player.currentTracks)
+            }
         }
-        val retainCandidates = candidate != null || (preserveFallback && index == _state.value.sourceIndex)
+    }
+
+    private suspend fun requestedAttempt(request: StreamRequest): StreamAttempt {
+        request.entry?.let { return it.attempt() }
+        val found = discovery.first { request.source !in it.pending }
+        val entries = if (request.server == null) found.entries.filter { it.source == request.source }
+            else serverEntries(found.entries, request.server)
+        preferredEntry(entries, desiredHeight)?.let { return it.attempt() }
+        found.failures[request.source]?.let { throw it }
+        if (request.server != null) throw StreamFailure.NO_LINKS.error()
+        return StreamAttempt(request.source)
+    }
+
+    private suspend fun nextAttempt(): StreamAttempt? {
+        if (attempts.exhausted) return null
+        val found = discovery.first { it.pending.isEmpty() || attempts.next(it.entries, desiredHeight, discovering = true) != null }
+        return attempts.next(found.entries, desiredHeight, discovering = found.pending.isNotEmpty())
+    }
+
+    private fun clearForStreamSelection() {
+        val start = pendingStart ?: MediaStart(
+            if (history?.isPrepared == true) {
+                if (player.playerError == null) player.currentPosition else _state.value.positionMs
+            } else history?.checkpointMs ?: 0L,
+            playAfterPrepare,
+        )
         saveProgress(force = true)
         backgroundSession.release()
-        resolveJob?.cancel()
         subtitleSearch.close()
         rollbackSubtitleAttachment()
         playbackSources = null
         clearPreparedMedia()
         resetSourceTracks()
+        pendingStart = start
+        currentAttempt = null
+        inspectedHeights = emptyMap()
         _state.value = _state.value.copy(
-            sourceIndex = index,
-            resolving = true,
-            buffering = true,
-            error = null,
             resolved = null,
-            candidates = if (retainCandidates) _state.value.candidates else emptyList(),
+            positionMs = start.positionMs,
+            playWhenReady = start.shouldPlay,
+            isPlaying = false,
+            ended = false,
+            activeServer = null,
+            switchedServer = null,
             selectedQualityHeight = null,
+            automaticQuality = false,
             qualities = emptyList(),
+            findingQualities = false,
             subtitleOptions = emptyList(),
             selectedSubtitleId = null,
             subtitleNotice = null,
             audioWarning = null, audioOptions = emptyList(), selectedAudioId = null,
         )
+    }
+
+    private fun resolveAndPlay(request: StreamRequest?, @androidx.annotation.StringRes playbackFailure: Int? = null) {
+        val detail = _state.value.detail ?: return
+        val previousServer = _state.value.activeServer ?: currentAttempt?.server
+        if (request != null) {
+            retryRequest = request
+            attempts = PlaybackAttempts()
+            lastPlaybackFailure = null
+        }
+        resolveJob?.cancel()
+        clearForStreamSelection()
+        _state.value = _state.value.copy(resolving = true, buffering = true, error = null)
         resolveJob = viewModelScope.launch {
-            try {
-                playbackVisible.first { it }
-                val source = detail.sources[index].copy(
-                    excludedUrls = rejectedUrls.toSet(), candidate = candidate, preferredVideoHeight = desiredHeight,
-                )
-                val resolved = repository.resolve(detail, source)
-                playbackVisible.first { it }
-                if (!isActive) return@launch
-                _state.value = _state.value.copy(resolving = false, resolved = resolved,
-                    candidates = if (candidate != null) _state.value.candidates else resolved.candidates)
-                prepare(resolved)
-            } catch (failure: Exception) {
-                if (failure is CancellationException) throw failure
-                ensureActive()
-                // A provider may expose several sources; a failed extractor must
-                // not stop playback when another source is still resolvable.
-                val next = index + 1
-                if (playbackVisible.value && failure !is AdultExtensionBlockedException && !failure.hasDnsProviderFailure() &&
-                    detail.sources.getOrNull(next)?.sourceId?.startsWith("cs-") == true && fallbackCount < 3
-                ) {
-                    if (failure is SourceException) resolutionFailures += failure
-                    DiagnosticLog.record(DiagnosticArea.PLAYBACK, failure)
-                    fallbackCount++
-                    resolveAndPlay(next, preserveFallback = true)
+            var reported = playbackFailure ?: R.string.player_stream_unavailable
+            var automatic = request == null
+            var attempt: StreamAttempt? = null
+            var failedServer = previousServer
+            var failures = emptyList<SourceException>()
+            while (true) {
+                try {
+                    playbackVisible.first { it }
+                    attempt = if (!automatic && request != null) requestedAttempt(request) else nextAttempt()
+                    ensureActive()
+                    if (attempt == null) break
+                    attempts.started()
+                    val source = attempt.sourceForResolution().copy(preferredVideoHeight = desiredHeight)
+                    val resolved = repository.resolve(detail, source)
+                    playbackVisible.first { it }
+                    ensureActive()
+                    currentAttempt = attempt
+                    automaticSwitch = automatic && attempt.server != failedServer
+                    _state.value = _state.value.copy(resolving = false, resolved = resolved)
+                    prepare(resolved)
                     return@launch
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    ensureActive()
+                    DiagnosticLog.record(DiagnosticArea.PLAYBACK, failure)
+                    if (failure is SourceException) failures = failures + failure
+                    val fatal = failure is AdultExtensionBlockedException || failure.hasDnsProviderFailure()
+                    val preferred = if (!fatal && failures.size > 1) preferredStreamFailure(failures) else failure
+                    reported = streamResolutionMessage(preferred, lastPlaybackFailure)
+                    attempt?.let(attempts::failed)
+                    if (failedServer == null) failedServer = attempt?.server
+                    if (currentAttempt != null) clearForStreamSelection()
+                    if (fatal) break
+                    automatic = true
                 }
-                val reported = if (failure is SourceException && failure !is AdultExtensionBlockedException && resolutionFailures.isNotEmpty()) {
-                    preferredStreamFailure(resolutionFailures + failure)
-                } else failure
-                DiagnosticLog.record(DiagnosticArea.PLAYBACK, reported)
-                _state.value = _state.value.copy(
-                    resolving = false,
-                    buffering = false,
-                    resolved = null,
-                    error = streamResolutionMessage(reported, lastPlaybackFailure),
-                )
             }
+            ensureActive()
+            _state.value = _state.value.copy(resolving = false, buffering = false, error = reported)
         }
     }
 
@@ -474,19 +599,23 @@ class PlayerViewModel(
         }
         val item = resolved.playbackMediaItem(_state.value.title, subtitles)
 
-        playbackSources = {
+        playbackSources = { mediaId ->
             val primary = mediaSourceFactory(resolved.headers, externalSubtitles.associate { it.url to it.headers })
-                .createMediaSource(item)
+                .createMediaSource(item.buildUpon().setMediaId(mediaId).build())
             val audio = resolved.audioTracks.map { track ->
                 val audioItem = MediaItem.Builder().setUri(track.url).setMimeType(track.mimeType).build()
                 FilteringMediaSource(mediaSourceFactory(track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
             }
             listOf(primary) + audio
         }
-        prepareMedia(history?.checkpointMs ?: 0L, playAfterPrepare)
+        val start = pendingStart ?: MediaStart(history?.checkpointMs ?: 0L, playAfterPrepare)
+        prepareMedia(start.positionMs, start.shouldPlay)
     }
 
     private fun clearPreparedMedia() {
+        preparedMediaId = null
+        startupJob?.cancel()
+        startupJob = null
         pendingStart = null
         history?.preparing()
         player.pause()
@@ -500,7 +629,7 @@ class PlayerViewModel(
         if (extra != null && subtitleAttachment == null) {
             subtitleAttachment = SubtitleAttachment(null, manualSubtitle.takeUnless { it == ManualSubtitle.Online }, save = false)
         }
-        val sources = checkNotNull(playbackSources).invoke() + listOfNotNull(extra?.mediaSource())
+        val sources = checkNotNull(playbackSources).invoke((++mediaSequence).toString()) + listOfNotNull(extra?.mediaSource())
         val mediaSource = if (live && sources.size == 1) sources.single() else MergingMediaSource(*sources.toTypedArray())
         saveProgress(force = true)
         history?.preparing()
@@ -512,8 +641,25 @@ class PlayerViewModel(
             playWhenReady = shouldPlay,
         )
         player.pause()
+        preparedMediaId = mediaSource.mediaItem.mediaId
         player.setMediaSource(mediaSource)
+        if (!offline) {
+            startupJob?.cancel()
+            startupProgress = false
+            syncStartupActivity()
+            val mediaId = preparedMediaId
+            startupJob = viewModelScope.launch {
+                awaitPlaybackStartupTimeout(startupActive, { startupProgress })
+                if (preparedMediaId == mediaId && pendingStart != null && hasCurrentMedia()) {
+                    handlePlaybackFailure(R.string.error_operation_timeout)
+                }
+            }
+        }
         player.prepare()
+    }
+
+    private fun syncStartupActivity() {
+        startupActive.value = playbackVisible.value && pendingStart?.shouldPlay == true
     }
 
     private fun startPreparedMedia() {
@@ -531,19 +677,7 @@ class PlayerViewModel(
 
     private fun updateTracks(tracks: Tracks) {
         applyTrackPreferences(tracks)
-        val qualities = LinkedHashMap<Int, VideoQuality>()
         val texts = ArrayList<SubtitleOption>()
-        tracks.groups.forEach { group ->
-            if (group.type == C.TRACK_TYPE_VIDEO) {
-                for (i in 0 until group.length) {
-                    val format = group.getTrackFormat(i)
-                    val height = format.height
-                    if (height > 0 && group.isTrackSupported(i)) {
-                        qualities[height] = VideoQuality("${height}p", height)
-                    }
-                }
-            }
-        }
         val audio = ArrayList<SubtitleOption>()
         var selectedText: String? = null
         var selectedAudio: String? = null
@@ -569,15 +703,59 @@ class PlayerViewModel(
             }
         }
         _state.value = _state.value.copy(
-            qualities = qualities.values.sortedByDescending { it.height },
-            selectedQualityHeight = desiredHeight?.takeIf { it in qualities },
             subtitleOptions = texts,
-            audioWarning = if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO } && audio.isEmpty())
+            audioWarning = if (pendingStart == null && tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO } && audio.isEmpty())
                 R.string.player_audio_warning else null,
             audioOptions = audio,
             selectedSubtitleId = selectedText,
             selectedAudioId = selectedAudio,
         )
+        refreshVideoQualities(tracks)
+    }
+
+    private fun videoQualities(tracks: Tracks) = qualityTargets(
+        discovery.value.entries, _state.value.activeServer, currentAttempt?.entry, tracks, streamDefaults.videoCodec.mimeType,
+        inspectedHeights,
+    )
+
+    private fun refreshVideoQualities(tracks: Tracks) {
+        if (pendingStart != null) return
+        val options = videoQualities(tracks)
+        val (automatic, height) = selectedVideoQuality(tracks, currentAttempt?.entry, desiredHeight)
+        _state.value = _state.value.copy(
+            qualities = options.keys.toList(),
+            automaticQuality = automatic && options.containsKey(null),
+            selectedQualityHeight = height?.takeIf { options[it] == QualityTarget.Track },
+        )
+    }
+
+    internal suspend fun discoverQualities(server: String?) {
+        val current = _state.value
+        val attempt = currentAttempt ?: return
+        val detail = current.detail ?: return
+        if (server != current.activeServer || pendingStart != null) return
+        val unknown = serverEntries(discovery.value.entries, server)
+            .filter { it != attempt.entry && it.candidate.quality <= 0 }.take(3).filterNot { it in inspectedHeights }
+        if (unknown.isEmpty()) return
+        _state.value = current.copy(findingQualities = true)
+        try {
+            for (entry in unknown) {
+                val heights = try {
+                    val stream = repository.resolve(detail, entry.sourceForResolution())
+                    withTimeoutOrNull(90_000L) { retrieveVideoHeights(appContext, okHttpClient, stream) }.orEmpty()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    DiagnosticLog.record(DiagnosticArea.STREAM, failure)
+                    emptySet()
+                }
+                currentCoroutineContext().ensureActive()
+                if (currentAttempt !== attempt) return
+                inspectedHeights = inspectedHeights + (entry to heights)
+                if (hasCurrentMedia()) refreshVideoQualities(player.currentTracks)
+            }
+        } finally {
+            if (currentAttempt === attempt) _state.value = _state.value.copy(findingQualities = false)
+        }
     }
 
     private fun applyTrackPreferences(tracks: Tracks) {
@@ -624,12 +802,18 @@ class PlayerViewModel(
         }
     }
 
-    fun saveProgress(force: Boolean = false) {
+    fun saveProgress(force: Boolean = false) = recordProgress(force)
+
+    private fun recordProgress(force: Boolean, failedMedia: Boolean = false) {
         val playback = history ?: return
+        val current = _state.value
         val playbackState = player.playbackState
-        if (stoppedForLifecycle || _state.value.error != null || player.playerError != null || playbackState == Player.STATE_IDLE) return
+        if (stoppedForLifecycle || current.error != null) return
+        if (!failedMedia && (player.playerError != null || playbackState == Player.STATE_IDLE)) return
         if (!force && !player.isPlaying) return
-        val sample = playback.capture(player.currentPosition, player.duration, playbackState == Player.STATE_ENDED) ?: return
+        val sample = if (failedMedia) playback.capture(current.positionMs, current.durationMs, ended = false)
+            else playback.capture(player.currentPosition, player.duration, playbackState == Player.STATE_ENDED)
+        if (sample == null) return
         val watchedAt = repository.watchEventTime()
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -669,6 +853,7 @@ class PlayerViewModel(
 
     fun onPlaybackHidden(inBackground: Boolean) {
         playbackVisible.value = false
+        syncStartupActivity()
         if (inBackground && playbackSettings().backgroundPlayback && backgroundSession.ongoing &&
             player.playWhenReady && player.playbackState in setOf(Player.STATE_READY, Player.STATE_BUFFERING)
         ) {
@@ -688,6 +873,7 @@ class PlayerViewModel(
     fun onPlaybackVisible() {
         stoppedForLifecycle = false
         playbackVisible.value = true
+        syncStartupActivity()
         if (resumeOnStart && pendingStart == null && player.currentMediaItem != null) player.play()
         resumeOnStart = false
         connectBackgroundSession()
@@ -717,10 +903,11 @@ class PlayerViewModel(
         resumeOnStart = false
         playAfterPrepare = false
         resolveJob?.cancel()
+        discoveryJob?.cancel()
+        startupJob?.cancel()
         loadJob?.cancel()
         saveProgress(force = true)
-        player.pause()
-        player.stop()
+        clearPreparedMedia()
         backgroundSession.release()
     }
 
@@ -728,6 +915,7 @@ class PlayerViewModel(
         pendingStart?.let { pending ->
             playAfterPrepare = !pending.shouldPlay
             pendingStart = pending.copy(shouldPlay = playAfterPrepare)
+            syncStartupActivity()
             _state.value = _state.value.copy(playWhenReady = playAfterPrepare)
             return
         }
@@ -749,6 +937,7 @@ class PlayerViewModel(
         history?.rewind()
         if (pendingStart != null) {
             pendingStart = MediaStart(0L, shouldPlay = true)
+            syncStartupActivity()
             _state.value = _state.value.copy(playWhenReady = true, positionMs = 0L)
         } else if (player.currentMediaItem != null && player.playerError == null && player.isCurrentMediaItemSeekable) {
             replayRequested = false
@@ -761,6 +950,7 @@ class PlayerViewModel(
         if (pendingStart != null || player.duration <= 0) return
         val position = positionMs.coerceIn(0, player.duration)
         history?.seeked(position)
+        _state.value = _state.value.copy(positionMs = position)
         player.seekTo(position)
     }
 
@@ -780,27 +970,65 @@ class PlayerViewModel(
             start()
             return
         }
-        if (index == _state.value.sourceIndex && _state.value.resolved != null) return
-        resolveAndPlay(index)
+        val current = _state.value
+        val detail = current.detail ?: return
+        val source = detail.sources.getOrNull(index) ?: return
+        if (index == current.sourceIndex && current.activeServer != null) return
+        if (source !in discovery.value.pending && source !in discovery.value.failures &&
+            discovery.value.entries.none { it.source == source }
+        ) discoverStreams(detail, source)
+        resolveAndPlay(StreamRequest(source))
     }
 
-    fun selectCandidate(candidate: StreamCandidate) {
-        manualQuality = true
-        manualVideoHeight = candidate.quality.takeIf { it > 0 }
-        resolveAndPlay(_state.value.sourceIndex, candidate = candidate)
+    fun selectServer(server: String) {
+        if (server == _state.value.activeServer) return
+        val entry = preferredEntry(serverEntries(discovery.value.entries, server), desiredHeight) ?: return
+        resolveAndPlay(StreamRequest(entry.source, server, entry))
     }
 
     fun retry() {
         if (offline) { loadOffline(); return }
         repository.invalidateStreamResolution()
-        if (_state.value.detail?.sources.isNullOrEmpty()) load(_state.value.sourceIndex, forceRefresh = true)
-        else resolveAndPlay(_state.value.sourceIndex)
+        val current = _state.value
+        val detail = current.detail
+        val request = retryRequest ?: detail?.sources?.getOrNull(current.sourceIndex)?.let { StreamRequest(it) }
+        if (detail == null || request == null) load(current.sourceIndex, forceRefresh = true)
+        else {
+            discoverStreams(detail, request.source)
+            resolveAndPlay(request.copy(entry = null))
+        }
     }
 
-    fun selectQuality(height: Int?) {
+    fun cancelStreamLoading() {
+        if (offline) return
+        val current = _state.value
+        if (current.error != null || (!current.loadingDetail && !current.resolving && pendingStart == null)) return
+        loadJob?.cancel()
+        resolveJob?.cancel()
+        discoveryJob?.cancel()
+        discovery.value = discovery.value.copy(pending = emptySet())
+        clearForStreamSelection()
+        _state.value = _state.value.copy(
+            loadingDetail = false, findingServers = false, resolving = false, buffering = false,
+            error = R.string.player_loading_cancelled,
+        )
+    }
+
+    fun dismissServerNotice(server: String) {
+        val current = _state.value
+        if (current.switchedServer == server) _state.value = current.copy(switchedServer = null)
+    }
+
+    fun selectQuality(height: Int?, server: String?) {
+        if (pendingStart != null || !hasCurrentMedia() || server != _state.value.activeServer) return
+        val tracks = player.currentTracks
+        val target = videoQualities(tracks)[height] ?: return
         manualQuality = true
         manualVideoHeight = height
-        updateTracks(player.currentTracks)
+        when (target) {
+            QualityTarget.Track -> updateTracks(tracks)
+            is QualityTarget.Candidate -> resolveAndPlay(StreamRequest(target.entry.source, target.entry.candidate.server, target.entry))
+        }
     }
 
     fun selectSubtitle(id: String?) {
@@ -946,6 +1174,10 @@ class PlayerViewModel(
         playbackSources = null
         loadJob?.cancel()
         resolveJob?.cancel()
+        discoveryJob?.cancel()
+        discovery.value = StreamDiscovery()
+        retryRequest = null
+        currentAttempt = null
         backgroundSession.release()
         clearPreparedMedia()
         playAfterPrepare = true
@@ -960,11 +1192,18 @@ class PlayerViewModel(
     override fun onCleared() {
         saveProgress(force = true)
         resolveJob?.cancel()
+        discoveryJob?.cancel()
+        startupJob?.cancel()
         subtitleSearch.close()
         backgroundSession.release()
         videoOutput.close()
         player.removeListener(listener)
+        player.removeAnalyticsListener(loadListener)
         player.release()
         super.onCleared()
+    }
+
+    private companion object {
+        val MEDIA_STARTUP_LOAD_TYPES = setOf(C.DATA_TYPE_MEDIA, C.DATA_TYPE_MEDIA_INITIALIZATION, C.DATA_TYPE_MANIFEST)
     }
 }

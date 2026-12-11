@@ -37,6 +37,7 @@ import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.StreamCandidate
+import com.moviro.app.data.model.SourcedStreamCandidate
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.DetailFailure
@@ -158,7 +159,7 @@ class MovieRepository(
         detail.sources.take(MAX_STREAM_PROBES).flatMap { source ->
             try {
                 withTimeoutOrNull(45_000L) {
-                    loadStreamCandidates(detail, source).map { DownloadCandidate(it, source) }
+                    sourcedCandidates(detail, source)
                 } ?: throw SourceOperationTimeoutException()
             } catch (error: SourceException) {
                 failures += error
@@ -171,7 +172,7 @@ class MovieRepository(
         sourceOperation(DiagnosticArea.DOWNLOAD, detailDiagnostic(detail.slug, DiagnosticOperation.DOWNLOAD_CHOICES)) {
             withTimeoutOrNull(90_000L) {
                 firstUsableStream(candidates) { entry ->
-                    val stream = resolveStream(detail, entry.source.copy(candidate = entry.candidate))
+                    val stream = resolveStream(detail, entry.sourceForResolution())
                     findDownloadChoices(stream).ifEmpty { throw StreamFailure.OFFLINE_FORMAT.error() }
                 }
             } ?: throw SourceOperationTimeoutException()
@@ -388,6 +389,13 @@ class MovieRepository(
     suspend fun streamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = sourceOperation(
         DiagnosticArea.STREAM, detailDiagnostic(detail.slug, DiagnosticOperation.EXTRACT_STREAMS),
     ) { loadStreamCandidates(detail, source) }
+
+    internal suspend fun playbackCandidates(detail: MovieDetail, source: StreamSource): List<SourcedStreamCandidate> = sourceOperation(
+        DiagnosticArea.STREAM, detailDiagnostic(detail.slug, DiagnosticOperation.EXTRACT_STREAMS),
+    ) { sourcedCandidates(detail, source) }
+
+    private suspend fun sourcedCandidates(detail: MovieDetail, source: StreamSource): List<SourcedStreamCandidate> =
+        loadStreamCandidates(detail, source).map { SourcedStreamCandidate(it, source) }
 
     private suspend fun loadStreamCandidates(detail: MovieDetail, source: StreamSource): List<StreamCandidate> = sourceOperation {
         requireContentAllowed(source.sourceId)

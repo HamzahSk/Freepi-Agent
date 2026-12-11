@@ -64,7 +64,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -87,8 +89,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,6 +153,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     var showSubtitles by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
     var resizeNotice by remember { mutableStateOf(false) }
+    LaunchedEffect(showQuality, state.activeServer, state.findingServers) {
+        if (showQuality) viewModel.discoverQualities(state.activeServer)
+    }
     LaunchedEffect(state.progressError) { if (state.progressError != null) controls = controls.interact() }
     val pipAvailable = remember(activity) { canEnterPip(activity) }
     var inPip by remember(activity) { mutableStateOf(activity?.isInPictureInPictureMode == true) }
@@ -275,14 +282,21 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                     .background(Color(0x66000000)),
                 contentAlignment = Alignment.Center,
             ) {
-                PlayerLoading(
-                    when {
-                        state.loadingDetail && !state.offline -> stringResource(R.string.player_loading)
-                        state.resolving && !state.offline -> stringResource(R.string.player_start_source)
-                        else -> stringResource(R.string.player_buffering)
-                    },
-                    validating = !state.offline && (state.loadingDetail || state.resolving),
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    PlayerLoading(
+                        when {
+                            state.loadingDetail && !state.offline -> stringResource(R.string.player_loading)
+                            state.resolving && !state.offline -> stringResource(R.string.player_start_source)
+                            else -> stringResource(R.string.player_buffering)
+                        },
+                        validating = !state.offline && (state.loadingDetail || state.resolving),
+                    )
+                    if (!state.offline && !controls.locked && state.activeServer == null) {
+                        FilledTonalButton(onClick = viewModel::cancelStreamLoading, modifier = Modifier.heightIn(min = Space.target)) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    }
+                }
             }
         }
 
@@ -316,7 +330,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         ActionPill(text = stringResource(R.string.retry), icon = Icons.Filled.Refresh) {
                             viewModel.retry()
                         }
-                        if ((state.detail?.sources?.size ?: 0) > 1) {
+                        if (state.servers.isNotEmpty() || state.findingServers) {
                             ActionPill(text = stringResource(R.string.stream_server), icon = Icons.Filled.SwapHoriz) {
                                 showSources = true
                             }
@@ -361,9 +375,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (state.offline) stringResource(R.string.nav_downloads) else state.resolved?.provider
-                                ?.ifBlank { state.detail?.sources?.getOrNull(state.sourceIndex)?.provider }
-                                ?: state.detail?.sources?.getOrNull(state.sourceIndex)?.provider.orEmpty(),
+                            if (state.offline) stringResource(R.string.nav_downloads) else state.activeServer.orEmpty(),
                             color = CinemaMuted,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
@@ -480,13 +492,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         if (!state.offline || state.qualities.isNotEmpty()) ControlIcon(
                             icon = Icons.Filled.HighQuality,
                             label = stringResource(R.string.video_quality),
-                            value = state.selectedQualityHeight?.let { "${it}p" } ?: stringResource(R.string.automatic),
-                            enabled = (state.qualities.isNotEmpty() || state.candidates.isNotEmpty()) && !state.resolving,
+                            value = if (state.automaticQuality) stringResource(R.string.automatic) else
+                                state.selectedQualityHeight?.let { stringResource(R.string.player_resolution, it) },
+                            enabled = state.error == null && (state.resolved != null || state.resolving),
                         ) { showQuality = true }
                         if (!state.offline) ControlIcon(
                             icon = Icons.Filled.SwapHoriz,
                             label = stringResource(R.string.stream_server),
-                            enabled = !state.loadingDetail && !state.detail?.sources.isNullOrEmpty(),
+                            enabled = state.servers.isNotEmpty() || state.findingServers,
                         ) { showSources = true }
                     }
                 }
@@ -498,6 +511,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                 Icon(Icons.Filled.LockOpen, stringResource(R.string.player_unlock), tint = CinemaText)
             }
         }
+        PlayerServerNotice(viewModel, state.switchedServer,
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(Space.md))
     }
 
     if (inPip) return
@@ -521,20 +536,13 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         onSelect = { viewModel.setSpeed(it); showSpeed = false }, onDismiss = { showSpeed = false },
     )
 
-    if (showQuality) {
-        val activeServer = state.candidates.firstOrNull { it.url == state.resolved?.candidateUrl || it.url == state.resolved?.url }?.server
-        val variants = state.candidates.filter { it.server == activeServer }
-        PlaybackDialog(stringResource(R.string.video_quality), onDismiss = { showQuality = false }) {
-            OptionRow(stringResource(R.string.automatic), state.selectedQualityHeight == null && variants.isEmpty(), { viewModel.selectQuality(null); showQuality = false })
-            state.qualities.forEach { quality ->
-                OptionRow(quality.label, quality.height == state.selectedQualityHeight, { viewModel.selectQuality(quality.height); showQuality = false })
-            }
-            variants.forEach { variant ->
-                OptionRow(variant.name, variant.url == state.resolved?.candidateUrl || variant.url == state.resolved?.url,
-                    { viewModel.selectCandidate(variant); showQuality = false }, if (variant.quality > 0) variant.qualityLabel else stringResource(R.string.automatic))
-            }
-        }
-    }
+    if (showQuality) PlayerQualityDialog(
+        state.qualities, state.selectedQualityHeight, state.automaticQuality,
+        loading = state.error == null && (state.resolving || (!state.offline && state.activeServer == null) ||
+            state.findingQualities || state.findingServers),
+        onSelect = { viewModel.selectQuality(it, state.activeServer); showQuality = false },
+        onDismiss = { showQuality = false },
+    )
 
     if (showSubtitles) PlaybackDialog(stringResource(R.string.subtitle_audio), onDismiss = { showSubtitles = false }) {
         TextButton(onClick = { showSubtitles = false; viewModel.openSubtitleSearch() },
@@ -581,18 +589,51 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         }
     }
 
-    if (showSources) PlaybackDialog(stringResource(R.string.stream_server), onDismiss = { showSources = false }) {
-        state.candidates.forEach { candidate ->
-            val metadata = if (candidate.quality > 0) candidate.qualityLabel else stringResource(R.string.automatic)
-            OptionRow("${candidate.server} · ${candidate.name}", candidate.url == state.resolved?.candidateUrl || candidate.url == state.resolved?.url,
-                { viewModel.selectCandidate(candidate); showSources = false }, metadata)
-        }
-        state.detail?.sources.orEmpty().forEachIndexed { index, source ->
-            val qualities = source.qualities.ifEmpty { listOfNotNull(source.maxQuality) }
-            OptionRow(source.provider, index == state.sourceIndex && state.candidates.isEmpty(),
-                { viewModel.selectSource(index); showSources = false }, qualities.takeIf { it.isNotEmpty() }?.joinToString(" · "))
-        }
+    if (showSources) PlayerStreamDialog(
+        state.servers, state.activeServer, state.findingServers,
+        onSelect = { viewModel.selectServer(it); showSources = false },
+        onDismiss = { showSources = false },
+    )
+}
+
+@Composable
+internal fun PlayerServerNotice(viewModel: PlayerViewModel, server: String?, modifier: Modifier = Modifier) {
+    if (server == null) return
+    LaunchedEffect(viewModel, server) { delay(3_500); viewModel.dismissServerNotice(server) }
+    Snackbar(modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(stringResource(R.string.player_server_switched, server))
     }
+}
+
+@Composable
+internal fun PlayerStreamDialog(servers: List<String>, active: String?, loading: Boolean, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    PlaybackDialog(stringResource(R.string.stream_server), onDismiss) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            servers.forEach { server -> OptionRow(server, server == active, { onSelect(server) }) }
+        }
+        if (loading) PlaybackOptionsLoading(R.string.player_finding_servers)
+        else if (servers.isEmpty()) Text(stringResource(R.string.player_stream_unavailable))
+    }
+}
+
+@Composable
+internal fun PlayerQualityDialog(qualities: List<Int?>, height: Int?, automatic: Boolean, loading: Boolean, onSelect: (Int?) -> Unit, onDismiss: () -> Unit) {
+    PlaybackDialog(stringResource(R.string.video_quality), onDismiss) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            qualities.forEach { quality ->
+                val label = if (quality == null) stringResource(R.string.automatic) else stringResource(R.string.player_resolution, quality)
+                OptionRow(label, if (quality == null) automatic else quality == height, { onSelect(quality) })
+            }
+        }
+        if (loading) PlaybackOptionsLoading(R.string.player_finding_qualities)
+        else if (qualities.isEmpty()) Text(stringResource(R.string.player_no_qualities))
+    }
+}
+
+@Composable
+private fun PlaybackOptionsLoading(@androidx.annotation.StringRes label: Int) {
+    Text(stringResource(label), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    LinearProgressIndicator(Modifier.fillMaxWidth())
 }
 
 @Composable

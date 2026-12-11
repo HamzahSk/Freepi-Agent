@@ -174,6 +174,10 @@ object StreamOptions {
         candidates.filter { it.server == server }.sortedByDescending { it.quality }
 }
 
+internal data class SourcedStreamCandidate(val candidate: StreamCandidate, val source: StreamSource) {
+    fun sourceForResolution() = source.copy(candidate = candidate)
+}
+
 /** A resolved, directly playable media URL. */
 data class ResolvedStream(
     val provider: String,

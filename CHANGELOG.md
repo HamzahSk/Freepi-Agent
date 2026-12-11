@@ -71,6 +71,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Pemutar menampilkan satu pilihan per server dan hanya kualitas yang tersedia
+  di server aktif. Pergantian mempertahankan posisi dan status putar/jeda;
+  jika stream gagal, pemutar mencoba server alternatif secara terbatas.
 - Ikon sumber di header Beranda mengganti placeholder ukuran dari URL registry
   sebelum memuat gambar, sehingga URL ikon CloudStream dapat dimuat dengan benar.
 

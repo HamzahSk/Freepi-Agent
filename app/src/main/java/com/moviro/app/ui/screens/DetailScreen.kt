@@ -285,7 +285,16 @@ internal fun InlinePlayerSurface(
                 PosterImage(detail.backdrop ?: detail.poster, Modifier.fillMaxSize(), headers = detail.posterHeaders, shape = RectangleShape)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, CinemaInk.copy(alpha = 0.55f)))))
             }
-            if (state.started && (state.loadingDetail || state.resolving || state.buffering)) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (state.started && state.error == null && (state.loadingDetail || state.resolving || state.buffering)) {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    if (viewModel != null && !state.offline && state.activeServer == null) {
+                        TextButton(onClick = viewModel::cancelStreamLoading) {
+                            Text(stringResource(R.string.cancel), color = CinemaText)
+                        }
+                    }
+                }
+            }
             if (viewModel != null && state.error != null && !state.resolving) {
                 Surface(Modifier.align(Alignment.Center).padding(Space.sm), color = CinemaControl, contentColor = CinemaText, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -295,6 +304,7 @@ internal fun InlinePlayerSurface(
                     }
                 }
             }
+            if (viewModel != null) PlayerServerNotice(viewModel, state.switchedServer, Modifier.align(Alignment.TopCenter).padding(Space.sm))
         }
         var scrubbing by remember { mutableStateOf(false) }
         var target by remember { mutableLongStateOf(0L) }

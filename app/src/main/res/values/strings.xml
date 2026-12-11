@@ -193,6 +193,12 @@
     <string name="player_audio_warning">This audio format isn’t supported on your device. Try another server or quality.</string>
     <string name="player_loading">Loading title and providers…</string>
     <string name="player_start_source">Checking the selected source…</string>
+    <string name="player_finding_servers">Finding stream servers…</string>
+    <string name="player_finding_qualities">Checking available qualities…</string>
+    <string name="player_no_qualities">No selectable video qualities were reported.</string>
+    <string name="player_resolution">%1$dp</string>
+    <string name="player_server_switched">Switched to %1$s</string>
+    <string name="player_loading_cancelled">Stream loading cancelled.</string>
     <string name="player_buffering">Buffering…</string>
     <string name="player_initializing">Initializing player</string>
     <string name="player_validation">Playback starts after a source is validated</string>

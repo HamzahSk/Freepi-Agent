@@ -1,17 +1,15 @@
 Codex recovery result: success
-Attempts used: 2/5
-Resume turns: 1
-Prompt hash: ff612f7d4f773d14ab0f81e777e3ab0e27e6f120dd9d8a0601301974fb596e10
-Session ID: 01a264ed-110e-7ed2-be8f-b9949b721bfc
-Resume tag: <codex: 01a264ed-110e-7ed2-be8f-b9949b721bfc>
+Attempts used: 1/5
+Resume turns: 0
+Prompt hash: 848a2c432f44f2f04ee74761c76ed1786a7dbc44ed565fbf1390a6a032803a44
+Session ID: 01a2655f-13e6-7c32-8d32-667c341c0621
+Resume tag: <codex: 01a2655f-13e6-7c32-8d32-667c341c0621>
 Last status: completed
 
 Final Codex response:
-Ikon di kiri atas Beranda kini menampilkan ikon source aktif, dengan ikon launcher MoviRo selama pemuatan atau jika gambar gagal. Sebelumnya `BrandBar` memakai ikon statis meskipun runtime sudah memuat callback dan resource ekstensi. Kini hanya source yang berhasil dimuat dan menyediakan `openSettings` yang mendapat badge dan tombol pengaturan berlabel lokal (`app/src/main/java/com/moviro/app/ui/components/ActiveSourceIcon.kt:35`).
+Menu **Stream** kini menampilkan satu baris per server, dan menu **Kualitas** hanya menampilkan resolusi server aktif. Contoh: Dailymotion → 360p, 720p; Okru → 480p, 720p, 1080p. Resolusi yang sama tidak muncul dua kali, dan **Otomatis** hanya ditawarkan jika Media3 mendukung pemilihan adaptif.
 
-- `MovieRepository` meneruskan permintaan ke runtime, yang memvalidasi ulang source, bundle, instance, izin, dan Activity sebelum memanggil callback pada main thread. UI dan preferensi tetap milik ekstensi; jalur `Plugin.resources` dan verifikasi bundle tidak berubah (`app/src/main/java/com/moviro/app/data/cloudstream/CsPluginRuntime.kt:93`).
-- Host menahan ketukan ganda dan menginvalidasi cache saat Activity kembali mendapat fokus. Jika penutupan UI ekstensi tidak teramati, gunakan **Segarkan** di Beranda (`app/src/main/java/com/moviro/app/ui/SourceSettingsCoordinator.kt:80`). Changelog diperbarui di `CHANGELOG.md:27`.
-
-**Verifikasi**
-- `bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest --continue`: kedua APK berhasil dibangun; 209 dari 210 unit test lulus. Tes pembatalan unduhan `CsPluginMergeTest` gagal pada verifikasi integritas, dan kegagalan yang sama terulang pada checkout tanpa perubahan.
-- `adb shell am instrument`: 6 tes lulus di emulator API 36, mencakup dialog programatik dan XML, penyimpanan preferensi, permintaan usang, fallback ikon, serta header Bahasa Indonesia pada tema terang/gelap dengan skala teks 200%. Smoke test IndStream tidak dijalankan karena bundle-nya tidak tersedia di checkout.
+- **Akar masalah:** Menu lama menampilkan kandidat dan `detail.sources` sekaligus; fallback menyaring URL tetapi bisa memilih server yang sama lagi. Player kini memakai `StreamOptions.servers()`, `StreamOptions.forServer()`, dan pemetaan kandidat-ke-sumber yang sama dengan download, tanpa memakai aturan kelayakan unduhan.
+- **Fallback:** Maksimal empat percobaan kandidat, termasuk percobaan awal. Player mendahulukan server lain, mempertahankan posisi, putar/jeda, dan kecepatan, serta menampilkan notifikasi saat server berganti. Jika semua gagal, player menampilkan error; mute dan trek audio yang belum ditemukan tidak memicu perpindahan.
+- **Timeout:** Startup Media3 mendapat 60 detik aktif, atau 90 detik jika ada kemajuan nyata. Jeda dan latar belakang tidak menghabiskan waktu startup. Ekstraksi dan validasi masing-masing punya batas 90 detik terpisah; batas per permintaan validasi tetap 25 detik, dan koneksi/baca Media3 tetap 15/30 detik.
+- **Verifikasi:** 220 unit test lulus. `assembleDebug` dan `assembleDebugAndroidTest` berhasil. Tes instrumentasi dan Compose dikompilasi, tetapi tidak dijalankan karena tidak ada perangkat atau emulator terhubung.

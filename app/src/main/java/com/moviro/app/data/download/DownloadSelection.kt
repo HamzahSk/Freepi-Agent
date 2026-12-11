@@ -11,8 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import com.moviro.app.core.DiagnosticArea
 import com.moviro.app.data.model.ResolvedStream
-import com.moviro.app.data.model.StreamCandidate
-import com.moviro.app.data.model.StreamSource
+import com.moviro.app.data.model.SourcedStreamCandidate
 import com.moviro.app.data.network.diagnosticArea
 import com.moviro.app.data.network.readResponse
 import com.moviro.app.data.remote.MediaCheck
@@ -30,7 +29,7 @@ import java.io.IOException
 /** Only manifest-declared variants are offered. No guessed/static resolution ladder. */
 data class DownloadChoice(val label: String, val stream: ResolvedStream, val bitrate: Int? = null)
 
-internal data class DownloadCandidate(val candidate: StreamCandidate, val source: StreamSource)
+internal typealias DownloadCandidate = SourcedStreamCandidate
 
 @UnstableApi
 suspend fun downloadChoices(http: OkHttpClient, stream: ResolvedStream): List<DownloadChoice> = withContext(Dispatchers.IO) {
