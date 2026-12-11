@@ -159,7 +159,7 @@ internal class ExtensionCatalog(
     suspend fun setAdult(allowed: Boolean) = edit {
         runtime.setAllowAdultExtensions(allowed)
         registry?.let { publish(it, inventoryEdited = true) }
-            ?: synchronized(selectionLock) { commit(_state.value.copy(allowAdultExtensions = allowed)) }
+            ?: synchronized(selectionLock) { commit(_state.value.copy(allowAdultExtensions = runtime.allowAdultExtensions)) }
     }
 
     fun filterLanguage(language: String?) = synchronized(selectionLock) {

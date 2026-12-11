@@ -30,6 +30,7 @@
       <a href="#fitur" data-en="Features">Fitur</a>
       <a href="#sumber" data-en="Sources">Sumber</a>
       <a href="#pasang" data-en="Install">Pasang</a>
+      <a href="#rilis" data-en="Versions">Versi</a>
       <a href="#faq">FAQ</a>
       <a class="btn btn-sm btn-primary" href="#unduh" data-en="Download">Unduh</a>
     </nav>
@@ -55,7 +56,7 @@
         </p>
 
         <div class="cta-row">
-          <a class="btn btn-primary btn-lg" href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" data-download rel="noreferrer">
+          <a class="btn btn-primary btn-lg" href="#rilis" data-download rel="noreferrer">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
             <span data-en="Download APK">Unduh APK</span>
           </a>
@@ -412,8 +413,8 @@
             <span class="step-n" aria-hidden="true">1</span>
             <div>
               <b data-en="Download the APK">Unduh APK</b>
-              <p data-en="If GitHub opens the release page, choose an APK that matches your device.">
-                Jika GitHub membuka halaman rilis, pilih APK yang cocok dengan perangkatmu.
+              <p data-en="Choose a version and an APK for your device below. Pick Universal if you are unsure which architecture to use.">
+                Pilih versi dan APK yang cocok dengan perangkatmu di bawah. Pilih Universal jika belum tahu arsitektur perangkatmu.
               </p>
             </div>
           </li>
@@ -467,8 +468,8 @@
         </details>
         <details>
           <summary data-en="Where do I get the APK?">Di mana saya bisa mendapatkan APK?</summary>
-          <p data-en="MoviRo is distributed through GitHub Releases. Use the download button on this page to get the APK or open the release on GitHub.">
-            MoviRo dibagikan melalui GitHub Releases. Gunakan tombol unduh di halaman ini untuk mendapatkan APK atau membuka rilis di GitHub.
+          <p data-en="Use the download button or choose a version in the releases section. Available APKs and release notes are shown on this page.">
+            Gunakan tombol unduh atau pilih versi di bagian rilis. APK yang tersedia dan catatan perubahannya ditampilkan di halaman ini.
           </p>
         </details>
         <details>
@@ -499,19 +500,37 @@
           <p class="kicker">Android 7.0+</p>
           <h2 data-en="Get MoviRo for Android.">Pasang MoviRo di Android.</h2>
           <p class="band-release" role="status">
-            <span data-release-fallback data-en="Find available APKs on GitHub.">Lihat APK yang tersedia di GitHub.</span>
+            <span data-release-fallback data-en="Choose a version and APK below.">Pilih versi dan APK di bawah.</span>
             <strong class="mono" data-version hidden></strong>
             <span data-apk-size hidden></span>
           </p>
         </div>
         <div class="band-actions">
-          <a class="btn btn-primary btn-lg" href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" data-download rel="noreferrer">
+          <a class="btn btn-primary btn-lg" href="#rilis" data-download rel="noreferrer">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
             <span data-en="Download APK">Unduh APK</span>
           </a>
-          <a class="release-link" href="https://github.com/HamzahSk/Freepi-Agent/releases/latest" data-release-page rel="noreferrer" data-en="See all release assets" hidden>Lihat semua aset rilis</a>
+          <a class="release-link" href="#rilis" data-en="All versions &amp; APKs">Semua versi &amp; APK</a>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="rilis" aria-labelledby="releases-title">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker" data-en="Releases &amp; changelog">Rilis &amp; catatan perubahan</p>
+        <h2 id="releases-title" data-en="Every version. Every available APK.">Semua versi. Semua APK yang tersedia.</h2>
+        <p class="sec-sub" data-en="Choose a release, read what changed, and download the APK for your device. Universal includes all supported architectures; other variants have smaller downloads.">
+          Pilih versi, baca perubahannya, lalu unduh APK untuk perangkatmu. Universal memuat semua arsitektur yang didukung; varian lainnya lebih kecil untuk diunduh.
+        </p>
+      </header>
+      <div class="release-status">
+        <p data-release-status role="status" aria-live="polite" data-en="Checking releases…">Memeriksa daftar rilis…</p>
+        <button class="btn btn-sm" type="button" data-release-retry data-en="Try again" hidden>Coba lagi</button>
+      </div>
+      <noscript><p>Aktifkan JavaScript untuk melihat daftar versi, catatan perubahan, dan pilihan APK. / Enable JavaScript to view versions, release notes, and APK downloads.</p></noscript>
+      <div class="release-list" data-releases></div>
     </div>
   </section>
 

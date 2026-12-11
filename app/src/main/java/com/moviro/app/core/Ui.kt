@@ -1,6 +1,7 @@
 package com.moviro.app.core
 
 import androidx.annotation.StringRes
+import com.moviro.app.BuildConfig
 import com.moviro.app.R
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.AdultExtensionBlockedException
@@ -26,7 +27,11 @@ fun Throwable.userMessage(): Int {
     cancellationCause()?.let { throw it }
     val dnsFailure = dnsProviderFailure()
     return when {
-        this is AdultExtensionBlockedException -> R.string.error_adult_extension_blocked
+        this is AdultExtensionBlockedException -> if (BuildConfig.ADULT_EXTENSIONS_SUPPORTED) {
+            R.string.error_adult_extension_blocked
+        } else {
+            R.string.error_extension_unsupported_build
+        }
         this is ExtensionSettingsException -> R.string.source_settings_open_failed
         isTlsFailure() -> R.string.error_tls
         dnsFailure?.initializing == true -> R.string.error_dns_init

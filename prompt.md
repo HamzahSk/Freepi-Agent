@@ -1,6 +1,17 @@
-# Perbaiki error baru MoviRo: crash login ekstensi dan evaluasi subtitle
+# Perbaikan terfokus MoviRo tanpa merusak fitur yang sudah benar
 
-Tugas untuk Codex: baca `AGENTS.md` dan `moviro.log`, lalu implementasikan perbaikan terfokus untuk error baru di bawah. Jangan berhenti pada analisis atau membuat prompt lagi. Pengguna menyatakan error lama sudah diperbaiki: jangan mengulang pekerjaan lama hanya karena stack trace historisnya masih ada dalam log.
+Tugas untuk Codex: baca `AGENTS.md` dan `moviro.log`, lalu lakukan hanya perbaikan bug host yang masih terbukti ada pada checkout saat ini, dengan fokus pada laporan di bawah. Jangan berhenti pada analisis jika perbaikan sudah terbukti diperlukan dan dapat dikerjakan. Pengguna menyatakan error lama sudah diperbaiki: jangan mengulang pekerjaan lama hanya karena stack trace historisnya masih ada dalam log. Jika masalah sudah diperbaiki pada kode saat ini, verifikasi dan laporkan tanpa membuat patch tambahan yang tidak diperlukan.
+
+## Aturan utama: cukup perbaikan, pertahankan fitur yang sudah benar
+
+- Sebelum mengubah kode, baca implementasi dan test terkait, cocokkan log dengan kode saat ini, lalu tentukan akar masalah, perilaku yang salah, serta perilaku benar yang harus tetap dipertahankan. Log historis saja bukan bukti bahwa bug masih ada.
+- Buat patch sekecil yang diperlukan untuk memperbaiki akar masalah. Jangan menambah fitur, merombak arsitektur, mendesain ulang UI, melakukan refactor massal, mengganti dependency, atau membersihkan kode di luar kebutuhan langsung perbaikan.
+- Jangan menghapus, menonaktifkan, atau menyederhanakan fitur yang sudah berjalan untuk menghilangkan error. Pertahankan alur katalog, pencarian sumber aktif, detail, pemutaran, pemilihan server/kualitas, subtitle, unduhan, favorit, riwayat, dan pengaturan yang sudah benar.
+- Pertahankan kontrak API/ABI, navigasi, preferensi, data tersimpan, dan perilaku normal di luar bug sasaran. Perubahan pada komponen bersama harus didukung bukti kebutuhan serta pemeriksaan jalur lain yang ikut terdampak.
+- Bila perubahan perilaku memang diperlukan untuk memperbaiki bug, batasi pada kondisi yang salah dan jelaskan dampaknya. Jangan menganggap perubahan perilaku lain sebagai perbaikan tanpa bukti.
+- Tambahkan atau perluas regression test yang relevan untuk bug yang diperbaiki dan perilaku benar di sekitarnya. Jangan menghapus test, melemahkan assertion, melewati validasi, atau menelan error agar terlihat berhasil.
+- Jika patch menimbulkan regresi, perbaiki atau batalkan bagian patch buatanmu yang menyebabkannya; jangan menyentuh perubahan pengguna. Jika bukti atau lingkungan verifikasi belum cukup, laporkan batasnya dan jangan membuat solusi spekulatif atau mengklaim bebas regresi.
+- Selesaikan setelah perbaikan dalam cakupan dan pemeriksaan terkait selesai. Jangan memperluas tugas ke audit atau perbaikan lain yang tidak berhubungan.
 
 ## Batas tugas dan bukti terbaru
 
@@ -66,7 +77,7 @@ com.moviro.app.data.remote.SubtitleOperationException
 
 ## Regression test dan hasil yang wajib
 
-- Gunakan/perluas `ExtensionAbiTest`, fixture `CloudStreamAbiPlugin.java`, serta `SourceSettingsHostTest`/`ExtensionSettingsUiTest` sesuai perubahan. Fixture sintetis harus memakai descriptor ABI yang sama dengan yang ditemukan, melewati loader nyata, dan menjalankan jalur callback asinkron terkait. Test refleksi bahwa kelas ada atau callback terpanggil saja tidak cukup.
+- Jika perbaikan ABI/pengaturan memang diperlukan, gunakan/perluas `ExtensionAbiTest`, fixture `CloudStreamAbiPlugin.java`, serta `SourceSettingsHostTest`/`ExtensionSettingsUiTest` sesuai perubahan. Fixture sintetis harus memakai descriptor ABI yang sama dengan yang ditemukan, melewati loader nyata, dan menjalankan jalur callback asinkron terkait. Test refleksi bahwa kelas ada atau callback terpanggil saja tidak cukup.
 - Uji akses anggota ABI yang diperlukan, lifecycle Activity, penutupan pengaturan saat pekerjaan tertunda, cancellation, dan sumber lain yang tetap berfungsi. Hindari test yang memerlukan akun nyata atau jaringan provider.
 - Untuk subtitle, uji format valid yang terdampak, input invalid yang tetap ditolak, dan video/subtitle retry bila perilakunya diubah. Jangan melemahkan assertion agar test lulus.
 - Pertahankan identitas persisted `cs1:`, integritas extension, data pengguna, lokasi `Download/moviro`, repository sebagai pintu UI, dan arsitektur satu sumber data CloudStream. Tidak ada scraping/provider logic baru.
@@ -79,6 +90,6 @@ bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assemble
 
 - Periksa ketersediaan perangkat/emulator. Jalankan instrumentation terfokus jika tersedia; jika tidak ada, tetap bangun APK test dan laporkan bahwa test Android belum dieksekusi. Build instrumentation bukan device run. Jangan mengklaim alur login perangkat terverifikasi hanya dari unit test/build.
 - Pastikan tidak ada build output, file SDK, kredensial, atau diagnostik sensitif yang masuk perubahan source. Jalankan `git diff --check` dan tinjau daftar file berubah sebelum selesai.
-- Akhiri dengan akar masalah yang terbukti, file dan perilaku yang diperbaiki, test yang benar-benar dijalankan beserta hasilnya, dan batas verifikasi. Pisahkan error yang sudah diperbaiki, kondisi provider yang memang memerlukan login, dan masalah yang belum cukup bukti. Jangan menyatakan error lama perlu dikerjakan ulang atau semua error selesai hanya karena crash terbaru hilang.
+- Akhiri dengan akar masalah yang terbukti, file dan perilaku yang diperbaiki, pemeriksaan regresi pada fitur terkait beserta hasilnya, test yang benar-benar dijalankan, dan batas verifikasi. Pisahkan error yang sudah diperbaiki, kondisi provider yang memang memerlukan login, dan masalah yang belum cukup bukti. Jangan menyatakan error lama perlu dikerjakan ulang, semua error selesai hanya karena crash terbaru hilang, atau fitur lama aman tanpa pemeriksaan yang mendukung.
 
 <codex>

@@ -17,6 +17,7 @@ import com.moviro.app.core.SingleFlight
 import com.moviro.app.core.SourceDiagnostic
 import com.moviro.app.data.SourceSettingsCapability
 import com.moviro.app.data.SourceSettingsRequest
+import com.moviro.app.BuildConfig
 import com.moviro.app.data.remote.AdultExtensionBlockedException
 import com.moviro.app.data.remote.ExtensionIncompatibleException
 import com.moviro.app.data.remote.ExtensionSettingsException
@@ -71,7 +72,8 @@ class CsPluginRuntime(
     private val _statuses = MutableStateFlow<Map<String, Status>>(emptyMap())
     val statuses = _statuses.asStateFlow()
     internal val bundleRevision = store.bundleRevision
-    val allowAdultExtensions: Boolean get() = preferences.getBoolean(ADULT_EXTENSIONS_KEY, false)
+    val allowAdultExtensions: Boolean get() = BuildConfig.ADULT_EXTENSIONS_SUPPORTED &&
+        preferences.getBoolean(ADULT_EXTENSIONS_KEY, false)
     private fun publish(id: String, status: Status) { _statuses.update { it + (id to status) } }
     internal fun enabled(entry: CsRegisteredPlugin) = preferences.getBoolean(entry.key, preferences.getBoolean(entry.plugin.id, true))
     fun status(id: String): Status = _statuses.value[id] ?: Status.NOT_LOADED
@@ -202,10 +204,11 @@ class CsPluginRuntime(
     }
 
     internal suspend fun setAllowAdultExtensions(allowed: Boolean) = withContext(Dispatchers.IO + NonCancellable) {
-        if (!allowed) preferences.edit().putBoolean(ADULT_EXTENSIONS_KEY, false).apply()
+        val effectiveAllowed = allowed && BuildConfig.ADULT_EXTENSIONS_SUPPORTED
+        if (!effectiveAllowed) preferences.edit().putBoolean(ADULT_EXTENSIONS_KEY, false).apply()
         lock.withLock {
-            if (allowAdultExtensions != allowed) preferences.edit().putBoolean(ADULT_EXTENSIONS_KEY, allowed).apply()
-            if (!allowed) {
+            if (allowAdultExtensions != effectiveAllowed) preferences.edit().putBoolean(ADULT_EXTENSIONS_KEY, effectiveAllowed).apply()
+            if (!effectiveAllowed) {
                 loaded.filterValues { it.registration.plugin.isAdult }.keys.forEach(::invalidateLoaded)
             }
         }

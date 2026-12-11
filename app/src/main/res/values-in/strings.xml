@@ -481,4 +481,5 @@
     <string name="settings_credit_nonton_indo">Proyek registry nonton-indo (ExtremeBoy) · MIT</string>
     <string name="settings_credit_media3">AndroidX Media3 · Apache 2.0</string>
     <string name="settings_stop_playback">Hentikan pemutaran</string>
+    <string name="error_extension_unsupported_build">Ekstensi ini tidak didukung oleh versi MoviRo ini.</string>
 </resources>

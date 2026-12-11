@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import com.moviro.app.BuildConfig
 import com.moviro.app.R
 import com.moviro.app.data.cloudstream.CsRepositorySnapshot
 import com.moviro.app.core.userMessage
@@ -125,11 +126,13 @@ fun ExtensionsScreen(
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
             }
-            item(key = "adult-policy") {
-                SectionCard(Icons.Filled.Extension, stringResource(R.string.settings_extension_visibility), "") {
+            if (BuildConfig.ADULT_EXTENSIONS_SUPPORTED) {
+                item(key = "adult-policy") {
+                    SectionCard(Icons.Filled.Extension, stringResource(R.string.settings_extension_visibility), "") {
                     SettingsSwitch(R.string.settings_allow_adult, R.string.settings_allow_adult_scope, state.allowAdultExtensions,
                         onChange = { if (it) confirmAdult = true else onAllowAdultExtensions(false) }, enabled = !state.busy)
                 }
+            }
             }
             item(key = "repositories") {
                 SectionCard(Icons.Filled.Extension, stringResource(R.string.repo_section_title), stringResource(R.string.repo_section_body)) {
@@ -160,7 +163,7 @@ fun ExtensionsScreen(
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = Space.gutter))
     }
 
-    if (confirmAdult) SettingsConfirmation(R.string.settings_allow_adult, R.string.settings_allow_adult_confirm,
+    if (BuildConfig.ADULT_EXTENSIONS_SUPPORTED && confirmAdult) SettingsConfirmation(R.string.settings_allow_adult, R.string.settings_allow_adult_confirm,
         R.string.settings_allow, onConfirm = { confirmAdult = false; onAllowAdultExtensions(true) }, onDismiss = { confirmAdult = false })
     if (confirmClearCache) SettingsConfirmation(R.string.settings_clear_extension_cache, R.string.settings_clear_extension_cache_body,
         R.string.clear, onConfirm = { confirmClearCache = false; onClearExtensionCache() }, onDismiss = { confirmClearCache = false })

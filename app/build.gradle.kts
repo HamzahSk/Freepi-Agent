@@ -57,8 +57,17 @@ android {
         }
     }
 
+    // These properties are supplied only by the release distribution script.
+    val publicDistribution = providers.gradleProperty("publicDistribution").map {
+        it.toBooleanStrict()
+    }.getOrElse(false)
+    val distributionDebug = providers.gradleProperty("distributionDebug").map {
+        it.toBooleanStrict()
+    }.getOrElse(false)
+
     buildTypes {
         release {
+            buildConfigField("boolean", "ADULT_EXTENSIONS_SUPPORTED", (!publicDistribution).toString())
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Signed APKs install straight from the workflow artifact. Without a
@@ -68,7 +77,14 @@ android {
                 ?: signingConfigs.getByName("debug")
         }
         debug {
-            applicationIdSuffix = ""
+            buildConfigField("boolean", "ADULT_EXTENSIONS_SUPPORTED", "true")
+            applicationIdSuffix = if (distributionDebug) ".debug" else ""
+            if (distributionDebug) {
+                versionNameSuffix = "-debug"
+                resValue("string", "app_name", "MoviRo Debug")
+                // Stable CI signing also lets debug distribution updates preserve data.
+                signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
+            }
         }
     }
 

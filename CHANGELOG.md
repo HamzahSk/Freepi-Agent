@@ -24,6 +24,10 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Added
 
+- Situs MoviRo menampilkan riwayat versi, catatan perubahan dari rilis resmi,
+  serta seluruh varian APK yang tersedia per versi, tanpa tautan halaman
+  repositori pada tampilan.
+
 - Buka pengaturan bawaan ekstensi aktif dari ikon sumber di Beranda, bila
   ekstensi menyediakannya. Jika ikon sumber tidak bisa dimuat, Beranda
   menampilkan ikon MoviRo tanpa menghilangkan akses ke pengaturan.

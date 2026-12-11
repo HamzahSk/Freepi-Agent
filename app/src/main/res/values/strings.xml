@@ -481,4 +481,5 @@
     <string name="settings_credit_nonton_indo">nonton-indo registry project (ExtremeBoy) · MIT</string>
     <string name="settings_credit_media3">AndroidX Media3 · Apache 2.0</string>
     <string name="settings_stop_playback">Stop playback</string>
+    <string name="error_extension_unsupported_build">This extension is not supported by this version of MoviRo.</string>
 </resources>
