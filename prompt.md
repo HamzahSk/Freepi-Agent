@@ -1,103 +1,99 @@
-# Dukung pengaturan dan resource bawaan extension CloudStream di MoviRo
+# Perbaiki ikon registry, fallback server playback, dan pemisahan server/kualitas MoviRo
 
-Tugas untuk Codex: implementasikan akses pengaturan source aktif dari ikon di pojok kiri atas header beranda. Jika extension memiliki pengaturan, ikon menjadi tombol untuk membuka pengaturan bawaan extension. Ikon mengikuti metadata ikon extension, dengan ikon aplikasi MoviRo sebagai fallback ketika ikon tidak tersedia atau gagal dimuat. Gunakan `reference/IndStream/` sebagai referensi kompatibilitas pengaturan kompleks, lalu pastikan mekanismenya generik untuk extension lain dengan bentuk pengaturan berbeda. Kerjakan implementasi, regression test, changelog, dan verifikasi; jangan berhenti pada analisis.
+Tugas untuk Codex: perbaiki pemuatan ikon source pada header beranda agar menggunakan metadata `iconUrl` extension dari daftar plugin repository. Tambahkan/perbaiki perpindahan otomatis ke server stream lain ketika server aktif gagal dimuat, gagal decode video, atau audio bermasalah. Rapikan menu Stream agar hanya berisi daftar server, dan menu Kualitas agar hanya berisi kualitas yang tersedia pada server aktif tanpa duplikasi atau nama server. Implementasikan dengan regression test, changelog, dan verifikasi; jangan berhenti pada analisis atau perubahan label saja.
 
-## 1. Aturan kerja
+## 1. Aturan kerja dan audit awal
 
-- Baca `AGENTS.md`, status Git, dan implementasi aktual terlebih dahulu. Pertahankan perubahan pengguna yang belum di-commit.
-- MoviRo tetap merupakan host/frontend extension CloudStream. Pengaturan, struktur UI pengaturan, dan logika provider dimiliki extension. Jangan menyalin implementasi IndStream ke aplikasi atau membuat cabang berdasarkan nama/package/provider tertentu.
-- Semua akses data Screen/ViewModel melalui `MovieRepository`. Callback UI extension dijalankan oleh jalur host yang terkontrol; Screen/ViewModel tidak mengakses instance plugin, runtime, DAO, atau jaringan secara langsung.
-- Pertahankan namespace `com.moviro.app`, identitas persisted, validasi playback, kebijakan konten dewasa, dan integritas extension. DEX extension adalah native code tepercaya, bukan sandbox.
-- Bridge `com.lagradost.cloudstream3/**` tetap ABI upstream; ubah hanya bila kebutuhan kompatibilitas host terbukti dan dengan perubahan minimal. Jangan mengganti namespace atau meniru seluruh aplikasi CloudStream.
-- `reference/` hanya bahan referensi: jangan diedit, disalin menjadi source aplikasi, ditambahkan sebagai modul build, atau dimasukkan ke APK produksi.
-- Jika berjalan di GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`, gunakan tooling runner, dan tinggalkan perubahan di working tree. Jangan commit, push, mengubah workflow, memicu workflow lain, atau menerbitkan rilis.
-- Jangan mengedit `prompt.md` atau menambah/menyalin control marker workflow. File ini merupakan prompt mandiri.
+- Baca `AGENTS.md`, status Git, dan implementasi aktual. Working tree dapat berisi implementasi pengaturan source serta perubahan pengguna lain; pertahankan semuanya. Jangan reset, mengembalikan file yang dihapus pengguna, atau menimpa pekerjaan yang sudah ada.
+- UI/ViewModel mengakses data melalui `MovieRepository`. Pertahankan satu `CsCatalogDataSource`, bridge upstream, identitas persisted, kebijakan konten, integritas extension, validasi kandidat playback, header request, dan lokasi unduhan.
+- Semua metadata provider/server diteruskan secara generik. Jangan menambah scraper, parser situs, daftar provider/server hardcoded, atau logika khusus untuk nama seperti Dailymotion, Okru, maupun Vidhide. Nama tersebut hanya contoh tampilan.
+- Jika di GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`. Gunakan tooling runner dan tinggalkan perubahan pada working tree; jangan commit, push, mengubah workflow, memicu workflow lain, atau menerbitkan rilis.
+- Jangan mengedit `prompt.md` atau menambah/menyalin control marker workflow. Prompt ini mandiri.
+- Audit `PluginManifest.kt`, registry repository/pluginLists, `ExtensionCatalog.kt`, `SourceSettings.kt`, `ActiveSourceIcon.kt`, `HomeViewModel`, dan header beranda. Lalu audit `Models.kt`, model kandidat/resolusi, `CsCatalogDataSource`, resolver/validator repository, `PlayerViewModel.kt`, `PlayerScreen.kt`, `PlaybackErrors.kt`, `StreamPlaybackMedia.kt`, track preferences, playback session, serta test yang relevan.
+- Verifikasi fakta terhadap checkout aktual. Saat prompt ditulis, menu kualitas menggabungkan `state.qualities` dan kandidat `variants`; menu server menampilkan setiap kandidat ditambah `detail.sources`. Ada fallback dengan `rejectedUrls`/`fallbackCount`, tetapi jangan menganggap itu sudah membuktikan perpindahan ke server berbeda atau penanganan audio.
 
-## 2. Audit kompatibilitas berdasarkan implementasi nyata
+## 2. Ikon header harus berasal dari daftar plugin registry
 
-Baca setidaknya:
+Gunakan contoh nyata ini sebagai referensi format, bukan URL yang di-hardcode untuk semua pengguna:
 
-- `reference/IndStream/src/main/kotlin/com/indstream/IndStreamPlugin.kt` pada entrypoint `IndStream.load(context)`.
-- `reference/IndStream/src/main/kotlin/com/indstream/Settings.kt` dan `SettingsUi.kt`, termasuk pembukaan dialog, penyimpanan, input sensitif, bagian pengaturan dinamis, simpan/batal, nested dialog, serta lifecycle pekerjaan asynchronous.
-- `reference/IndStream/build.gradle.kts` dan manifest untuk membedakan kebutuhan resource yang benar-benar digunakan dari asumsi.
-- `app/src/main/java/com/lagradost/cloudstream3/plugins/Plugin.kt`, `CommonActivity.kt`, serta host `MainActivity.kt`.
-- `data/cloudstream/CsPluginRuntime.kt`, `PluginManifest.kt`, loader/store/validasi bundle, `data/ExtensionCatalog.kt`, dan `data/MovieRepository.kt`.
-- `ui/screens/HomeScreen.kt` khususnya `BrandBar`, `HomeViewModel`, wiring di `ui/AppRoot.kt`/factory, komponen gambar, serta ikon launcher MoviRo.
+```text
+https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/repo.json
+  -> pluginLists[]
+  -> https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/plugins.json
+  -> entry extension yang sesuai registration aktif
+  -> iconUrl
+  -> image loader header beranda
+```
 
-Fakta saat prompt ditulis, yang harus diverifikasi ulang:
+- Baca `repo.json` lalu URL `pluginLists` yang dinyatakannya. Periksa field nyata dari `plugins.json`; jangan menyimpulkan format dari nama file saja. Gunakan jalur registry aplikasi yang sudah ada, bukan fetch JSON langsung dari composable.
+- Contoh yang telah diamati pada registry: `https://www.google.com/s2/favicons?domain=https://www.bilibili.tv&sz=%size%`. Field ini adalah URL ikon yang disediakan registry meski menunjuk layanan favicon; tetap gunakan URL tersebut. Jangan menggantinya dengan favicon yang ditebak dari `MainAPI.mainUrl`.
+- Dukung placeholder ukuran `%size%` sesuai konvensi CloudStream, misalnya menggantinya dengan ukuran piksel positif yang sesuai ikon/density dan dibatasi secara wajar. Lakukan sebelum parsing/encoding URL agar placeholder tidak terkirim literal atau menjadi `%25size%25`. Pertahankan path dan query lain, termasuk parameter domain.
+- Gunakan `iconUrl` entry extension/registration pemenang yang benar untuk source aktif. Jangan mencocokkan berdasarkan nama tampilan saja, memakai ikon repository, poster film, atau metadata source lain yang kebetulan bernama sama. Perbarui jika registration atau metadata ikon berubah, termasuk ketika versi bundle sama.
+- Telusuri pipeline end-to-end: parsing field, model registry, pemilihan source, model header, normalisasi URL, image request, cache key, dan rendering. Jangan hanya menambahkan fallback yang menutupi kesalahan pemetaan atau URL.
+- Tampilkan ikon source tanpa tint monokrom. Gunakan ikon launcher MoviRo yang sebenarnya selama loading dan bila `iconUrl` kosong, invalid, tidak diizinkan, diblokir/403, 404, timeout/offline, atau decode gambar gagal.
+- Pertahankan kebijakan jaringan yang ada; jangan menonaktifkan TLS, melonggarkan validasi bundle, menambah proxy/bypass, atau memasang header situs secara spekulatif untuk memuat ikon. Kegagalan ikon tidak boleh merusak tombol pengaturan source.
+- Pergantian source dan metadata harus memperbarui image request/cache dengan benar tanpa completion lama menimpa ikon source baru. Pertahankan dukungan pengaturan extension yang sudah diimplementasikan.
 
-- `Plugin` sudah mempunyai `resources: Resources?` dan `openSettings: ((Context) -> Unit)?`.
-- `CsPluginRuntime` menyimpan instance plugin loaded dan sudah mengisi resource saat manifest `requiresResources` aktif, sebelum memanggil `load(context)`.
-- IndStream menjalankan `Settings.init(context)` dan mendaftarkan `openSettings = { ctx -> Settings.openSettings(ctx) }`. UI pengaturannya berupa Android Dialog/View yang dibangun extension, dengan preferensi miliknya sendiri; bukan schema form yang harus diterjemahkan MoviRo.
-- Registry menyediakan `CsPlugin.iconUrl`. `BrandBar` saat ini menampilkan `IconWell(Icons.Filled.LocalPlay)` di kiri atas; fallback yang diminta adalah ikon aplikasi MoviRo yang sebenarnya, bukan ikon LocalPlay.
+## 3. Model server dan kualitas harus terpisah
 
-Jelaskan gap yang terbukti sebelum memperbaikinya. Jangan membangun ulang dukungan yang sudah ada atau mengarang API/schema pengaturan CloudStream.
+- Bedakan source extension/katalog, entry sumber playback, server hasil extractor, kandidat URL varian, dan track video di manifest. Jangan menganggap setiap URL/kualitas adalah server baru, atau menganggap nama extension otomatis nama server.
+- Bentuk model pilihan server stabil dari metadata aktual serta identitas/konteks asal kandidat. Satukan varian kualitas dari server yang sama menjadi satu pilihan server tanpa menggabungkan mirror/stream yang memang berbeda. Jangan memakai label tampilan atau penghapusan teks dengan regex agresif sebagai satu-satunya identitas.
+- Menu **Stream/Server** hanya berisi server yang tersedia, misalnya `Dailymotion` dan `Okru`, masing-masing sekali bila memang hanya ada dua server. Jangan menampilkan satu baris server untuk setiap 360p/720p/1080p, nama kandidat berulang, atau baris provider duplikat dari `detail.sources`.
+- Untuk sumber playback yang belum di-resolve, sediakan model/state yang jujur berdasarkan metadata yang tersedia; jangan mengarang daftar extractor server. Audit cara menemukan kandidat tanpa fan-out tidak terbatas atau menjalankan semua extractor pada main thread.
+- Memilih server memilih kandidat valid di dalam grup server tersebut sesuai preferensi kualitas yang berlaku. Server terpilih harus ditandai berdasarkan identitas media yang benar-benar aktif, bukan sekadar `sourceIndex` lama.
+- Menu **Kualitas** hanya memuat pilihan server aktif, misalnya `Otomatis`, `360p`, `720p`, `1080p` sesuai data sebenarnya. Jangan tampilkan `vidhide - 760p`, nama server, nama extractor, nama kandidat mentah, atau daftar kualitas server lain.
+- Gunakan metadata kualitas terstruktur dan track/format yang tersedia. Jangan mengarang 1080p dari nama, membulatkan 760p menjadi 720p, atau menampilkan pilihan yang tidak ada. Bila kualitas tidak diketahui, gunakan label netral terlokalisasi tanpa mengklaim resolusi tertentu.
+- Satukan pilihan track adaptif HLS/DASH dan varian kandidat tanpa dua opsi yang merepresentasikan kualitas sama. `Otomatis` hanya sekali dan hanya bila perilakunya benar-benar diimplementasikan; jangan menyamakan kualitas tidak diketahui dengan ABR otomatis.
+- Untuk HLS/DASH, pilih track/constraint kualitas dalam manifest aktif bila tersedia; untuk URL terpisah, pindah kandidat di server yang sama. Jika ada kandidat master adaptif dan URL tetap dengan kualitas tumpang tindih, tentukan pemetaan deterministik ke satu pilihan UI yang benar.
+- Deduplikasi presentasi tidak boleh membuang metadata codec, bahasa, HDR, audio, header, atau kandidat alternatif yang diperlukan untuk playback/fallback. Jika resolusi sama mempunyai perbedaan penting, gunakan detail teknis singkat tanpa nama server dan tanpa baris identik; dokumentasikan keputusan.
+- Setelah ganti server, perbarui daftar kualitas dan pilihan aktif; pertahankan kualitas pilihan jika didukung atau pilih fallback yang jelas. Jangan mempertahankan TrackGroup/override dari manifest server lama.
 
-## 3. Perilaku header beranda dan ikon
+## 4. Fallback otomatis ke server lain yang tersedia
 
-- Ganti elemen ikon kiri atas header dengan representasi ikon source aktif. Pertahankan judul aplikasi, tata letak header, dan aksi lain yang masih relevan.
-- Jika plugin source aktif mempunyai callback pengaturan setelah load sukses, ikon dapat diketuk untuk membuka pengaturannya. Berikan indikator kemampuan pengaturan yang mudah dipahami, misalnya badge kecil, serta semantics tombol dan content description terlokalisasi yang menyebut nama source.
-- Jika plugin tidak menyediakan pengaturan, ikon tetap ditampilkan secara noninteraktif tanpa affordance/semantics tombol pengaturan. Jika belum ada source aktif, tampilkan ikon MoviRo noninteraktif.
-- Deteksi kemampuan berdasarkan callback plugin aktual setelah inisialisasi, bukan nama provider, keberadaan ikon, field registry yang diasumsikan, atau `requiresResources`. Pengaturan dapat tersedia meski extension tidak membutuhkan resource terkemas.
-- Integrasikan deteksi dengan lifecycle pemuatan source yang sudah ada. Selama kemampuan belum diketahui, jangan menyatakan tidak didukung secara permanen atau membuat tombol yang membuka dialog kosong. Hindari memuat semua extension hanya untuk mendeteksi pengaturan.
-- Gunakan `iconUrl` milik extension source aktif dan image loader yang sudah ada. Jangan mengambil favicon situs provider atau menebak URL berdasarkan nama.
-- Ikon kosong, URL tidak valid/tidak diizinkan, HTTP 403/404, diblokir, timeout, offline, decode gagal, dan kegagalan jaringan lain harus berakhir pada fallback lokal `@mipmap/ic_launcher` atau drawable launcher aktual yang sesuai. Gunakan fallback juga selama loading agar header tidak kosong.
-- Render bitmap/drawable ikon tanpa tint monokrom yang menghilangkan warna logo. Hormati ukuran/bentuk token tema, aspect ratio, target sentuh minimal 48dp, dan text scaling.
-- Pergantian source langsung memperbarui ikon dan kemampuan pengaturan. Completion gambar/capability lama tidak boleh menimpa source baru. Kegagalan ikon tidak boleh menonaktifkan pengaturan yang sebenarnya tersedia.
-- Jangan melonggarkan kebijakan jaringan atau memakai bypass untuk memuat ikon yang diblokir. Kegagalan ikon cukup memakai fallback tanpa error layar penuh atau retry tanpa batas.
+- Gunakan satu coordinator/state machine untuk kegagalan resolusi, error player, dan sinyal health yang relevan. Jangan menambah loop retry terpisah yang saling memicu.
+- Untuk kegagalan server spesifik seperti respons media gagal/invalid, timeout pemuatan yang terukur, HTTP server bermasalah, format video tidak didukung, decoder init/decode failure, dan audio unsupported/decode failure, pindah ke server berbeda yang belum gagal dalam sesi konten tersebut jika tersedia.
+- Kandidat lain dalam server yang sama boleh dicoba secara terbatas jika memang dapat mengatasi masalah, tetapi harus ada kemajuan menuju server berbeda. Jangan menghabiskan seluruh fallback pada variasi URL/kualitas server yang sama sambil mengklaim sudah mengganti server.
+- Kandidat baru tetap melewati validasi dan resolver yang ada; pertahankan headers, referer, MIME type, external audio, dan subtitle yang dibutuhkan. Jangan memutar URL callback mentah tanpa pemeriksaan.
+- Audio perlu bukti yang dapat diamati: audit `Tracks`, status dukungan/seleksi track, external audio yang sedang disiapkan, serta error renderer audio. Tidak ada track audio setelah discovery/preparation stabil dapat memicu fallback untuk konten yang diharapkan beraudio; berikan grace period/deadline terbatas dan periksa ulang state/session sebelum bertindak.
+- Jangan menganggap `volume == 0`, system mute, audio focus loss, pause, Bluetooth/output route, buffering awal, external audio belum siap, subtitle-only error, atau adegan hening sebagai server rusak. Jangan menganalisis volume PCM untuk menebak audio hilang. Jika track supported terpilih tetapi isinya hening, jangan mengklaim host bisa mendeteksinya pasti; sediakan pergantian server manual yang berfungsi.
+- Untuk stream yang memang diketahui video-only, audio sengaja dimatikan, atau mode audio-only, sesuaikan health check terhadap metadata/mode yang nyata. Jangan mengarang flag kemampuan provider.
+- Decoder error harus ditangani dari error Media3 yang benar. Jika memantau first-frame/startup timeout, jangan salah menganggap pause, lifecycle background, audio-only, atau surface yang dilepas sebagai video gagal decode.
+- Bedakan gangguan koneksi global/DNS/TLS atau perangkat/audio output dari kegagalan media spesifik. Hindari menghabiskan semua server dengan request sia-sia ketika koneksi pengguna terputus. Laporkan kondisi yang jujur dan berikan retry eksplisit.
+- Batasi jumlah percobaan dan waktu total secara terdokumentasi, tetap mencapai server alternatif dalam batas tersebut, serta catat identitas server/kandidat yang sudah dicoba. Jangan berputar A -> B -> A tanpa batas, terus memuat ulang extension, atau mereset counter pada setiap callback error.
+- Pertahankan posisi terbaru yang valid, identitas film/episode, play/pause intent, speed, dan preferensi subtitle/audio yang masih kompatibel saat pindah server. Gunakan snapshot posisi sebelum reset media dan clamp setelah durasi diketahui. Jangan memakai posisi nol saat loading untuk menimpa histori.
+- Jika stream live tidak seekable, jangan menjanjikan posisi yang sama; gunakan kebijakan live yang benar. Offline/local playback tidak boleh diam-diam mengakses server online atau dianggap gagal karena tidak ada kandidat server.
+- Pergantian episode/konten, aksi pilih server/kualitas manual, retry eksplisit, dan lifecycle harus mengelola generation/cancellation dengan benar. Error/delayed health check dari media lama tidak boleh mengganti server media baru. Pilihan manual pengguna mengalahkan fallback yang belum selesai.
+- Tampilkan pemberitahuan singkat terlokalisasi ketika server diganti otomatis, beserta server aktif baru. Jangan menyembunyikan kegagalan dalam retry diam-diam. Bila semua alternatif atau budget habis, hentikan loading, tampilkan error akhir yang berguna, dan sediakan retry/pilih server manual tanpa crash.
 
-## 4. Buka UI pengaturan bawaan extension secara generik
+## 5. Regression test yang wajib relevan
 
-- Sediakan jalur repository/host yang menargetkan source dan registration/bundle yang tepat, memastikan plugin valid dan loaded, membaca kemampuan pengaturan, lalu memanggil callback aktual pada main thread.
-- Extension sendiri yang menentukan dialog, struktur pengaturan, field, pilihan, tab, nested dialog, dan penyimpanannya. Dukung callback generik tanpa hardcode field IndStream, parsing source Kotlin, reflection ke kelas `Settings`, atau pemetaan SharedPreferences menjadi form.
-- Gunakan Activity/context bertema yang valid untuk callback pembuka UI; jangan memberikan application context untuk dialog/window. Jangan menyimpan strong reference Activity/Context UI di repository, singleton runtime, atau state ViewModel berumur panjang.
-- Pisahkan pekerjaan load/IO dari pembukaan UI di main thread. Jika membuka memerlukan lifecycle owner/Activity, gunakan coordinator UI tipis sesuai pola proyek dan tetap akses runtime/data melalui repository.
-- Validasi ulang source aktif, registration/bundle, enabled/available, kebijakan konten, lifecycle host, dan callback sebelum memanggilnya. Request lama setelah source berganti, extension unload/update, atau Activity dihancurkan tidak boleh membuka pengaturan yang salah.
-- Cegah ketukan berulang membuka banyak dialog bersamaan. Jangan mengasumsikan callback bertipe Unit berarti dialog sudah ditutup: callback dapat kembali segera setelah `Dialog.show()`.
-- Pertahankan mekanisme Save/Discard/Back dan dialog lanjutan milik extension. Jangan mengganti listener dismiss yang dipasang extension atau memaksa menutup dialog untuk sekadar mendeteksi selesai.
-- Audit recreation/background/foreground serta unload/update ketika pengaturan terbuka. Tangani apa yang dapat dimiliki host melalui lifecycle resmi tanpa menahan Activity usang, memanggil callback dua kali akibat recomposition, atau mengklaim mampu mengendalikan semua window arbitrer milik DEX.
-- Tangani kegagalan callback dan kesalahan ABI/linkage yang relevan melalui diagnostik serta pesan terlokalisasi, tanpa crash host, tanpa menelan cancellation, dan tanpa membocorkan isi preferensi, token, atau API key ke log.
-- State tanpa callback berbeda dari kegagalan memuat plugin. Tampilkan kegagalan pembukaan secara jujur dengan retry eksplisit bila relevan.
+Gunakan fixture deterministik, fake resolver/player events/coordinator, coroutine test scheduler, serta MockWebServer bila sesuai. Jangan menggantungkan test pada server live atau sleep waktu nyata.
 
-## 5. Resource dan persistensi yang kompatibel
+1. Fixture `repo.json -> pluginLists -> plugins.json` mempertahankan `iconUrl` entry yang benar sampai header; registration bernama sama di repo lain tidak tertukar.
+2. URL `%size%` dinormalisasi sebelum request, query lain tetap utuh, URL biasa tidak rusak, dan refresh metadata mengubah ikon walau versi bundle tetap.
+3. Ikon sukses ditampilkan; kosong/invalid/403/decode gagal memakai launcher MoviRo. Pergantian source dan aksi pengaturan tetap benar saat ikon gagal.
+4. Dua server dengan banyak varian menghasilkan tepat dua baris server; `detail.sources` dan kandidat tidak membuat duplikasi. Identitas mirror yang berbeda tidak keliru digabung.
+5. HLS track + kandidat dengan resolusi tumpang tindih tidak menghasilkan kualitas ganda; menu kualitas hanya server aktif, tidak memuat nama server, dan tidak mengarang resolusi. Auto/unknown serta codec/bahasa berbeda memiliki perilaku yang jujur.
+6. Memilih server/kualitas memutar target yang benar dan memperbarui state aktif, tanpa override manifest lama atau progres ter-reset.
+7. Resolve/load failure, video decoder failure, audio renderer failure, dan tidak ada audio setelah grace period berpindah ke server berbeda sesuai policy, dengan posisi/play intent terjaga.
+8. Mute, pause, focus loss, discovery audio belum selesai, external audio yang belum siap, mode yang valid tanpa audio/video, serta error subtitle tidak memicu perpindahan server palsu.
+9. Semua alternatif gagal, satu server saja, network global putus, error berulang, dan error bersamaan berakhir secara bounded tanpa loop, request ganda, atau loading abadi.
+10. Perubahan konten/episode, pemilihan manual selama fallback, callback lama, background/PiP sesuai arsitektur aktual, dan playback offline tidak tercampur; histori tidak tertimpa nol.
 
-- Audit jalur `requiresResources`, resource table/assets, assignment `Plugin.resources` sebelum `load`, classloader, serta penggunaan Context/Resources oleh pengaturan extension. Perbaiki hanya gap yang terbukti dan gunakan pendekatan Android/CloudStream yang sesuai rentang SDK aplikasi.
-- Resource bundle harus berasal dari file `.cs3` yang lolos validasi HTTPS, ukuran, SHA-256, apiVersion, dan batas ZIP. Jangan membuat jalur load resource/plugin tanpa verifikasi atau mengubah aturan integritas.
-- Jangan mengasumsikan semua pengaturan memakai resource XML: IndStream menunjukkan UI programmatic, sementara extension lain dapat memakai resource terkemas. Keduanya harus mempunyai jalur yang benar tanpa hardcode ID resource.
-- Jangan mengganti seluruh resource Activity/aplikasi dengan resource extension atau mencampur ID antar bundle. Context/resource wrapper hanya bila dibutuhkan dan terbukti kompatibel; pertahankan akses theme, window token, application context, classloader, dan preferensi yang semestinya.
-- Pertahankan kepemilikan penyimpanan extension. Context pembuka pengaturan dan context inisialisasi harus membaca/menulis store yang konsisten. Jangan mengganti nama key/file SharedPreferences, memigrasikan data tanpa kebutuhan, atau mengarang namespace penyimpanan yang memutus preferensi existing.
-- Pastikan pengaturan yang disimpan terbaca kembali saat membuka pengaturan dan oleh provider sesuai implementasi extension, termasuk setelah process restart. Jangan membaca field/key IndStream dari kode host untuk menerapkan perubahan.
-- Pengaturan yang memengaruhi katalog tidak boleh membuat beranda selamanya menampilkan cache lama. Gunakan invalidasi/generation cache repository dan refresh yang terkendali pada boundary kembali dari pengaturan yang benar-benar dapat diamati. Callback Unit tidak menyediakan sinyal save/dismiss standar; jangan mengarang callback tambahan yang wajib dimiliki semua plugin.
-- Bila penutupan dialog tidak bisa diamati secara generik tanpa merusak extension, sediakan mekanisme refresh beranda eksplisit yang bekerja dan jelaskan batasnya. Jangan memakai polling agresif, selalu me-reload DEX setelah klik, mematikan proses, atau me-restart aplikasi secara paksa.
-- Host tidak memaksakan terjemahan, desain ulang, atau perilaku internal dialog pihak ketiga. String baru milik MoviRo tetap mengikuti dua locale dan token tema aplikasi.
+Utamakan test state machine/model/selection untuk logika dan instrumentation/Compose test terfokus untuk menu, ikon, serta integrasi player bila tersedia. Jangan memakai pemeriksaan teks kode sebagai pengganti test perilaku, menghapus assertion, atau mengklaim fake player membuktikan decoder perangkat sudah bekerja.
 
-## 6. Test penerimaan
+## 6. Verifikasi dan laporan
 
-Tambahkan test perilaku deterministik dengan fake plugin/callback serta fixture resource minimal bila diperlukan, tanpa ketergantungan provider live:
-
-1. Plugin dengan callback membuat ikon header interaktif; plugin tanpa callback dan tanpa source tetap noninteraktif. Kemampuan unknown/loading dan load failure berbeda dari unsupported.
-2. Dua plugin dengan UI pengaturan berbeda memakai jalur pembuka yang sama tanpa cabang per provider. Callback menerima context Activity valid, berjalan pada main thread, dan dipanggil sekali per aksi yang diterima.
-3. URL ikon sukses memakai ikon source; ikon kosong/tidak valid/diblokir/HTTP error/offline/decode gagal memakai ikon launcher MoviRo. Pergantian source tidak menampilkan completion ikon lama, dan fallback tidak menghilangkan akses pengaturan.
-4. Source berubah ketika loading, bundle diganti/unload, source dinonaktifkan, atau host dihancurkan: callback usang tidak dijalankan. Ketukan berulang/recomposition tidak menggandakan pembukaan.
-5. Callback yang melempar error/ABI incompatibility ditangani tanpa crash dan tanpa data sensitif masuk log.
-6. Plugin dengan dan tanpa resource terkemas dapat membuka UI sesuai kebutuhannya; resource bundle rusak/tidak tervalidasi tetap ditolak. Jangan menyebut test assignment field sebagai bukti layout/resource berhasil dirender.
-7. Preferensi fixture disimpan oleh UI extension dan dibaca kembali oleh plugin yang sama setelah reopen/recreation sesuai cakupan test; source berbeda tidak diarahkan ke callback/store yang salah oleh host.
-8. Save/Discard/Back serta listener extension tetap bekerja; pembaruan katalog memakai invalidasi/refresh yang diimplementasikan tanpa hasil usang masuk kembali.
-
-Gunakan unit test untuk state/capability/identity/race dan instrumentation/Compose test untuk Activity context, dialog, ikon, serta resource Android bila diperlukan. IndStream menjadi referensi alur kompleks dan smoke test jika bundle/perangkat tersedia; jangan memasukkan kode provider referensi ke aplikasi untuk membuat test lulus. Laporkan batas kompatibilitas nyata, bukan janji seluruh extension CloudStream pasti kompatibel.
-
-## 7. Verifikasi dan hasil akhir
-
-- Tambahkan string baru milik host ke `res/values/strings.xml` dan `res/values-in/strings.xml` dengan key identik. Verifikasi aksesibilitas, dark/light theme, Bahasa Indonesia, dan text scaling untuk header.
-- Tambahkan entri di `[Unreleased]` pada `CHANGELOG.md` tentang pengaturan source bawaan extension dan ikon source dengan fallback MoviRo.
-- Jalankan test relevan, lalu setelah perubahan stabil:
+- String UI baru ada di `values/strings.xml` dan `values-in/strings.xml` dengan key identik. Gunakan token tema, aksesibilitas, target sentuh 48dp, dan layout yang tahan Bahasa Indonesia/text scaling.
+- Tambahkan catatan di `[Unreleased]` pada `CHANGELOG.md` untuk ikon registry, fallback server terbatas, dan pemisahan server/kualitas. Cache tetap melalui `TtlCache` + `SingleFlight`; jangan menambah cache map ad-hoc atau dependency berat tanpa kebutuhan.
+- Jalankan test relevan, lalu ketika perubahan stabil:
 
 ```sh
 ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-- Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Workspace Termux tidak memiliki Android SDK; laporkan blocker aktual. Di runner CI, periksa tooling yang tersedia dan gunakan setup runner, jangan otomatis melewati build karena batas lingkungan lokal.
-- Build instrumentation bukan eksekusi perangkat. Laporkan terpisah build, unit test, test perangkat/emulator, dan smoke test IndStream yang benar-benar dilakukan.
-- Akhiri dengan gap yang terbukti, implementasi serta file utama, jalur callback/context/resource yang dipakai, perilaku ikon/fallback, strategi refresh dan batas observasi dialog, serta command dan hasil verifikasi aktual. Jangan menyatakan dukungan pengaturan selesai jika tombol hanya membuka form dummy atau dialog khusus IndStream.
+- Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Termux lokal tidak mempunyai Android SDK; laporkan blocker aktual. Pada runner CI, gunakan JDK/SDK yang tersedia dan jangan melewati build hanya karena catatan batas lingkungan lokal.
+- Build instrumentation bukan device run. Laporkan terpisah hasil unit test, build, instrumentation yang benar-benar dijalankan, serta smoke test perangkat jika tersedia. Registry/URL live dapat berubah; simpan fixture minimal untuk test dan jangan mengeksekusi DEX remote hanya untuk memeriksa ikon.
+- Akhiri dengan penyebab yang terbukti, perubahan utama, contoh menu server/kualitas sebelum-sesudah, policy fallback beserta budget/grace period yang dipilih, preservasi progres, dan hasil command aktual. Nyatakan batas deteksi audio/video serta keterbatasan SDK/perangkat/jaringan. Jangan menjanjikan semua server pasti bekerja atau tidak mungkin error.
 
 <codex>
