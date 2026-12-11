@@ -71,6 +71,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Fixed
 
+- Ikon sumber di header Beranda mengganti placeholder ukuran dari URL registry
+  sebelum memuat gambar, sehingga URL ikon CloudStream dapat dimuat dengan benar.
+
 - Lanjut menonton membuka film atau episode terakhir pada posisi tersimpan.
   Detail menandai episode dan musim terkait; memilih episode lain memakai
   progres episode itu, dan episode selesai dapat ditonton ulang. Episode yang

@@ -28,7 +28,10 @@ internal data class ActiveSourceHeader(
     val capability: SourceSettingsCapability,
 ) {
     val name get() = registration.plugin.name
-    val iconUrl = runCatching { https(registration.plugin.iconUrl) }.getOrNull()
+    // CloudStream registries use a size template, not a directly loadable image URL.
+    val iconUrl = runCatching {
+        https(registration.plugin.iconUrl.replace("%size%", "128"))
+    }.getOrNull()
     val settings = (capability as? SourceSettingsCapability.Available)?.let {
         SourceSettingsRequest(registration, catalogRevision, it.loadToken)
     }

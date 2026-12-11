@@ -44,6 +44,15 @@ class SourceSettingsTest {
         }
     }
 
+    @Test fun registryIconSizeTemplateIsResolvedBeforeUrlParsing() {
+        val url = "https://www.google.com/s2/favicons?domain=https://www.bilibili.tv&sz=%size%"
+        val entry = registration().copy(plugin = registration().plugin.copy(iconUrl = url))
+        val header = ActiveSourceHeader(entry, 0, SourceSettingsCapability.Unsupported)
+
+        assertEquals("https://www.google.com/s2/favicons?domain=https://www.bilibili.tv&sz=128", header.iconUrl)
+        assertEquals(url, entry.plugin.iconUrl)
+    }
+
     private fun registration() = CsRegisteredPlugin(
         CsPlugin("sample", "Sample", 1, 1, "https://fixture.test/sample.cs3", "a".repeat(64), 100, 1,
             listOf("Movie"), "id", "", "https://fixture.test/icon"),

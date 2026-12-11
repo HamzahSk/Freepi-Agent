@@ -1,99 +1,102 @@
-# Perbaiki ikon registry, fallback server playback, dan pemisahan server/kualitas MoviRo
+# Perbaiki pemilihan stream dan kualitas player mengikuti pola fitur download
 
-Tugas untuk Codex: perbaiki pemuatan ikon source pada header beranda agar menggunakan metadata `iconUrl` extension dari daftar plugin repository. Tambahkan/perbaiki perpindahan otomatis ke server stream lain ketika server aktif gagal dimuat, gagal decode video, atau audio bermasalah. Rapikan menu Stream agar hanya berisi daftar server, dan menu Kualitas agar hanya berisi kualitas yang tersedia pada server aktif tanpa duplikasi atau nama server. Implementasikan dengan regression test, changelog, dan verifikasi; jangan berhenti pada analisis atau perubahan label saja.
+Tugas untuk Codex: perbaiki pemisahan server stream dan kualitas pada player MoviRo dengan mengacu pada implementasi fitur download yang sudah ada. Pengguna menginginkan alur pemilihan server lalu kualitas seperti fitur download, dengan dua tombol player yang tetap terpisah. Audit dan perbaiki error yang dapat dibuktikan, implementasikan perubahan minimal, tambahkan regression test, lalu verifikasi.
 
-## 1. Aturan kerja dan audit awal
+Prompt ini menggantikan arahan pemisahan server/kualitas pada prompt sebelumnya. Acuan utama adalah perilaku dan model aktual `DownloadSelectionDialog`, bukan desain model server baru dari nol. Permintaan ini tidak menyertakan pesan error atau stack trace; jangan mengarang penyebab error atau mengklaim sudah mereproduksinya tanpa bukti.
 
-- Baca `AGENTS.md`, status Git, dan implementasi aktual. Working tree dapat berisi implementasi pengaturan source serta perubahan pengguna lain; pertahankan semuanya. Jangan reset, mengembalikan file yang dihapus pengguna, atau menimpa pekerjaan yang sudah ada.
-- UI/ViewModel mengakses data melalui `MovieRepository`. Pertahankan satu `CsCatalogDataSource`, bridge upstream, identitas persisted, kebijakan konten, integritas extension, validasi kandidat playback, header request, dan lokasi unduhan.
-- Semua metadata provider/server diteruskan secara generik. Jangan menambah scraper, parser situs, daftar provider/server hardcoded, atau logika khusus untuk nama seperti Dailymotion, Okru, maupun Vidhide. Nama tersebut hanya contoh tampilan.
-- Jika di GitHub Actions, baca `.github/skills/freepi-ci-workflow/SKILL.md` dan `.github/workflows/codex.yml`. Gunakan tooling runner dan tinggalkan perubahan pada working tree; jangan commit, push, mengubah workflow, memicu workflow lain, atau menerbitkan rilis.
-- Jangan mengedit `prompt.md` atau menambah/menyalin control marker workflow. Prompt ini mandiri.
-- Audit `PluginManifest.kt`, registry repository/pluginLists, `ExtensionCatalog.kt`, `SourceSettings.kt`, `ActiveSourceIcon.kt`, `HomeViewModel`, dan header beranda. Lalu audit `Models.kt`, model kandidat/resolusi, `CsCatalogDataSource`, resolver/validator repository, `PlayerViewModel.kt`, `PlayerScreen.kt`, `PlaybackErrors.kt`, `StreamPlaybackMedia.kt`, track preferences, playback session, serta test yang relevan.
-- Verifikasi fakta terhadap checkout aktual. Saat prompt ditulis, menu kualitas menggabungkan `state.qualities` dan kandidat `variants`; menu server menampilkan setiap kandidat ditambah `detail.sources`. Ada fallback dengan `rejectedUrls`/`fallbackCount`, tetapi jangan menganggap itu sudah membuktikan perpindahan ke server berbeda atau penanganan audio.
+## 1. Baca implementasi yang sudah ada
 
-## 2. Ikon header harus berasal dari daftar plugin registry
+- Baca `AGENTS.md` dan status Git. Pertahankan perubahan pengguna serta perbaikan ikon/pengaturan source yang sudah ada.
+- Baca `app/src/main/java/com/moviro/app/ui/screens/DownloadSelectionDialog.kt`, khususnya alur `playableDetail`, `downloadCandidates`, `entries`, `server`, `selected`, `choices`, dan `choice`.
+- Baca `StreamCandidate`, `StreamOptions.servers()`, dan `StreamOptions.forServer()` di `data/model/Models.kt`.
+- Telusuri `MovieRepository.downloadCandidates()` dan `downloadChoices()` beserta implementasi di bawahnya untuk memahami cara kandidat dipetakan ke sumber asal, divalidasi, dan diekspansi menjadi kualitas yang benar-benar tersedia.
+- Bandingkan dengan state `candidates`, `qualities`, sumber aktif, `selectSource`, `selectCandidate`, `selectQuality`, `resolveAndPlay`, serta dialog Stream dan Kualitas di `PlayerViewModel.kt`/`PlayerScreen.kt` pada checkout aktual.
+- Jika hasil implementasi sebelumnya ada, identifikasi perubahan yang menyebabkan regresi melalui kode, diff/history, test, atau log yang tersedia. Perbaiki bagian yang terbukti salah tanpa rollback luas atau penulisan ulang player.
 
-Gunakan contoh nyata ini sebagai referensi format, bukan URL yang di-hardcode untuk semua pengguna:
+Pada checkout saat prompt ditulis, download memisahkan tiga lapisan: daftar server unik, varian kandidat di server terpilih, kemudian kualitas hasil validasi. Player hanya memerlukan dua tombol: Stream dan Kualitas. Adopsi pemisahan data itu, tetapi jangan menyalin seluruh dialog download atau menampilkan nama kandidat mentah sebagai kualitas.
+
+## 2. Perilaku yang diminta pengguna
+
+Contoh data:
 
 ```text
-https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/repo.json
-  -> pluginLists[]
-  -> https://raw.githubusercontent.com/HamzahSk/moviro-extension/builds/plugins.json
-  -> entry extension yang sesuai registration aktif
-  -> iconUrl
-  -> image loader header beranda
+Dailymotion: 360p, 720p
+Okru: 480p, 720p, 1080p
 ```
 
-- Baca `repo.json` lalu URL `pluginLists` yang dinyatakannya. Periksa field nyata dari `plugins.json`; jangan menyimpulkan format dari nama file saja. Gunakan jalur registry aplikasi yang sudah ada, bukan fetch JSON langsung dari composable.
-- Contoh yang telah diamati pada registry: `https://www.google.com/s2/favicons?domain=https://www.bilibili.tv&sz=%size%`. Field ini adalah URL ikon yang disediakan registry meski menunjuk layanan favicon; tetap gunakan URL tersebut. Jangan menggantinya dengan favicon yang ditebak dari `MainAPI.mainUrl`.
-- Dukung placeholder ukuran `%size%` sesuai konvensi CloudStream, misalnya menggantinya dengan ukuran piksel positif yang sesuai ikon/density dan dibatasi secara wajar. Lakukan sebelum parsing/encoding URL agar placeholder tidak terkirim literal atau menjadi `%25size%25`. Pertahankan path dan query lain, termasuk parameter domain.
-- Gunakan `iconUrl` entry extension/registration pemenang yang benar untuk source aktif. Jangan mencocokkan berdasarkan nama tampilan saja, memakai ikon repository, poster film, atau metadata source lain yang kebetulan bernama sama. Perbarui jika registration atau metadata ikon berubah, termasuk ketika versi bundle sama.
-- Telusuri pipeline end-to-end: parsing field, model registry, pemilihan source, model header, normalisasi URL, image request, cache key, dan rendering. Jangan hanya menambahkan fallback yang menutupi kesalahan pemetaan atau URL.
-- Tampilkan ikon source tanpa tint monokrom. Gunakan ikon launcher MoviRo yang sebenarnya selama loading dan bila `iconUrl` kosong, invalid, tidak diizinkan, diblokir/403, 404, timeout/offline, atau decode gambar gagal.
-- Pertahankan kebijakan jaringan yang ada; jangan menonaktifkan TLS, melonggarkan validasi bundle, menambah proxy/bypass, atau memasang header situs secara spekulatif untuk memuat ikon. Kegagalan ikon tidak boleh merusak tombol pengaturan source.
-- Pergantian source dan metadata harus memperbarui image request/cache dengan benar tanpa completion lama menimpa ikon source baru. Pertahankan dukungan pengaturan extension yang sudah diimplementasikan.
+Hasil yang diharapkan:
 
-## 3. Model server dan kualitas harus terpisah
+```text
+Tombol Stream -> Dailymotion, Okru
+Pilih Dailymotion
+Tombol Kualitas -> 360p, 720p
+Pilih Okru
+Tombol Kualitas -> 480p, 720p, 1080p
+```
 
-- Bedakan source extension/katalog, entry sumber playback, server hasil extractor, kandidat URL varian, dan track video di manifest. Jangan menganggap setiap URL/kualitas adalah server baru, atau menganggap nama extension otomatis nama server.
-- Bentuk model pilihan server stabil dari metadata aktual serta identitas/konteks asal kandidat. Satukan varian kualitas dari server yang sama menjadi satu pilihan server tanpa menggabungkan mirror/stream yang memang berbeda. Jangan memakai label tampilan atau penghapusan teks dengan regex agresif sebagai satu-satunya identitas.
-- Menu **Stream/Server** hanya berisi server yang tersedia, misalnya `Dailymotion` dan `Okru`, masing-masing sekali bila memang hanya ada dua server. Jangan menampilkan satu baris server untuk setiap 360p/720p/1080p, nama kandidat berulang, atau baris provider duplikat dari `detail.sources`.
-- Untuk sumber playback yang belum di-resolve, sediakan model/state yang jujur berdasarkan metadata yang tersedia; jangan mengarang daftar extractor server. Audit cara menemukan kandidat tanpa fan-out tidak terbatas atau menjalankan semua extractor pada main thread.
-- Memilih server memilih kandidat valid di dalam grup server tersebut sesuai preferensi kualitas yang berlaku. Server terpilih harus ditandai berdasarkan identitas media yang benar-benar aktif, bukan sekadar `sourceIndex` lama.
-- Menu **Kualitas** hanya memuat pilihan server aktif, misalnya `Otomatis`, `360p`, `720p`, `1080p` sesuai data sebenarnya. Jangan tampilkan `vidhide - 760p`, nama server, nama extractor, nama kandidat mentah, atau daftar kualitas server lain.
-- Gunakan metadata kualitas terstruktur dan track/format yang tersedia. Jangan mengarang 1080p dari nama, membulatkan 760p menjadi 720p, atau menampilkan pilihan yang tidak ada. Bila kualitas tidak diketahui, gunakan label netral terlokalisasi tanpa mengklaim resolusi tertentu.
-- Satukan pilihan track adaptif HLS/DASH dan varian kandidat tanpa dua opsi yang merepresentasikan kualitas sama. `Otomatis` hanya sekali dan hanya bila perilakunya benar-benar diimplementasikan; jangan menyamakan kualitas tidak diketahui dengan ABR otomatis.
-- Untuk HLS/DASH, pilih track/constraint kualitas dalam manifest aktif bila tersedia; untuk URL terpisah, pindah kandidat di server yang sama. Jika ada kandidat master adaptif dan URL tetap dengan kualitas tumpang tindih, tentukan pemetaan deterministik ke satu pilihan UI yang benar.
-- Deduplikasi presentasi tidak boleh membuang metadata codec, bahasa, HDR, audio, header, atau kandidat alternatif yang diperlukan untuk playback/fallback. Jika resolusi sama mempunyai perbedaan penting, gunakan detail teknis singkat tanpa nama server dan tanpa baris identik; dokumentasikan keputusan.
-- Setelah ganti server, perbarui daftar kualitas dan pilihan aktif; pertahankan kualitas pilihan jika didukung atau pilih fallback yang jelas. Jangan mempertahankan TrackGroup/override dari manifest server lama.
+- Daftar Stream mengikuti pengelompokan `StreamOptions.servers(candidates)` yang digunakan download: satu baris per server aktual. Jangan menampilkan satu baris per kualitas, `server · candidate.name`, atau menambahkan lagi `detail.sources` sehingga server muncul dua kali.
+- Daftar Kualitas dibatasi pada server aktif melalui pola `StreamOptions.forServer(candidates, server)`, kemudian kualitas nyata dari kandidat/manifest yang relevan. Jangan menampilkan seluruh kualitas semua server.
+- Label kualitas cukup resolusi yang tersedia, misalnya `720p`, tanpa nama server. `vidhide - 760p` tidak menjadi label menu; jika metadata benar-benar menyebut 760p, tampilkan `760p`, jangan mengubahnya menjadi resolusi lain.
+- Kualitas sama tidak boleh muncul dua kali karena satu berasal dari kandidat extension dan satu lagi dari track manifest. Bentuk satu daftar opsi kualitas yang mempunyai target aksi jelas; jangan sekadar merender `state.qualities` lalu menambahkan seluruh kandidat di bawahnya.
+- `Otomatis` muncul maksimal satu kali dan hanya jika perilaku pemilihan otomatis benar-benar tersedia. Kualitas tidak diketahui tidak boleh dipalsukan menjadi resolusi tertentu atau dianggap bukti manifest adaptif.
+- Pemilihan kualitas harus melakukan aksi yang benar: track/constraint Media3 untuk kualitas dalam manifest aktif, atau resolusi kandidat URL yang sesuai bila kualitas berada pada kandidat terpisah. Jangan membuat label yang berubah tetapi playback tetap memakai pilihan lama.
+- Bila suatu kandidat masih perlu disiapkan untuk mengetahui kualitas, tampilkan loading lalu perbarui daftar; jangan memanggil semua server bersamaan tanpa batas atau menampilkan kualitas tebakan.
+- Saat server berubah, kosongkan pilihan kualitas yang tidak lagi valid dan reset override TrackGroup lama. Pertahankan preferensi resolusi jika tersedia pada server baru, atau gunakan pilihan default yang benar-benar didukung.
+- Tanda terpilih harus sesuai server/kualitas media aktif. Jika resolusi gagal, jangan mengesahkan pilihan seolah berhasil. Completion request lama tidak boleh menimpa pilihan baru.
 
-## 4. Fallback otomatis ke server lain yang tersedia
+## 3. Gunakan kembali pola download tanpa merusak playback/download
 
-- Gunakan satu coordinator/state machine untuk kegagalan resolusi, error player, dan sinyal health yang relevan. Jangan menambah loop retry terpisah yang saling memicu.
-- Untuk kegagalan server spesifik seperti respons media gagal/invalid, timeout pemuatan yang terukur, HTTP server bermasalah, format video tidak didukung, decoder init/decode failure, dan audio unsupported/decode failure, pindah ke server berbeda yang belum gagal dalam sesi konten tersebut jika tersedia.
-- Kandidat lain dalam server yang sama boleh dicoba secara terbatas jika memang dapat mengatasi masalah, tetapi harus ada kemajuan menuju server berbeda. Jangan menghabiskan seluruh fallback pada variasi URL/kualitas server yang sama sambil mengklaim sudah mengganti server.
-- Kandidat baru tetap melewati validasi dan resolver yang ada; pertahankan headers, referer, MIME type, external audio, dan subtitle yang dibutuhkan. Jangan memutar URL callback mentah tanpa pemeriksaan.
-- Audio perlu bukti yang dapat diamati: audit `Tracks`, status dukungan/seleksi track, external audio yang sedang disiapkan, serta error renderer audio. Tidak ada track audio setelah discovery/preparation stabil dapat memicu fallback untuk konten yang diharapkan beraudio; berikan grace period/deadline terbatas dan periksa ulang state/session sebelum bertindak.
-- Jangan menganggap `volume == 0`, system mute, audio focus loss, pause, Bluetooth/output route, buffering awal, external audio belum siap, subtitle-only error, atau adegan hening sebagai server rusak. Jangan menganalisis volume PCM untuk menebak audio hilang. Jika track supported terpilih tetapi isinya hening, jangan mengklaim host bisa mendeteksinya pasti; sediakan pergantian server manual yang berfungsi.
-- Untuk stream yang memang diketahui video-only, audio sengaja dimatikan, atau mode audio-only, sesuaikan health check terhadap metadata/mode yang nyata. Jangan mengarang flag kemampuan provider.
-- Decoder error harus ditangani dari error Media3 yang benar. Jika memantau first-frame/startup timeout, jangan salah menganggap pause, lifecycle background, audio-only, atau surface yang dilepas sebagai video gagal decode.
-- Bedakan gangguan koneksi global/DNS/TLS atau perangkat/audio output dari kegagalan media spesifik. Hindari menghabiskan semua server dengan request sia-sia ketika koneksi pengguna terputus. Laporkan kondisi yang jujur dan berikan retry eksplisit.
-- Batasi jumlah percobaan dan waktu total secara terdokumentasi, tetap mencapai server alternatif dalam batas tersebut, serta catat identitas server/kandidat yang sudah dicoba. Jangan berputar A -> B -> A tanpa batas, terus memuat ulang extension, atau mereset counter pada setiap callback error.
-- Pertahankan posisi terbaru yang valid, identitas film/episode, play/pause intent, speed, dan preferensi subtitle/audio yang masih kompatibel saat pindah server. Gunakan snapshot posisi sebelum reset media dan clamp setelah durasi diketahui. Jangan memakai posisi nol saat loading untuk menimpa histori.
-- Jika stream live tidak seekable, jangan menjanjikan posisi yang sama; gunakan kebijakan live yang benar. Offline/local playback tidak boleh diam-diam mengakses server online atau dianggap gagal karena tidak ada kandidat server.
-- Pergantian episode/konten, aksi pilih server/kualitas manual, retry eksplisit, dan lifecycle harus mengelola generation/cancellation dengan benar. Error/delayed health check dari media lama tidak boleh mengganti server media baru. Pilihan manual pengguna mengalahkan fallback yang belum selesai.
-- Tampilkan pemberitahuan singkat terlokalisasi ketika server diganti otomatis, beserta server aktif baru. Jangan menyembunyikan kegagalan dalam retry diam-diam. Bila semua alternatif atau budget habis, hentikan loading, tampilkan error akhir yang berguna, dan sediakan retry/pilih server manual tanpa crash.
+- Gunakan kembali helper pengelompokan dan metadata kandidat yang sudah digunakan download. Jika perlu berbagi kode penemuan kandidat/manifest, ekstrak bagian netral ke repository/helper terfokus tanpa mengubah kontrak unduhan yang sudah bekerja.
+- Jangan langsung memakai aturan kelayakan download untuk menentukan kelayakan streaming. Stream yang tidak bisa diunduh oleh implementasi download tetap dapat valid untuk playback. Jangan mengakses antrean download, menulis file, meminta izin storage, atau memanggil `queueDownload()` dari alur player.
+- Pertahankan pemetaan kandidat ke sumber/resolver asalnya. Memilih kandidat dari server lain harus menggunakan konteks sumber yang benar; jangan selalu mengirim `sourceIndex` lama jika kandidat berasal dari sumber lain.
+- Pertahankan URL, header, MIME type, external audio, subtitle, identitas konten, serta validasi kandidat. Jangan mengubah metadata mentah hanya agar label terlihat rapi.
+- Jika resolusi sama memiliki beberapa kandidat, pilih target secara deterministik sesuai preferensi yang sudah ada sambil mempertahankan kandidat lain untuk fallback. Jangan membuang data audio/codec atau menggabungkan stream yang berbeda secara spekulatif.
+- Pilihan manual server/kualitas mempertahankan posisi terakhir valid, play/pause intent, speed, dan histori. Jangan menulis posisi nol selama persiapan media atau memakai posisi episode lain.
+- Jangan mengubah loader extension, ABI bridge, format slug, provider parser, dependency, atau arsitektur player kecuali ada kebutuhan konkret yang terbukti. UI/ViewModel tetap mengakses data melalui `MovieRepository`.
 
-## 5. Regression test yang wajib relevan
+## 4. Selaraskan fallback yang sudah ada dengan pilihan server
 
-Gunakan fixture deterministik, fake resolver/player events/coordinator, coroutine test scheduler, serta MockWebServer bila sesuai. Jangan menggantungkan test pada server live atau sleep waktu nyata.
+- Pertahankan tujuan perpindahan otomatis saat server gagal. Gunakan model server yang sama dengan menu Stream agar fallback benar-benar dapat pindah ke server lain, bukan berulang pada kualitas server lama.
+- Perbaiki jalur fallback yang sudah ada secara terfokus; jangan menambahkan sistem polling/health-check baru sebagai prasyarat pemisahan menu.
+- Kegagalan resolve/load dan error decode/audio yang dilaporkan Media3 boleh memicu fallback terbatas. Jangan menganggap mute, pause, buffering awal, atau track audio yang belum ditemukan sebagai bukti server rusak. Jika deteksi audio-hilang sebelumnya menyebabkan false positive, koreksi berdasarkan bukti dan state track yang stabil.
+- Catat server/kandidat yang gagal per sesi, batasi percobaan, cegah loop, dan pertahankan posisi playback saat pindah server. Satu server saja atau semua server gagal harus menghasilkan error akhir yang jelas, bukan loading tanpa akhir.
+- Pilihan manual dan pergantian episode membatalkan fallback lama; callback error dari media lama tidak boleh mengganti pilihan terbaru. Jangan mengalihkan playback offline ke jaringan.
+- Jika server berpindah otomatis, perbarui menu Stream/Kualitas agar cocok dengan media baru dan tampilkan pemberitahuan terlokalisasi singkat.
 
-1. Fixture `repo.json -> pluginLists -> plugins.json` mempertahankan `iconUrl` entry yang benar sampai header; registration bernama sama di repo lain tidak tertukar.
-2. URL `%size%` dinormalisasi sebelum request, query lain tetap utuh, URL biasa tidak rusak, dan refresh metadata mengubah ikon walau versi bundle tetap.
-3. Ikon sukses ditampilkan; kosong/invalid/403/decode gagal memakai launcher MoviRo. Pergantian source dan aksi pengaturan tetap benar saat ikon gagal.
-4. Dua server dengan banyak varian menghasilkan tepat dua baris server; `detail.sources` dan kandidat tidak membuat duplikasi. Identitas mirror yang berbeda tidak keliru digabung.
-5. HLS track + kandidat dengan resolusi tumpang tindih tidak menghasilkan kualitas ganda; menu kualitas hanya server aktif, tidak memuat nama server, dan tidak mengarang resolusi. Auto/unknown serta codec/bahasa berbeda memiliki perilaku yang jujur.
-6. Memilih server/kualitas memutar target yang benar dan memperbarui state aktif, tanpa override manifest lama atau progres ter-reset.
-7. Resolve/load failure, video decoder failure, audio renderer failure, dan tidak ada audio setelah grace period berpindah ke server berbeda sesuai policy, dengan posisi/play intent terjaga.
-8. Mute, pause, focus loss, discovery audio belum selesai, external audio yang belum siap, mode yang valid tanpa audio/video, serta error subtitle tidak memicu perpindahan server palsu.
-9. Semua alternatif gagal, satu server saja, network global putus, error berulang, dan error bersamaan berakhir secara bounded tanpa loop, request ganda, atau loading abadi.
-10. Perubahan konten/episode, pemilihan manual selama fallback, callback lama, background/PiP sesuai arsitektur aktual, dan playback offline tidak tercampur; histori tidak tertimpa nol.
+### Timeout harus memberi kesempatan stream selesai dimuat
 
-Utamakan test state machine/model/selection untuk logika dan instrumentation/Compose test terfokus untuk menu, ikon, serta integrasi player bila tersedia. Jangan memakai pemeriksaan teks kode sebagai pengganti test perilaku, menghapus assertion, atau mengklaim fake player membuktikan decoder perangkat sudah bekerja.
+- Pengguna menegaskan timeout jangan terlalu singkat karena dapat membuat semua stream gagal sebelum siap. Audit seluruh batas waktu efektif: extractor/resolver, validasi HTTP/manifest, koneksi/read Media3, startup, discovery audio, dan budget fallback sesi. Timeout lapisan terluar tidak boleh memutus operasi lebih cepat dari kesempatan yang diberikan lapisan di dalamnya.
+- Untuk persiapan awal server, gunakan titik awal sekitar 60 detik per percobaan, dapat diperpanjang hingga sekitar 90 detik ketika ada kemajuan pemuatan yang nyata. Sesuaikan berdasarkan implementasi dan bukti pengujian; jangan memakai batas beberapa detik sebagai total waktu resolve, validasi, dan startup sekaligus. Timeout koneksi/read yang sudah sesuai tidak perlu semuanya disamakan menjadi 60/90 detik.
+- Bedakan kegagalan definitif seperti HTTP error fatal atau decoder error dari proses yang masih berjalan. Error definitif boleh segera ditangani; buffering awal yang masih menunjukkan kemajuan tidak boleh langsung memindahkan server. Kemajuan harus berasal dari sinyal pemuatan yang relevan, bukan timer yang terus direset tanpa batas.
+- Mulai penilaian audio setelah discovery/preparation cukup stabil dan external audio mendapat kesempatan dimuat. Jangan menjalankan countdown audio dari awal ekstraksi URL, menganggap daftar track sementara kosong sebagai kegagalan, atau menumpuk timer sehingga server selalu dilewati sebelum siap.
+- Budget sesi harus cukup untuk memberi kesempatan server alternatif setelah server pertama lambat; jangan memakai satu deadline pendek yang habis pada server pertama lalu menandai server lain gagal meskipun belum dicoba. Tetap batasi percobaan dan durasi total, serta jelaskan berapa kesempatan yang benar-benar diberikan.
+- Pengguna tetap dapat membatalkan loading atau memilih server lain secara manual saat menunggu. Pause/background tidak boleh keliru menghabiskan timer health startup aktif. Jangan mengatasi masalah dengan timeout tanpa batas, retry tanpa batas, atau menonaktifkan validasi.
+- Tambahkan test waktu virtual: server yang siap setelah 20–45 detik tetap berhasil tanpa fallback prematur; kemajuan yang sah mendapat perpanjangan terbatas; server yang benar-benar macet akhirnya timeout; error definitif segera ditangani; server alternatif tetap mendapat kesempatan. Laporkan nilai timeout aktual setiap lapisan yang diubah dan alasan pemilihannya.
 
-## 6. Verifikasi dan laporan
+## 5. Regression test dan verifikasi
 
-- String UI baru ada di `values/strings.xml` dan `values-in/strings.xml` dengan key identik. Gunakan token tema, aksesibilitas, target sentuh 48dp, dan layout yang tahan Bahasa Indonesia/text scaling.
-- Tambahkan catatan di `[Unreleased]` pada `CHANGELOG.md` untuk ikon registry, fallback server terbatas, dan pemisahan server/kualitas. Cache tetap melalui `TtlCache` + `SingleFlight`; jangan menambah cache map ad-hoc atau dependency berat tanpa kebutuhan.
-- Jalankan test relevan, lalu ketika perubahan stabil:
+Gunakan fixture deterministik dan coroutine test scheduler, bukan provider live:
+
+1. Dua server dengan banyak kandidat/kualitas menghasilkan tepat dua pilihan Stream, sesuai pengelompokan download.
+2. Memilih server membatasi kualitas hanya ke server itu; tidak ada label nama server atau kualitas ganda dari kandidat dan manifest.
+3. Kualitas kandidat URL terpisah dan kualitas track HLS/DASH sama-sama memilih media/track yang benar; resolusi tidak diketahui dan Auto ditangani tanpa klaim palsu.
+4. Kandidat server berbeda diarahkan ke resolver asal yang benar. Header/audio/subtitle tidak hilang dan helper download tetap mempertahankan perilaku existing.
+5. Pemilihan cepat A -> B, kualitas berubah, hasil resolve terlambat, serta kegagalan pemilihan tidak mencampur state atau tanda pilihan aktif.
+6. Posisi, play/pause intent, dan histori tetap benar saat ganti server/kualitas; override track manifest lama dibersihkan.
+7. Error playback memicu fallback bounded ke server lain; semua gagal berakhir dengan error; mute/loading awal tidak memicu perpindahan palsu.
+
+Tambahkan test perilaku model/ViewModel/resolver serta Compose terfokus bila infrastrukturnya tersedia. Jangan mengganti assertion dengan pemeriksaan teks kode. Tambahkan string baru di kedua locale, gunakan token tema, dan catat perubahan di `[Unreleased]` pada `CHANGELOG.md`.
+
+Jalankan test relevan lalu:
 
 ```sh
 ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-- Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Termux lokal tidak mempunyai Android SDK; laporkan blocker aktual. Pada runner CI, gunakan JDK/SDK yang tersedia dan jangan melewati build hanya karena catatan batas lingkungan lokal.
-- Build instrumentation bukan device run. Laporkan terpisah hasil unit test, build, instrumentation yang benar-benar dijalankan, serta smoke test perangkat jika tersedia. Registry/URL live dapat berubah; simpan fixture minimal untuk test dan jangan mengeksekusi DEX remote hanya untuk memeriksa ikon.
-- Akhiri dengan penyebab yang terbukti, perubahan utama, contoh menu server/kualitas sebelum-sesudah, policy fallback beserta budget/grace period yang dipilih, preservasi progres, dan hasil command aktual. Nyatakan batas deteksi audio/video serta keterbatasan SDK/perangkat/jaringan. Jangan menjanjikan semua server pasti bekerja atau tidak mungkin error.
+Jika wrapper tidak executable, gunakan `bash ./gradlew` dengan argumen sama. Di Termux tanpa Android SDK, laporkan blocker aktual; di CI gunakan tooling runner yang tersedia. Build instrumentation bukan eksekusi perangkat.
+
+Jika berjalan melalui GitHub Actions, baca instruksi CI repository dan tinggalkan perubahan di working tree tanpa commit, push, atau modifikasi workflow. Jangan mengedit `prompt.md` atau control marker workflow.
+
+Akhiri dengan akar masalah yang terbukti atau keterbatasan bukti error, helper download yang dipakai ulang, contoh menu hasil perbaikan, perilaku fallback, serta hasil test/build aktual. Jangan menyatakan player bebas error atau sudah diuji di perangkat bila belum dilakukan.
 
 <codex>
