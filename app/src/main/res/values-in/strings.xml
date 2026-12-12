@@ -322,6 +322,7 @@
     <string name="repo_add_failed">Repositori tidak dapat diverifikasi atau disimpan. Periksa URL lalu coba lagi.</string>
     <string name="repo_added">Repositori ditambahkan</string>
     <string name="repo_builtin">Bawaan</string>
+    <string name="repo_builtin_name">Moviro Extension by RockyRec</string>
     <string name="repo_remove">Hapus repositori</string>
     <string name="repo_remove_named">Hapus repositori %1$s</string>
     <string name="repo_remove_confirm">Hapus repositori ini?</string>
@@ -483,4 +484,11 @@
     <string name="settings_stop_playback">Hentikan pemutaran</string>
     <string name="error_extension_unsupported_build">Ekstensi ini tidak didukung oleh versi MoviRo ini.</string>
     <string name="app_name_debug">MoviRo Debug</string>
+    <string name="app_update_title">Pembaruan tersedia</string>
+    <string name="app_update_version">MoviRo %1$s sudah tersedia.</string>
+    <string name="app_update_changes">Catatan perubahan</string>
+    <string name="app_update_no_notes">Catatan perubahan belum tersedia.</string>
+    <string name="app_update_download">Buka halaman unduhan</string>
+    <string name="app_update_later">Nanti</string>
+    <string name="app_update_open_failed">Browser tidak bisa dibuka. Kunjungi moviro.vercel.app atau moviro.rikorec.my.id untuk mengunduh pembaruan.</string>
 </resources>

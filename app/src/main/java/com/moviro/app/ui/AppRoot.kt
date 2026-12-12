@@ -137,6 +137,7 @@ fun AppRoot() {
             )
         }
     })
+    AppUpdatePrompt(container.repository, allowDialog = sessions.active.collectAsStateWithLifecycle().value == null)
     val extensionsViewModel: ExtensionsViewModel = viewModel(
         factory = viewModelFactory { ExtensionsViewModel(container.repository) },
     )

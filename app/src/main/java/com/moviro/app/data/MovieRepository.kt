@@ -113,7 +113,10 @@ class MovieRepository(
     private val sourceSelection: SourceSelection? = null,
     catalogDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val downloadStore: () -> OfflineDownloads? = { null },
+    private val appUpdates: AppUpdates? = null,
 ) {
+    suspend fun checkAppUpdate(): AppUpdate? = appUpdates?.check()
+
     private val onlineSubtitles = subtitleHttp?.let(::OnlineSubtitles)
 
     internal suspend fun searchSubtitles(slug: String, query: OnlineSubtitleQuery): List<SubtitleSearchHit> = subtitleNetworkOperation {

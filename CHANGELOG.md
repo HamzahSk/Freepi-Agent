@@ -22,7 +22,18 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Added
+
+- Pengecekan pembaruan aplikasi saat aktif, maksimal sekali setiap 24 jam
+  termasuk percobaan gagal, dengan popup versi terbaru dan catatan perubahan.
+  Tombol unduh membuka website resmi; endpoint informasi rilis memakai cache CDN
+  dan domain cadangan bila domain utama tidak tersedia.
+
 ### Changed
+
+- Repositori ekstensi bawaan ditampilkan sebagai “Moviro Extension by RockyRec”;
+  nama asli dan URL repositori disembunyikan pada daftar, halaman ekstensi,
+  label aksesibilitas sinkronisasi, dan keterangan konflik sumber.
 
 - Situs menampilkan APK debug dengan warna merah pada baris terakhir pilihan
   APK, serta memperbarui URL aset agar perubahan tampilan segera dimuat.

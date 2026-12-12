@@ -1,6 +1,6 @@
 # MoviRo — situs perkenalan
 
-Halaman statis untuk memperkenalkan aplikasi **MoviRo**: fitur, keunggulan,
+Website untuk memperkenalkan aplikasi **MoviRo**: fitur, keunggulan,
 batasan, cara pasang, FAQ, serta riwayat versi, catatan perubahan, dan seluruh
 varian APK yang tersedia dari GitHub Releases.
 
@@ -11,12 +11,15 @@ moviro-website/
 │   ├── app.js          # daftar rilis + changelog + semua APK + bahasa ID/EN
 │   ├── styles.css      # semua gaya (tanpa framework, tanpa font eksternal)
 │   └── icon.png        # ikon aplikasi
+├── api/latest.js      # fungsi Vercel: metadata pembaruan aplikasi + cache CDN
 ├── vercel.json         # cleanUrls + header keamanan/cache
 ├── tests/releases.test.mjs # regression test tanpa dependensi tambahan
 └── README.md
 ```
 
-Tidak ada `package.json`, `node_modules`, dependensi runtime, atau build step.
+Tidak ada dependensi pihak ketiga atau build step. Halaman utama tetap statis;
+`api/latest.js` memakai runtime Node.js Vercel dan fetch bawaan untuk pengecekan
+pembaruan aplikasi.
 
 ## Menjalankan lokal
 
@@ -27,7 +30,8 @@ python3 -m http.server 8080
 # lalu buka http://localhost:8080
 ```
 
-Server lokal ini tidak menerapkan `cleanUrls` atau header dari `vercel.json`.
+Server lokal ini tidak menjalankan `/api/latest`, `cleanUrls`, atau header dari
+`vercel.json`. Gunakan Vercel untuk menguji endpoint fungsi.
 
 ## Deploy ke Vercel
 
@@ -121,3 +125,30 @@ rate limit; error ditampilkan tanpa menebak versi atau mengalihkan ke repositori
 - Klaim yang tidak benar: tidak ada jumlah judul, rating, atau testimoni
   karangan; bagian "Batasan" menampilkan keterbatasan nyata aplikasi.
 - Analytics, cookie pihak ketiga, atau skrip eksternal apa pun.
+
+## Pengecekan pembaruan dalam aplikasi
+
+`GET /api/latest` menyediakan `{ version, versionCode, notes }` dari rilis
+stabil terbaru GitHub, hanya bila ada APK publik yang telah diunggah.
+Prarilis, draft, APK debug saja, dan metadata versi tidak valid tidak memicu
+pembaruan. Catatan perubahan berasal dari body rilis; metadata unduhan/build
+dibuang dan teks dibatasi 24.000 karakter.
+
+Respons sukses di-cache CDN selama satu jam (stale-while-revalidate satu hari),
+dan respons gagal selama satu menit. Kedua domain resmi harus menunjuk ke
+deployment Vercel yang memuat fungsi ini. Tidak ada token GitHub yang diperlukan.
+
+Aplikasi mengecek saat aktif, maksimal satu siklus per 24 jam. Timestamp
+percobaan disimpan sebelum request sehingga restart, rotasi layar, dan kegagalan
+tidak menyebabkan pengecekan berulang. Domain cadangan hanya dicoba jika domain
+utama gagal (maksimal dua request per siklus). Popup menampilkan versi dan
+catatan perubahan; tombol unduh membuka halaman rilis website. Popup ditunda
+selama sesi pemutaran masih aktif. Tidak ada alarm atau pengecekan latar belakang
+saat aplikasi ditutup.
+
+Perubahan aplikasi dan website perlu dirilis/deploy sebelum fitur tersedia
+bagi pengguna. Jalankan pengujian website dengan:
+
+```sh
+node --test moviro-website/tests/*.test.mjs
+```

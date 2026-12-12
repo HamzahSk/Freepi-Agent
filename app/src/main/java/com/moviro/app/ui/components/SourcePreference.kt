@@ -41,6 +41,7 @@ internal fun SourcePreference(
     onRemove: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onSelect: () -> Unit,
+    conflictOrigin: String? = source.conflictOrigin,
 ) {
     val colors = MaterialTheme.colorScheme
     val statusLabel = when (status) {
@@ -70,7 +71,7 @@ internal fun SourcePreference(
             }
             if (source.updateAvailable) Text(stringResource(R.string.bundle_update_available), color = colors.primary)
             if (!source.available) {
-                val origin = source.conflictOrigin
+                val origin = conflictOrigin
                 Text(if (origin == null) stringResource(R.string.repo_source_unavailable)
                 else stringResource(R.string.repo_source_conflict, origin), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
             } else {

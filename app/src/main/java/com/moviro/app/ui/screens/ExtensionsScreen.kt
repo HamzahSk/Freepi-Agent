@@ -204,13 +204,14 @@ fun ExtensionsScreen(
 private fun RepositoryRow(snapshot: CsRepositorySnapshot, syncing: Boolean, canEdit: Boolean,
     onOpen: () -> Unit, onSync: () -> Unit, onRemove: () -> Unit) {
     val (repository, plugins) = snapshot
+    val title = if (repository.builtIn) stringResource(R.string.repo_builtin_name) else snapshot.title
     val colors = MaterialTheme.colorScheme
     Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = stringResource(R.string.repo_open_sources), onClick = onOpen)
                 .padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(snapshot.title, style = MaterialTheme.typography.titleMedium)
-                if (repository.displayAddress != snapshot.title) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (!repository.builtIn && repository.displayAddress != title) {
                     Text(repository.displayAddress, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Text(stringResource(R.string.repo_plugin_count, plugins.orEmpty().size), style = MaterialTheme.typography.bodyMedium)
@@ -219,7 +220,7 @@ private fun RepositoryRow(snapshot: CsRepositorySnapshot, syncing: Boolean, canE
             }
             Column(Modifier.padding(Space.xs)) {
                 IconButton(onClick = onSync, enabled = canEdit, modifier = Modifier.size(Space.target)) {
-                    Icon(Icons.Filled.CloudSync, stringResource(R.string.repo_sync_named, repository.displayAddress))
+                    Icon(Icons.Filled.CloudSync, stringResource(R.string.repo_sync_named, if (repository.builtIn) title else repository.displayAddress))
                 }
                 if (!repository.builtIn) IconButton(onClick = onRemove, enabled = canEdit, modifier = Modifier.size(Space.target)) {
                     Icon(Icons.Outlined.Delete, stringResource(R.string.repo_remove_named, repository.displayAddress))

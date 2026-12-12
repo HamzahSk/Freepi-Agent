@@ -78,7 +78,9 @@ internal fun RepositorySourcesScreen(
             item(key = "heading") {
                 val repo = snapshot?.repository
                 Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    PageHeading(snapshot?.title ?: stringResource(R.string.extensions_sources_title), repo?.displayAddress.orEmpty(),
+                    val title = if (repo?.builtIn == true) stringResource(R.string.repo_builtin_name)
+                    else snapshot?.title ?: stringResource(R.string.extensions_sources_title)
+                    PageHeading(title, repo?.takeUnless { it.builtIn }?.displayAddress.orEmpty(),
                         Icons.Filled.Extension, onBack = onBack)
                     if (snapshot == null) Text(stringResource(if (state.catalog.initialized) R.string.repo_missing else R.string.repo_sync_pending))
                     else {
@@ -104,6 +106,8 @@ internal fun RepositorySourcesScreen(
                     editable = !state.busy,
                     working = state.workingSource == source.key,
                     error = state.sourceError?.takeIf { it.first == source.key }?.second,
+                    conflictOrigin = if (state.repositories.any { it.repository.builtIn && it.repository.displayAddress == source.conflictOrigin })
+                        stringResource(R.string.repo_builtin_name) else source.conflictOrigin,
                     onInstall = { onInstall(source) },
                     onRemove = { removeKey = source.key },
                     onToggle = { onToggle(source, it) },

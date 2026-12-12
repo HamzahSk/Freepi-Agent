@@ -322,6 +322,7 @@
     <string name="repo_add_failed">Could not verify or save this repository. Check the URL and try again.</string>
     <string name="repo_added">Repository added</string>
     <string name="repo_builtin">Built-in</string>
+    <string name="repo_builtin_name">Moviro Extension by RockyRec</string>
     <string name="repo_remove">Remove repository</string>
     <string name="repo_remove_named">Remove repository %1$s</string>
     <string name="repo_remove_confirm">Remove this repository?</string>
@@ -483,4 +484,11 @@
     <string name="settings_stop_playback">Stop playback</string>
     <string name="error_extension_unsupported_build">This extension is not supported by this version of MoviRo.</string>
     <string name="app_name_debug">MoviRo Debug</string>
+    <string name="app_update_title">Update available</string>
+    <string name="app_update_version">MoviRo %1$s is available.</string>
+    <string name="app_update_changes">What’s new</string>
+    <string name="app_update_no_notes">Release notes are not available yet.</string>
+    <string name="app_update_download">Open download page</string>
+    <string name="app_update_later">Later</string>
+    <string name="app_update_open_failed">Could not open the browser. Visit moviro.vercel.app or moviro.rikorec.my.id to download the update.</string>
 </resources>

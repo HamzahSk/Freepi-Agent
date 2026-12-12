@@ -95,6 +95,7 @@ class AppContainer(application: Application) {
             sourceSelection = sourceSelection,
             pluginRuntime = pluginRuntime,
             subtitleHttp = http,
+            appUpdates = com.moviro.app.data.AppUpdates(application, http, BuildConfig.VERSION_CODE),
             imageCacheRevision = imageCache.revisions,
             hasNetwork = ::hasNetwork,
             findDownloadChoices = { com.moviro.app.data.download.downloadChoices(http, it) },
