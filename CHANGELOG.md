@@ -22,24 +22,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
-### Added
-
-- Pengecekan pembaruan aplikasi saat aktif, maksimal sekali setiap 24 jam
-  termasuk percobaan gagal, dengan popup versi terbaru dan catatan perubahan.
-  Tombol unduh membuka website resmi; endpoint informasi rilis memakai cache CDN
-  dan domain cadangan bila domain utama tidak tersedia.
-
-### Changed
-
-- Repositori ekstensi bawaan ditampilkan sebagai “Moviro Extension by RockyRec”;
-  nama asli dan URL repositori disembunyikan pada daftar, halaman ekstensi,
-  label aksesibilitas sinkronisasi, dan keterangan konflik sumber.
-
-- Situs menampilkan APK debug dengan warna merah pada baris terakhir pilihan
-  APK, serta memperbarui URL aset agar perubahan tampilan segera dimuat.
-
-- Situs menandai APK Universal stabil terbaru sebagai rekomendasi dengan warna
-  berbeda, serta menjelaskan kecocokan ARM64 untuk perangkat Android modern.
+Belum ada perubahan.
 
 ## [3.21.0] - 2026-12-12
 
@@ -86,6 +69,20 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
   yang berhasil dipasang dapat dipakai lagi tanpa internet.
 
 ### Changed
+
+- Pengecekan pembaruan aplikasi saat aktif, maksimal sekali setiap 24 jam
+  termasuk percobaan gagal, dengan popup versi terbaru dan catatan perubahan.
+  Tombol unduh membuka website resmi; endpoint informasi rilis memakai cache CDN
+  dan domain cadangan bila domain utama tidak tersedia.
+
+- Repositori ekstensi bawaan ditampilkan sebagai “Moviro Extension by RockyRec”;
+  nama asli dan URL repositori disembunyikan pada daftar, halaman ekstensi,
+  label aksesibilitas sinkronisasi, dan keterangan konflik sumber.
+
+- Situs menampilkan APK debug dengan warna merah pada baris terakhir pilihan
+  APK, memperbarui URL aset agar perubahan tampilan segera dimuat, serta
+  menandai APK Universal stabil terbaru sebagai rekomendasi dan menjelaskan
+  kecocokan ARM64 untuk perangkat Android modern.
 
 - Unduhan baru disimpan di `Download/moviro/Judul - Sumber/` atau, untuk
   serial, `Download/moviro/Judul Seri - Sumber/Season 02 Episode 05/`.
