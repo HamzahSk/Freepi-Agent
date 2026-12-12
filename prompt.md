@@ -75,4 +75,5 @@ Pengguna juga meminta mini-player dalam aplikasi diperbesar sekitar 1,30× serta
 
 Kriteria selesai: navigasi tab terasa langsung dan state tetap terjaga, mini-player sekitar 1,30× dengan batas layout yang benar, serta PiP otomatis mengikuti pengaturan pemutaran latar belakang dan status video. Tidak ada jeda buatan baru atau regresi sesi player; perubahan tetap terarah serta mudah ditinjau.
 
+
 <codex>

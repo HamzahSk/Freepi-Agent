@@ -287,7 +287,7 @@ jobs:
           mkdir -p "$CODEX_HOME"
 
           cat > "$CODEX_HOME/config.toml" <<'EOF'
-          model = "gpt-6.2-sol"
+          model = "gpt-6.1-sol"
           model_reasoning_effort = "medium"
           model_provider = "agentrouter"
 
