@@ -31,6 +31,22 @@ class MiniPlayerBoundsTest {
         assertEquals(IntOffset(173, 255), MiniPlayerBounds(landscape, popup).position(position))
     }
 
+    @Test fun enlargedVideoFitsSmallLandscapeAndSplitWindowAfterResize() {
+        val portrait = miniPlayerSafeArea(IntSize(320, 640), IntRect(0, 24, 0, 24), 96, 8)
+        val landscape = miniPlayerSafeArea(IntSize(640, 240), IntRect(24, 0, 24, 24), 96, 8)
+        val split = miniPlayerSafeArea(IntSize(220, 300), IntRect(0, 24, 0, 24), 96, 8)
+        assertEquals(234, miniPlayerVideoWidth(portrait, 234, 8))
+        listOf(portrait, landscape, split).forEach { area ->
+            val width = miniPlayerVideoWidth(area, 234, 8)
+            val size = IntSize(width + 16, (width / (16f / 9f)).toInt() + 16)
+            val bounds = MiniPlayerBounds(area, size)
+            val position = bounds.position(bounds.drag(Offset(0.9f, 0.8f), Offset(900f, 900f)))
+            org.junit.Assert.assertTrue(position.x >= area.left && position.y >= area.top)
+            org.junit.Assert.assertTrue(position.x + size.width <= area.right)
+            org.junit.Assert.assertTrue(position.y + size.height <= area.bottom)
+        }
+    }
+
     @Test fun shrinksOnlyToFitWidthOrHeightAndHandlesNoRoom() {
         assertEquals(180, miniPlayerVideoWidth(IntRect(0, 0, 400, 800), 180, 8))
         assertEquals(124, miniPlayerVideoWidth(IntRect(0, 0, 140, 800), 180, 8))

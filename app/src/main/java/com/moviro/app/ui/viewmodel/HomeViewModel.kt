@@ -54,7 +54,7 @@ class HomeViewModel internal constructor(
         DiagnosticLog.record(DiagnosticArea.WATCH_PROGRESS, error)
         _state.value = _state.value.copy(progressUnavailable = true)
         emit(emptyList())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private data class Request(val source: String, val revision: Int)
     private fun ExtensionCatalogState.request() = Request(selectedSource, catalogRevision)

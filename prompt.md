@@ -1,79 +1,69 @@
-# Perbaiki navigasi, ukuran mini-player, dan PiP otomatis MoviRo
+# Dukung videoPreview opsional dan audit pagination pencarian MoviRo
 
-Baca dan patuhi `AGENTS.md` serta `.github/skills/freepi-ci-workflow/SKILL.md`. Tugas ini dijalankan oleh Codex melalui GitHub Actions, bukan di workspace Termux. Implementasikan perbaikan terarah agar perpindahan tab dan halaman terasa instan, stabil, dan nyaman dilihat. Jangan hanya memberi saran atau laporan audit. Lanjutkan implementasi dan verifikasi tanpa meminta konfirmasi untuk langkah rutin dalam cakupan tugas ini.
+Baca dan patuhi `AGENTS.md` serta `.github/skills/freepi-ci-workflow/SKILL.md`. Implementasikan perubahan sampai selesai, bukan sekadar audit atau saran. Tugas ini dijalankan Codex melalui GitHub Actions. Pertahankan perubahan pengguna dan lanjutkan langkah rutin dalam cakupan tugas tanpa meminta konfirmasi.
 
-## Keluhan pengguna
+## Tujuan
 
-Saat mengetuk tab atau membuka halaman, aplikasi terasa memiliki jeda dan perpindahannya kurang nyaman di mata. Targetnya: respons visual segera, tanpa fade panjang, kedipan, halaman kosong sesaat, atau gerakan berlebihan. Pertahankan desain dan identitas visual yang sudah ada.
+Sesuaikan aplikasi agar mendukung metadata opsional `videoPreview` pada kartu beranda, pencarian, dan rekomendasi. Jika URL preview tersedia dan dapat diputar, gunakan untuk preview video. Jika tidak ada/null, kosong, tidak didukung, atau gagal dimuat, tetap tampilkan thumbnail. Pertahankan seluruh metadata lama.
 
-Pengguna juga meminta mini-player dalam aplikasi diperbesar sekitar 1,30× serta PiP sistem otomatis saat meninggalkan aplikasi apabila pengaturan pemutaran latar belakang diaktifkan. Ketiga perubahan ini termasuk cakupan implementasi.
+Cek pagination pencarian. Jika belum lengkap, tambahkan request `query + page` dan respons bermakna `items`, `page`, `hasNext` sesuai kontrak API/provider aktual. Muat halaman berikutnya saat scroll, cegah request/item duplikat, reset saat query berubah, dan berhenti ketika `hasNext = false`. Pertahankan kompatibilitas provider lama.
 
-## Petunjuk awal yang perlu diverifikasi
+## Audit kontrak dan kode aktual
 
-- `ui/PlaybackHost.kt`: `NavHost` belum mengatur transisi umum secara eksplisit, sehingga memakai transisi bawaan Navigation Compose. Route player sudah memakai `EnterTransition.None` dan `ExitTransition.None`. Ini kandidat penyebab kesan lambat, bukan bukti adanya main-thread blocking.
-- `ui/AppRoot.kt`: `MainNavigation` langsung memanggil `navigateTab`, yang memakai `saveState`, `restoreState`, dan `launchSingleTop`.
-- `HomeViewModel`, `DetailViewModel`, dan `LibraryViewModel`: periksa pemulihan state serta pemuatan data ketika masuk atau kembali ke halaman.
-- `HomeScreen`, `LibraryScreen`, dan `DownloadsScreen`: periksa placeholder awal, pemulihan posisi scroll, komposisi ulang, dan pekerjaan yang mungkin berjalan di thread UI.
+- Telusuri dependency CloudStream, model upstream, mapper, cache, repository, ViewModel, UI kartu, dan tes yang benar-benar dipakai. MoviRo adalah frontend ekstensi, bukan scraper. Jangan mengasumsikan ada backend REST atau membuat endpoint JSON baru.
+- Verifikasi apakah upstream menyediakan `videoPreview`, bentuk datanya, URL media langsung, dan header yang menyertainya. Trailer/embed bukan otomatis URL video. Jangan mengarang field upstream, memakai reflection spekulatif, atau mengubah ABI DEX untuk memaksa ekstensi menyediakan metadata.
+- Jika upstream belum mengekspos preview, siapkan field opsional dan dukungan UI host yang dapat diuji, pertahankan fallback, dan laporkan batas integrasi yang memerlukan dukungan upstream/ekstensi. Jangan menjanjikan preview pada provider tanpa metadata tersebut.
+- Petunjuk awal: `data/model/Models.kt` memiliki `MovieCard` tanpa preview dan `ListPage(items, page, totalPages, nextPageUrl)` dengan `hasMore`. Mapper `CsCatalogDataSource.card()` dipakai bersama untuk kartu katalog, termasuk rekomendasi. Verifikasi terhadap checkout terbaru.
+- Pagination sudah ada sebagian: `CsCatalogDataSource.search()` memulai halaman 1; `searchPage()` dan `list()` memakai `api.search(query, page)` serta `response.hasNext`. Route lanjutan membawa query dan halaman per provider. `SearchViewModel.loadMore()` memakai route dan deduplikasi slug. Audit dan lengkapi, jangan menggantinya tanpa kebutuhan konkret.
+- Periksa khusus `searchPage()` yang saat prompt ini ditulis mengembalikan `page = 1` dan `totalPages = 1/2` bahkan untuk kelanjutan. Perbaiki semantik halaman bila diperlukan tanpa merusak cursor masing-masing provider atau mengarang jumlah halaman yang tidak diketahui.
 
-## Perubahan yang diinginkan
+## Dukungan videoPreview
 
-1. Jadikan pergantian tab navigasi bawah langsung, tanpa animasi fade atau slide antar-tab. Pertahankan feedback sentuhan dan indikator tab aktif yang jelas.
-2. Untuk halaman lain, utamakan transisi tanpa animasi atau animasi singkat dan lembut jika memang diperlukan. Jangan menambahkan zoom, parallax, fade panjang, atau gerakan besar. Perhatikan juga navigasi Back dan preferensi animasi sistem.
-3. Pastikan halaman tujuan dapat tampil tanpa menunggu permintaan jaringan selesai. Bedakan kecepatan navigasi dari kecepatan pemuatan konten ekstensi; jangan menjanjikan data jaringan instan.
-4. Pertahankan konten yang masih valid saat kembali ke tab. Hindari pengosongan konten, tampilan kosong palsu sebelum data lokal tersedia, dan reload yang tidak diperlukan. Gunakan state serta cache yang sudah ada; jangan menampilkan data dari sumber yang salah atau data yang sudah dihapus.
-5. Pertahankan posisi scroll, state tab, dan perilaku Back yang benar. Ketukan tab aktif berulang tidak boleh menumpuk destination. Hindari navigasi ganda saat diketuk cepat.
-6. Jika menemukan pekerjaan berat di thread utama, pindahkan pekerjaan tersebut sesuai pola proyek. Jangan menyimpulkan terjadi blocking hanya karena ada coroutine atau loading indicator. Hindari optimasi spekulatif dan perubahan data layer besar tanpa bukti.
-7. Jaga player, mini-player, fullscreen, PiP, serta area konten di atas bottom bar tetap benar. Jangan sampai peralihan menimbulkan lompatan layout atau kilatan latar kosong.
+1. Tambahkan metadata `videoPreview` opsional dengan default kompatibel mengikuti kontrak aktual. Model, cache, dan pemanggil lama tanpa field ini tetap bekerja. Pertahankan poster, posterHeaders, slug/identitas, judul, rating, kualitas, durasi, genre, tahun, dan field lama lainnya.
+2. Teruskan metadata melalui jalur provider → datasource → repository/cache → state → komponen kartu beranda, pencarian, dan rekomendasi/detail. Periksa mapping ulang/copy agar metadata tidak hilang. Jangan menambah request detail per kartu hanya untuk memperoleh preview.
+3. Tampilkan thumbnail selama persiapan sampai frame video pertama siap. URL kosong/invalid, format tidak didukung, timeout, atau kegagalan jaringan/pemutaran harus kembali ke thumbnail tanpa area kosong, spinner selamanya, atau retry tanpa batas. Provider tanpa preview tetap memiliki perilaku lama.
+4. Interaksi preview adalah tekan dan tahan kartu (press-and-hold): awalnya kartu menampilkan thumbnail; setelah long-press dikenali dan selama jari masih menekan kartu, ganti area thumbnail dengan video bergerak tanpa suara, seperti GIF. Putar berulang selama ditahan. Berlaku konsisten pada kartu beranda, hasil pencarian, dan rekomendasi di halaman detail jika metadata preview tersedia. Jangan memulai preview hanya karena kartu terlihat atau tersentuh singkat.
+   Saat jari dilepas atau gesture dibatalkan, hentikan preview dan kembalikan thumbnail. Long-press yang memicu preview tidak boleh sekaligus membuka detail ketika dilepas; ketukan singkat tetap membuka detail. Gerakan untuk scroll harus membatalkan penekanan/preview tanpa menghambat scroll. Kartu tanpa preview atau yang gagal memuat tetap menampilkan thumbnail. Pertahankan aksi long-press lama jika ada melalui penyesuaian interaksi yang jelas, tanpa menjalankan dua aksi sekaligus.
+   Batasi satu preview aktif, gunakan mute, dan hentikan/release saat penekanan berakhir, kartu keluar viewport, navigasi berubah, atau aplikasi tidak aktif. Jika frame pertama baru siap setelah jari dilepas, jangan tampilkan video. Jangan membuat player aktif untuk setiap kartu di grid.
+5. Gunakan Media3 dan pola lifecycle yang tersedia. Preview tidak boleh mengambil alih player utama, audio focus, history, mini-player, background service, atau PiP. Pertahankan klik kartu menuju detail dan aksesibilitas.
+6. URL dan metadata tetap opaque. Gunakan header preview hanya jika kontrak menyediakannya; jangan berasumsi posterHeaders berlaku untuk video. Jangan menambah parsing situs atau bypass TLS. Pertahankan propagasi cancellation coroutine.
 
-## Mini-player sekitar 1,30×
+## Pagination pencarian
 
-- Periksa `ui/player/MiniPlayerPopup.kt` dan token ukuran terkait. Perbesar lebar dan tinggi mini-player dalam aplikasi sekitar 30% dari ukuran saat ini, dengan rasio aspek video tetap. Faktor 1,30 berlaku pada dimensi, bukan hanya luas. Ukuran jendela PiP sistem tetap dikelola Android.
-- Sesuaikan ukuran layout dan batas drag yang sebenarnya; jangan hanya memakai transform visual yang membuat area sentuh tidak cocok. Pertahankan tombol yang terbaca, touch target minimum, drag, posisi tersimpan, dan aksi tutup/detail/fullscreen.
-- Batasi ukuran terhadap ruang yang tersedia agar tetap muat di layar kecil, landscape, split-screen, dan saat skala teks besar. Hindari system inset serta bottom bar; clamp ulang posisi ketika ukuran layar atau orientasi berubah.
-
-## PiP otomatis mengikuti pemutaran latar belakang
-
-- Audit `ui/player/PlayerPip.kt`, `PlaybackLifecycle` di `ui/components/VideoSurface.kt`, Activity aplikasi, `PlaybackHost`, `PlayerViewModel`, dan preferensi `backgroundPlayback`. Gunakan lifecycle dan sesi player yang sudah ada; jangan membuat player atau sesi pemutaran kedua.
-- Jika `backgroundPlayback` aktif dan video sedang diputar, masuk PiP otomatis saat pengguna meninggalkan aplikasi melalui Home atau berpindah ke aplikasi lain. Berlaku untuk pemutaran dari fullscreen, halaman inline, dan mini-player dalam aplikasi. Navigasi antarhalaman di dalam aplikasi tidak boleh memicu PiP.
-- Jika pengaturan tersebut nonaktif, jangan otomatis masuk PiP. Jangan otomatis masuk PiP saat tidak ada video aktif, pemutaran dijeda pengguna, video selesai, sesi ditutup, atau Activity sedang ditutup secara eksplisit. Pertahankan aksi PiP manual yang sudah ada sesuai dukungan perangkat.
-- Hormati dukungan versi Android, fitur/izin PiP perangkat, dan lifecycle Activity. Gunakan auto-enter Android 12+ bila sesuai; untuk Android 8–11 gunakan callback meninggalkan Activity yang tepat. Android 7 tidak mendukung PiP Activity ini: tetap gunakan perilaku latar belakang yang valid tanpa crash.
-- Hindari benturan antara auto-enter, callback pause/stop, dan service pemutaran latar belakang. Masuk PiP tidak boleh membuat video terjeda sesaat, audio ganda, sesi terlepas, atau UI mini-player ikut tampil di dalam PiP. Kembali dari PiP harus memulihkan presentasi dan kontrol secara benar.
-- Saat PiP tidak tersedia atau ditolak sistem, pertahankan perilaku background playback yang sudah benar. Jangan memaksa membuka pengaturan sistem atau terus mengulang permintaan PiP.
-- Perbarui penjelasan pengaturan pada kedua locale bila diperlukan agar hubungan pemutaran latar belakang dan PiP otomatis jelas. Jangan menambah toggle baru tanpa kebutuhan konkret.
+1. Cocokkan request dan respons dengan `MainAPI` aktual beserta adapter provider lama. Provider yang hanya mendukung pencarian satu halaman tetap bekerja dan tidak dipanggil berulang menggunakan halaman semu.
+2. Representasikan makna `items`, `page`, `hasNext` secara konsisten di host. Boleh mempertahankan `ListPage`, `hasMore`, dan route opaque jika adaptasinya benar; tidak wajib mengganti nama field internal. Jika menambah parameter halaman, pertahankan pemanggil lama melalui default/adaptor yang benar. Jangan mengubah ABI upstream hanya untuk menyamakan nama field.
+3. Kirim query yang sama dan halaman berikutnya pada provider yang mendukung pagination. Hormati `hasNext` aktual dan cursor/halaman per provider ketika satu ekstensi mendaftarkan beberapa provider. Jangan meminta halaman berikutnya dari provider yang sudah selesai.
+4. Hubungkan pemuatan lanjutan ke scroll mendekati akhir daftar. Cegah request bersamaan atau berulang untuk query, sumber, dan halaman yang sama akibat scroll/recomposition. Jangan loadMore selama pencarian awal berjalan atau setelah kelanjutan habis.
+5. Deduplikasi halaman pertama dan gabungan halaman memakai identitas stabil yang menyertakan sumber/provider, bukan judul. Pertahankan urutan hasil, videoPreview, dan metadata lainnya.
+6. Saat query/konteks sumber berubah, batalkan request lama dan reset items, page/cursor, hasNext, loading, serta error. Tolak respons lama yang terlambat meskipun provider mengabaikan cancellation. Pertahankan debounce dan lifecycle yang sudah benar.
+7. Jika halaman lanjutan gagal, pertahankan hasil sebelumnya dan sediakan retry terkontrol pada halaman yang sama. Jangan memajukan cursor sebelum sukses atau membuat scroll memicu loop retry. Setelah hasNext=false, hentikan request lanjutan.
+8. Tangani halaman kosong, hasil berulang, respons null, cursor berulang, dan kegagalan parsial beberapa provider sesuai kontrak aktual. Jangan menyimpulkan hasNext hanya dari panjang items. Perlindungan provider bermasalah harus terbatas tanpa menghilangkan kelanjutan valid secara sembarang.
+9. Pertahankan mode pencarian global dan dua timeout `90_000L` di `data/GlobalSearch.kt`. Jangan memaksakan pagination pada mode dengan kontrak berbeda atau memperluas klaim menjadi pencarian seluruh sumber.
+10. Gunakan `TtlCache` + `SingleFlight`; key cache/request harus mencakup query, konteks sumber/provider, serta halaman/cursor yang relevan. Jangan menambah cache ad-hoc yang mencampur hasil antar-query.
 
 ## Batasan
 
-- Fokus pada respons navigasi, kestabilan tampilan, ukuran mini-player, dan PiP otomatis sesuai pengaturan latar belakang; tidak perlu mendesain ulang aplikasi.
-- Pertahankan dua timeout pencarian global yang sudah diubah menjadi `90_000L` di `data/GlobalSearch.kt`.
-- Jangan mengubah logika provider, integritas ekstensi, format identitas, jalur unduhan, atau menambahkan dependency berat.
-- Gunakan token tema yang ada. Jika perlu string baru, tambahkan pada kedua locale.
-- Jangan mengedit `prompt.md` atau marker kontrol workflow.
-- Build dan tes di runner GitHub Actions diizinkan dan wajib untuk memverifikasi patch. Periksa JDK 17 serta Android SDK 36 yang tersedia di runner; jangan memakai keterbatasan SDK workspace Termux sebagai alasan melewati verifikasi CI.
-- Jangan melakukan commit atau push manual; serahkan pengumpulan dan publikasi perubahan kepada mekanisme workflow yang sudah ada. Jangan membuat tag, mengubah versi, atau menerbitkan release.
+- UI mengakses data melalui `MovieRepository`; hanya `CsCatalogDataSource` menjadi implementasi sumber katalog.
+- Pertahankan ABI upstream, format persisted `CsIdentity`, integritas ekstensi, dan jalur download. Hindari migrasi database yang tidak diperlukan.
+- Gunakan token tema serta dependency yang tersedia. String baru wajib ditambahkan pada kedua locale dengan key identik; pertahankan touch target dan dukungan skala teks.
+- Tambahkan catatan perubahan user-visible pada `[Unreleased]` di `CHANGELOG.md`.
+- Selama pelaksanaan tugas ini, jangan mengedit `prompt.md`, marker kontrol, workflow, versi, tag, atau release. Jangan commit/push manual; mekanisme workflow mengumpulkan perubahan.
 
-## Pelaksanaan di GitHub Actions
+## Verifikasi dan pelaporan
 
-1. Baca status Git dan kode aktual terlebih dahulu. Pertahankan perubahan pengguna dan jangan reset checkout. Petunjuk awal di atas perlu dicocokkan dengan implementasi terbaru.
-2. Kerjakan patch sampai selesai, tinjau dampaknya, lalu jalankan satu rangkaian verifikasi setelah patch siap:
+- Tambahkan/sempurnakan regression test untuk preview tersedia/tidak ada/null, preservasi metadata lama, mapping beranda/pencarian/rekomendasi, dan fallback gagal. Uji tekan-tahan memulai preview, pelepasan/cancel mengembalikan thumbnail, long-press tidak membuka detail, tap singkat tetap membuka detail, scroll membatalkan preview, serta frame terlambat tidak tampil setelah dilepas. Verifikasi pada ketiga lokasi kartu. Uji lifecycle/rendering jika fasilitas tersedia; tes model saja tidak membuktikan video tampil atau player dilepas.
+- Uji query dan halaman yang dikirim, penggabungan hasil, deduplikasi, request serentak, hasNext=false, retry halaman gagal, reset query/sumber, respons lama, kegagalan parsial provider, dan provider legacy satu halaman. Gunakan fake/fixture sesuai kontrak nyata tanpa melonggarkan assertion lama.
+- Periksa diff dan whitespace. Di runner GitHub Actions, pastikan JDK 17 dan Android SDK 36 tersedia, lalu jalankan satu rangkaian setelah patch siap:
 
-   ```sh
-   bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
-   ```
+  ```sh
+  bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
+  ```
 
-3. Jika gagal, periksa penyebab sebenarnya. Perbaiki kegagalan yang disebabkan patch dan ulangi hanya pemeriksaan yang perlu. Jangan melemahkan assertion, melewati validasi, atau menyembunyikan kegagalan. Laporkan kegagalan lingkungan atau masalah di luar cakupan dengan bukti.
-4. Periksa perangkat/emulator yang benar-benar tersedia. Jika tersedia, jalankan instrumentation navigasi yang relevan. Jika tidak tersedia, tetap bangun APK instrumentation dan jelaskan bahwa pengujian UI perangkat belum dijalankan. Jangan menambahkan setup emulator berat atau mengubah workflow hanya untuk tugas ini.
-5. Biarkan job build APK lanjutan pada workflow menangani build release/artifact ketika `build_apk` diaktifkan. Jangan menggandakan build release di sesi agent tanpa kebutuhan konkret. Jangan memasukkan APK, build output, file SDK, atau rahasia ke perubahan source.
+- Jika gagal, periksa penyebab sebenarnya, perbaiki kegagalan akibat patch, lalu ulangi hanya pemeriksaan yang diperlukan. Jangan menghapus/skip tes untuk menyembunyikan kegagalan. Laporkan blocker dengan bukti; keterbatasan SDK Termux bukan alasan melewati build di runner CI.
+- Jika device/emulator tersedia, jalankan tes UI relevan untuk preview, fallback, scroll, dan navigasi. Jika tidak tersedia, tetap bangun APK instrumentation dan jelaskan bahwa tes perangkat belum dijalankan.
+- Laporkan kontrak provider yang ditemukan, dukungan pagination yang sudah ada, perbaikan, file berubah, hasil tes, serta keterbatasan integrasi preview/perangkat. Jangan mengklaim dukungan metadata yang belum disediakan upstream atau playback yang belum diuji langsung.
 
-## Verifikasi dan hasil akhir
-
-- Periksa diff dan whitespace. Tambahkan atau sesuaikan tes hanya jika ada perubahan perilaku yang memerlukannya; jangan membuat tes yang hanya mencerminkan nilai konfigurasi animasi.
-- Tambahkan catatan perubahan pengguna pada `[Unreleased]` di `CHANGELOG.md` sesuai aturan proyek.
-- Tinjau alur Home → Favorit → Unduhan → Pengaturan → Home, masuk detail dan kembali, serta navigasi saat mini-player aktif. Nyatakan dengan jelas mana yang hanya ditinjau dari kode dan mana yang benar-benar diuji.
-- Tambahkan regression test yang relevan untuk keputusan auto-PiP: pengaturan aktif/nonaktif, playing/paused/ended, sesi ditutup, dan batas dukungan OS. Gunakan pengujian lifecycle/Activity yang sesuai untuk integrasi jika fasilitas tersedia; test keputusan saja tidak membuktikan PiP sistem benar-benar tampil.
-- Tinjau ukuran serta drag mini-player pada layar kecil dan landscape; tinjau keluar melalui Home, kembali dari PiP, tutup PiP, serta pemutaran background ketika PiP ditolak. Laporkan batas verifikasi perangkat secara jujur.
-- Laporkan penyebab yang didukung kode, perbaikan yang dibuat, file yang berubah, dan keterbatasan verifikasi. Jangan menyebut durasi atau peningkatan FPS sebagai hasil pengukuran tanpa profiling.
-
-Kriteria selesai: navigasi tab terasa langsung dan state tetap terjaga, mini-player sekitar 1,30× dengan batas layout yang benar, serta PiP otomatis mengikuti pengaturan pemutaran latar belakang dan status video. Tidak ada jeda buatan baru atau regresi sesi player; perubahan tetap terarah serta mudah ditinjau.
+Kriteria selesai: preview opsional digunakan saat tersedia dan dapat diputar, thumbnail menjadi fallback yang aman, metadata lama tetap utuh, pagination mengikuti kontrak aktual tanpa request/item duplikat atau hasil query lama yang bocor, dan provider lama tetap bekerja.
 
 
 <codex>

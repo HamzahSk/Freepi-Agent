@@ -65,6 +65,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     }).apply { maxParallelDownloads = 2 }
     private val downloads = MutableStateFlow<List<Download>>(emptyList())
     private val indexFailed = MutableStateFlow(false)
+    private val indexLoaded = MutableStateFlow(false)
     private val removalPending = MutableStateFlow(false)
     private var refreshJob: Job? = null
 
@@ -110,7 +111,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
                             active = download.state == Download.STATE_DOWNLOADING, complete = download.state == Download.STATE_COMPLETED))
                 }
             }
-            emit(DownloadLibrary(rows, paused, indexFailed.value, removalPending.value))
+            emit(DownloadLibrary(rows, paused, indexFailed.value, removalPending.value, loading = !indexLoaded.value && !indexFailed.value))
             delay(750)
         }
     }.distinctUntilChanged()
@@ -137,6 +138,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
                 }
                 ensureActive()
                 downloads.value = list
+                indexLoaded.value = true
                 indexFailed.value = false
                 finishDeferredRemovals()
             } catch (error: CancellationException) {

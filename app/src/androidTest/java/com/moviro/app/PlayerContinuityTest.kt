@@ -628,6 +628,89 @@ class PlayerContinuityTest {
         }
     }
 
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun homeAutomaticallyEntersPipFromInlineMiniAndFullscreen() = withMiniFixture(backgroundPlayback = true) { fixture ->
+        val activity = compose.activity
+        assumeTrue(canEnterPip(activity))
+        compose.onNodeWithText("Open fixture series").performClick()
+        compose.onNodeWithContentDescription("Play").performClick()
+        val session = fixture.awaitReady()
+        compose.waitUntil(5_000) { session.state.value.isPlaying }
+        fun leaveAndReturn() {
+            shellCommand("input keyevent KEYCODE_HOME")
+            compose.waitUntil(8_000) { compose.runOnUiThread { activity.isInPictureInPictureMode } }
+            compose.runOnUiThread {
+                assertTrue(session.player.isPlaying)
+                assertEquals(1, boundPlayerViews(session.player).size)
+                assertSame(activity.window.decorView, boundPlayerViews(session.player).single().rootView)
+                assertSame(session, fixture.sessions.active.value?.player)
+            }
+            shellCommand("am start -W -f ${Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP} -n ${activity.componentName.flattenToShortString()}")
+            compose.waitUntil(8_000) { compose.runOnUiThread { !activity.isInPictureInPictureMode } }
+            compose.runOnUiThread { assertSame(session, fixture.sessions.active.value?.player) }
+        }
+        leaveAndReturn()
+        compose.onNodeWithContentDescription("Open fullscreen player").performClick()
+        compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+        leaveAndReturn()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        miniControl("Open fullscreen player").performClick()
+        leaveAndReturn()
+        compose.runOnUiThread { assertEquals(1, fixture.resolves.get()) }
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun homeDoesNotEnterPipForUserPausedVideo() = withMiniFixture(backgroundPlayback = true) { fixture ->
+        compose.onNodeWithText("Open fixture series").performClick()
+        compose.onNodeWithContentDescription("Play").performClick()
+        val session = fixture.awaitReady()
+        compose.runOnUiThread { session.player.pause() }
+        shellCommand("input keyevent KEYCODE_HOME")
+        compose.waitUntil(8_000) { !compose.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        compose.runOnUiThread {
+            assertFalse(compose.activity.isInPictureInPictureMode)
+            assertFalse(session.player.playWhenReady)
+        }
+        shellCommand("am start -W -f ${Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP} -n ${compose.activity.componentName.flattenToShortString()}")
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun homeKeepsAutoPipDisabledWhenBackgroundPlaybackIsOff() = withMiniFixture { fixture ->
+        compose.onNodeWithText("Open fixture series").performClick()
+        compose.onNodeWithContentDescription("Play").performClick()
+        val session = fixture.awaitReady()
+        compose.waitUntil(5_000) { session.state.value.isPlaying }
+        shellCommand("input keyevent KEYCODE_HOME")
+        compose.waitUntil(8_000) { !compose.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        compose.runOnUiThread {
+            assertFalse(compose.activity.isInPictureInPictureMode)
+            assertFalse(session.player.playWhenReady)
+        }
+        shellCommand("am start -W -f ${Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP} -n ${compose.activity.componentName.flattenToShortString()}")
+    }
+
+    @Test fun repeatedTabsKeepOneDestinationAndBackReturnsHome() = withMiniFixture { fixture ->
+        compose.runOnIdle {
+            val home = fixture.nav.currentBackStackEntry!!.id
+            listOf(Routes.FAVORITE, Routes.DOWNLOADS, Routes.SETTINGS, Routes.HOME).forEach { route ->
+                navigateTab(fixture.nav, route)
+                val id = fixture.nav.currentBackStackEntry!!.id
+                repeat(4) { navigateTab(fixture.nav, route) }
+                assertEquals(id, fixture.nav.currentBackStackEntry!!.id)
+            }
+            assertEquals(home, fixture.nav.currentBackStackEntry!!.id)
+            navigateTab(fixture.nav, Routes.FAVORITE)
+            assertTrue(fixture.nav.popBackStack())
+            assertEquals(home, fixture.nav.currentBackStackEntry!!.id)
+        }
+    }
+
+    private fun shellCommand(command: String) {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        val text = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
+        assertFalse(text, text.contains("Error"))
+    }
+
     private class MiniFixture(
         val sessions: PlaybackSessionViewModel,
         val repository: MovieRepository,

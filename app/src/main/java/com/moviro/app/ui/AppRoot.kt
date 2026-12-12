@@ -445,6 +445,7 @@ private val navigationItems = listOf(
 )
 
 internal fun navigateTab(navController: NavHostController, route: String) {
+    if (navController.currentDestination?.route == route) return
     navController.navigate(route) {
         popUpTo(navController.graph.startDestinationId) { saveState = true }
         launchSingleTop = true

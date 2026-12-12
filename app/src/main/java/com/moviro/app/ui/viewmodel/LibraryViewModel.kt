@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class LibraryUiState(
+    val loading: Boolean = false,
     val continueWatching: List<WatchProgressEntity> = emptyList(),
     val history: List<WatchProgressEntity> = emptyList(),
     val completed: List<WatchProgressEntity> = emptyList(),
@@ -50,8 +51,8 @@ class LibraryViewModel(private val repository: MovieRepository) : ViewModel() {
         DiagnosticLog.record(DiagnosticArea.CATALOG, error)
         emit(emptyList())
     }, editError) { watchState, favorites, error ->
-        watchState.copy(favorites = favorites, progressError = error ?: watchState.progressError)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
+        watchState.copy(loading = false, favorites = favorites, progressError = error ?: watchState.progressError)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LibraryUiState(loading = true))
 
     fun removeHistory(slug: String) {
         editHistory { repository.markUnwatched(slug) }

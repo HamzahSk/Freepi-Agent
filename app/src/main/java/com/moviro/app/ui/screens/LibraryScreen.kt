@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,6 +49,7 @@ fun LibraryScreen(
     var tab by rememberSaveable { mutableStateOf(LibraryTab.Favorites) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
+    val tabStates = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     val removedMessage = stringResource(R.string.favorite_removed)
     LaunchedEffect(state.favorites, pendingRemoval) {
@@ -71,23 +73,27 @@ fun LibraryScreen(
                     Text(stringResource(R.string.history_clear))
                 }
             }
-            when (tab) {
-                LibraryTab.Favorites -> {
-                    if (state.favorites.isEmpty()) EmptyState(stringResource(R.string.favorite_empty_body),
-                        title = stringResource(R.string.favorite_empty_title), icon = Icons.Filled.FavoriteBorder)
-                    else {
-                        val cards = remember(state.favorites) {
-                            state.favorites.map { MovieCard(it.slug, it.title, "", it.poster, it.rating, null, null, emptyList(), it.year) }
+            if (state.loading) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            } else tabStates.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    LibraryTab.Favorites -> {
+                        if (state.favorites.isEmpty()) EmptyState(stringResource(R.string.favorite_empty_body),
+                            title = stringResource(R.string.favorite_empty_title), icon = Icons.Filled.FavoriteBorder)
+                        else {
+                            val cards = remember(state.favorites) {
+                                state.favorites.map { MovieCard(it.slug, it.title, "", it.poster, it.rating, null, null, emptyList(), it.year) }
+                            }
+                            MovieGrid(cards, onMovieClick = { onOpen(it.slug) }, onRemove = { movie ->
+                                pendingRemoval = movie.slug
+                                onRemoveFavorite(movie.slug)
+                            })
                         }
-                        MovieGrid(cards, onMovieClick = { onOpen(it.slug) }, onRemove = { movie ->
-                            pendingRemoval = movie.slug
-                            onRemoveFavorite(movie.slug)
-                        })
                     }
+                    LibraryTab.Continue -> ProgressList(state.continueWatching, R.string.history_progress_empty, onContinue, onRemoveHistory)
+                    LibraryTab.History -> ProgressList(state.history, R.string.history_empty, { onOpen(it.id) }, onRemoveHistory)
+                    LibraryTab.Completed -> ProgressList(state.completed, R.string.history_completed_empty, { onOpen(it.id) }, onRemoveHistory)
                 }
-                LibraryTab.Continue -> ProgressList(state.continueWatching, R.string.history_progress_empty, onContinue, onRemoveHistory)
-                LibraryTab.History -> ProgressList(state.history, R.string.history_empty, { onOpen(it.id) }, onRemoveHistory)
-                LibraryTab.Completed -> ProgressList(state.completed, R.string.history_completed_empty, { onOpen(it.id) }, onRemoveHistory)
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = Space.gutter))

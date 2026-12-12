@@ -22,7 +22,16 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
-Belum ada perubahan.
+### Changed
+
+- Perpindahan tab dan halaman langsung tanpa fade bawaan; daftar Favorit dan
+  Unduhan membedakan pemuatan awal dari kondisi kosong dan tetap mengikuti
+  perubahan lokal saat tab disimpan.
+- Perbesar dimensi mini-player sekitar 30% dengan rasio video dan batas drag
+  yang tetap menyesuaikan ruang aman layar.
+- Pemutaran latar belakang otomatis membuka PiP untuk video aktif pada perangkat
+  yang mendukung; presentasi inline, fullscreen, dan mini-player memakai sesi
+  yang sama dan kembali ke tampilan semula saat PiP diperbesar.
 
 ## [3.21.0] - 2026-12-12
 

@@ -444,7 +444,7 @@
     <string name="settings_clear_extension_cache_body">Remove saved extension lists and bundles, then sync the repositories again. Your repositories, preferences, and downloads stay unchanged.</string>
     <string name="settings_playback_behavior">Playback behavior</string>
     <string name="settings_background">Continue playback in the background</string>
-    <string name="settings_background_body">Keep current playback running when you go to the Android home screen or lock the device. Use system media controls to pause or stop. Separate from Picture-in-Picture.</string>
+    <string name="settings_background_body">Keep current playback running when leaving MoviRo or locking the device. Video automatically opens Picture-in-Picture when supported and allowed. Otherwise playback continues in the background. Use system media controls to pause or stop.</string>
     <string name="settings_stream_defaults">Streaming defaults</string>
     <string name="settings_stream_defaults_body">These preferences apply when streaming starts. If unavailable or unsupported, the player uses a compatible option.</string>
     <string name="settings_default_quality">Default video quality</string>

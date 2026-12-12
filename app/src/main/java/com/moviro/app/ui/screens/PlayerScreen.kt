@@ -111,7 +111,6 @@ import com.moviro.app.ui.player.PlayerRotation
 import com.moviro.app.ui.player.VideoResizeMode
 import com.moviro.app.ui.player.canEnterPip
 import com.moviro.app.ui.player.enterPlayerPip
-import com.moviro.app.ui.player.updatePlayerPipAspect
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaAccent
 import com.moviro.app.ui.theme.CinemaInk
@@ -187,14 +186,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
             }
             viewModel.saveProgress(force = true)
         }
-        val sizeListener = object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: VideoSize) = updatePlayerPipAspect(pipActivity, videoSize)
-        }
         pipActivity.addOnPictureInPictureModeChangedListener(modeListener)
-        viewModel.player.addListener(sizeListener)
-        updatePlayerPipAspect(pipActivity, viewModel.player.videoSize)
         onDispose {
-            viewModel.player.removeListener(sizeListener)
             pipActivity.removeOnPictureInPictureModeChangedListener(modeListener)
         }
     }

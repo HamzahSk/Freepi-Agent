@@ -444,7 +444,7 @@
     <string name="settings_clear_extension_cache_body">Hapus daftar dan paket ekstensi yang tersimpan, lalu sinkronkan ulang repositori. Repositori, pengaturan, dan unduhan tetap tersimpan.</string>
     <string name="settings_playback_behavior">Perilaku pemutaran</string>
     <string name="settings_background">Lanjutkan pemutaran di latar belakang</string>
-    <string name="settings_background_body">Lanjutkan pemutaran yang sedang berjalan saat kembali ke layar utama Android atau mengunci perangkat. Gunakan kontrol media sistem untuk menjeda atau berhenti. Terpisah dari Picture-in-Picture.</string>
+    <string name="settings_background_body">Lanjutkan pemutaran saat meninggalkan MoviRo atau mengunci perangkat. Video otomatis masuk Picture-in-Picture jika didukung dan diizinkan. Jika tidak, pemutaran berlanjut di latar belakang. Gunakan kontrol media sistem untuk menjeda atau berhenti.</string>
     <string name="settings_stream_defaults">Preferensi streaming</string>
     <string name="settings_stream_defaults_body">Preferensi berlaku saat streaming dimulai. Jika tidak tersedia atau tidak didukung, player memilih opsi yang kompatibel.</string>
     <string name="settings_default_quality">Kualitas video default</string>

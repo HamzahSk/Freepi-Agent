@@ -23,7 +23,7 @@ internal object Stroke {
 }
 
 internal object MiniPlayerMetrics {
-    val width = 180.dp
+    val width = 234.dp
     val margin = Space.sm
     val shadowPadding = Space.sm
     val elevation = Space.sm

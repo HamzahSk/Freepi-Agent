@@ -1,0 +1,42 @@
+Saya akan cek field kartu yang dipakai provider saat ini,
+  supaya contoh metadata untuk aplikasi sesuai dengan kode
+  yang ada.
+
+• Explored
+  └ Search newMovieSearchResponse|newAnimeSearchResponse|
+           posterUrl|videoPreview|recommendations|toSearchRes…
+           in Xvideos.kt
+    + Show details
+
+• Saat ini baru prompt yang diperbarui; videoPreview belum
+  diimplementasikan pada provider/API.
+
+  Bentuk metadata kartu yang dituju seperti ini, memakai nama
+  field kartu yang sudah dipakai provider:
+
+  {
+    "name": "Judul video",
+    "url": "https://example.com/videos/123",
+    "posterUrl": "https://example.com/thumb/123.jpg",
+    "videoPreview": "https://example.com/preview/123.mp4"
+  }
+
+  Jika situs tidak menyediakan preview:
+
+  {
+    "name": "Judul video",
+    "url": "https://example.com/videos/123",
+    "posterUrl": "https://example.com/thumb/123.jpg"
+  }
+
+  Untuk menyesuaikan aplikasi, tambahkan properti opsional
+  pada model kartu bersama (SearchResponse atau model kartu
+  aplikasi):
+
+  val videoPreview: String? = null
+
+  Gunakan model itu untuk item beranda, hasil pencarian, dan
+  rekomendasi. Field tidak ada atau null berarti aplikasi
+  cukup menampilkan posterUrl. Jika tersedia, aplikasi dapat
+  memakai URL videoPreview untuk preview tanpa mengubah url
+  yang tetap menuju halaman detail.

@@ -29,6 +29,7 @@ internal data class DownloadLibrary(
     val paused: Boolean = false,
     val indexFailed: Boolean = false,
     val removalPending: Boolean = false,
+    val loading: Boolean = false,
 )
 
 internal sealed interface DownloadShelfItem {

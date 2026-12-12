@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,8 @@ import androidx.navigation.navArgument
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.DiagnosticScreen
 import com.moviro.app.ui.components.PlaybackLifecycle
+import com.moviro.app.ui.components.VideoSurface
+import com.moviro.app.ui.components.LocalVideoOutputEnabled
 import com.moviro.app.ui.player.MiniPlayerPopup
 import com.moviro.app.ui.player.PlaybackPage
 import com.moviro.app.ui.player.PlaybackPresentation
@@ -139,7 +143,7 @@ internal fun PlaybackHost(
         stateSaver = listSaver(save = { listOf(it.x, it.y) }, restore = { Offset(it[0], it[1]) }),
     ) { mutableStateOf(Offset(1f, 1f)) }
 
-    active?.let { PlaybackLifecycle(it.player, backgroundPlayback) }
+    active?.let { PlaybackLifecycle(it.player, backgroundPlayback, onPipClosed = sessions::close) }
     DisposableEffect(navController, sessions) {
         val listener = NavController.OnDestinationChangedListener { controller, target, _ ->
             DiagnosticLog.screen = when (target.route) {
@@ -173,15 +177,22 @@ internal fun PlaybackHost(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Background,
-        contentWindowInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
-        bottomBar = { if (barVisible) bottomBar(route) },
+        contentWindowInsets = if (fullscreen || inPip) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        bottomBar = { if (barVisible && !inPip) bottomBar(route) },
     ) { innerPadding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalPresentedPlayback provides presented) {
+            CompositionLocalProvider(
+                LocalPresentedPlayback provides presented,
+                LocalVideoOutputEnabled provides (!inPip || fullscreen),
+            ) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,
-                    modifier = Modifier.fillMaxSize().then(
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (inPip && !fullscreen) 0f else 1f }.then(
                         if (fullscreen) Modifier else Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
                     ),
                 ) {
@@ -210,6 +221,11 @@ internal fun PlaybackHost(
                             },
                         )
                     }
+                }
+            }
+            if (inPip && !fullscreen && active != null) {
+                Box(Modifier.fillMaxSize()) {
+                    VideoSurface(active!!.player, Modifier.fillMaxSize())
                 }
             }
             if (presented?.presentation == PlaybackPresentation.Mini && lifecycle.isAtLeast(Lifecycle.State.STARTED) && !inPip) {

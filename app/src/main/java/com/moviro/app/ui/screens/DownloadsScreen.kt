@@ -28,6 +28,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moviro.app.ui.viewModelFactory
+import com.moviro.app.ui.viewmodel.DownloadsViewModel
 import androidx.media3.exoplayer.offline.Download
 import com.moviro.app.R
 import com.moviro.app.core.DiagnosticArea
@@ -61,7 +64,8 @@ internal fun DownloadsScreen(
     onOpenSeries: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
-    val library by remember(repository) { repository.observeDownloads() }.collectAsStateWithLifecycle(initialValue = DownloadLibrary())
+    val vm: DownloadsViewModel = viewModel(factory = viewModelFactory { DownloadsViewModel(repository) })
+    val library by vm.library.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var actionFailed by remember { mutableStateOf(false) }
     fun changeQueue(action: suspend () -> Unit) {
@@ -95,6 +99,7 @@ internal fun DownloadsScreen(
         onRemove = { access.request("remove:$it") }, onRetry = { access.request("retry:$it") }, onPlay = onPlay,
         repository = repository, seriesId = seriesId, onOpenSeries = onOpenSeries, onBack = onBack,
         onRetrySubtitles = { access.request("subtitles:$it") },
+        loading = library.loading,
         status = {
             access.message?.let { DownloadAccessNotice(it, Modifier.padding(horizontal = Space.gutter)) }
             if (library.removalPending) Column(Modifier.padding(horizontal = Space.gutter)) {
@@ -130,6 +135,7 @@ internal fun DownloadList(
     onOpenSeries: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
     onRetrySubtitles: (String) -> Unit = {},
+    loading: Boolean = false,
 ) {
     var removeId by rememberSaveable { mutableStateOf<String?>(null) }
     val shelf = remember(rows) { groupDownloads(rows) }
@@ -155,7 +161,9 @@ internal fun DownloadList(
             if (seriesId == null) stringResource(R.string.downloads_subtitle) else series?.source.orEmpty(), Icons.Filled.Download,
             modifier = Modifier.padding(Space.gutter), onBack = onBack)
         status()
-        if (rows.isEmpty() || seriesId != null && series == null) {
+        if (loading) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (rows.isEmpty() || seriesId != null && series == null) {
             EmptyState(stringResource(R.string.downloads_empty_body), title = stringResource(R.string.downloads_empty_title), icon = Icons.Filled.Download)
         } else {
             LazyColumn(state = scroll, contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = Space.xl),
