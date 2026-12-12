@@ -1,95 +1,78 @@
-# Perbaikan terfokus MoviRo tanpa merusak fitur yang sudah benar
+# Perbaiki navigasi, ukuran mini-player, dan PiP otomatis MoviRo
 
-Tugas untuk Codex: baca `AGENTS.md` dan `moviro.log`, lalu lakukan hanya perbaikan bug host yang masih terbukti ada pada checkout saat ini, dengan fokus pada laporan di bawah. Jangan berhenti pada analisis jika perbaikan sudah terbukti diperlukan dan dapat dikerjakan. Pengguna menyatakan error lama sudah diperbaiki: jangan mengulang pekerjaan lama hanya karena stack trace historisnya masih ada dalam log. Jika masalah sudah diperbaiki pada kode saat ini, verifikasi dan laporkan tanpa membuat patch tambahan yang tidak diperlukan.
+Baca dan patuhi `AGENTS.md` serta `.github/skills/freepi-ci-workflow/SKILL.md`. Tugas ini dijalankan oleh Codex melalui GitHub Actions, bukan di workspace Termux. Implementasikan perbaikan terarah agar perpindahan tab dan halaman terasa instan, stabil, dan nyaman dilihat. Jangan hanya memberi saran atau laporan audit. Lanjutkan implementasi dan verifikasi tanpa meminta konfirmasi untuk langkah rutin dalam cakupan tugas ini.
 
-## Aturan utama: cukup perbaikan, pertahankan fitur yang sudah benar
+## Keluhan pengguna
 
-- Sebelum mengubah kode, baca implementasi dan test terkait, cocokkan log dengan kode saat ini, lalu tentukan akar masalah, perilaku yang salah, serta perilaku benar yang harus tetap dipertahankan. Log historis saja bukan bukti bahwa bug masih ada.
-- Buat patch sekecil yang diperlukan untuk memperbaiki akar masalah. Jangan menambah fitur, merombak arsitektur, mendesain ulang UI, melakukan refactor massal, mengganti dependency, atau membersihkan kode di luar kebutuhan langsung perbaikan.
-- Jangan menghapus, menonaktifkan, atau menyederhanakan fitur yang sudah berjalan untuk menghilangkan error. Pertahankan alur katalog, pencarian sumber aktif, detail, pemutaran, pemilihan server/kualitas, subtitle, unduhan, favorit, riwayat, dan pengaturan yang sudah benar.
-- Pertahankan kontrak API/ABI, navigasi, preferensi, data tersimpan, dan perilaku normal di luar bug sasaran. Perubahan pada komponen bersama harus didukung bukti kebutuhan serta pemeriksaan jalur lain yang ikut terdampak.
-- Bila perubahan perilaku memang diperlukan untuk memperbaiki bug, batasi pada kondisi yang salah dan jelaskan dampaknya. Jangan menganggap perubahan perilaku lain sebagai perbaikan tanpa bukti.
-- Tambahkan atau perluas regression test yang relevan untuk bug yang diperbaiki dan perilaku benar di sekitarnya. Jangan menghapus test, melemahkan assertion, melewati validasi, atau menelan error agar terlihat berhasil.
-- Jika patch menimbulkan regresi, perbaiki atau batalkan bagian patch buatanmu yang menyebabkannya; jangan menyentuh perubahan pengguna. Jika bukti atau lingkungan verifikasi belum cukup, laporkan batasnya dan jangan membuat solusi spekulatif atau mengklaim bebas regresi.
-- Selesaikan setelah perbaikan dalam cakupan dan pemeriksaan terkait selesai. Jangan memperluas tugas ke audit atau perbaikan lain yang tidak berhubungan.
+Saat mengetuk tab atau membuka halaman, aplikasi terasa memiliki jeda dan perpindahannya kurang nyaman di mata. Targetnya: respons visual segera, tanpa fade panjang, kedipan, halaman kosong sesaat, atau gerakan berlebihan. Pertahankan desain dan identitas visual yang sudah ada.
 
-## Batas tugas dan bukti terbaru
+Pengguna juga meminta mini-player dalam aplikasi diperbesar sekitar 1,30× serta PiP sistem otomatis saat meninggalkan aplikasi apabila pengaturan pemutaran latar belakang diaktifkan. Ketiga perubahan ini termasuk cakupan implementasi.
 
-- Pertahankan perubahan pengguna. Baca status Git dan checkout aktual sebelum mengedit; jangan reset, mengubah, atau menghapus `moviro.log`.
-- Jangan mengedit `prompt.md` atau prompt lama. Instruksi tugas ini menggantikan asumsi prompt lama mengenai status pekerjaan sebelumnya.
-- Di luar cakupan: NPE `SwitchCompat` pukul 15:59, crash regex `OfflineHlsKt` pukul 16:12–16:26, audit lama 10 Desember, analisis ukuran APK, dan penulisan ulang `RESUME.md`. Perlakukan semuanya sebagai pekerjaan lama yang sudah ditangani menurut pengguna. Kemunculan tambahan crash HLS pada 16:26 bukan jenis error baru.
-- Semua timestamp di bawah berasal dari log tanggal **2026-12-11, UTC**. Nomor baris hanya petunjuk snapshot saat prompt ditulis; cocokkan lagi dengan log aktual.
+## Petunjuk awal yang perlu diverifikasi
 
-## Prioritas utama: crash login/pengaturan ekstensi
+- `ui/PlaybackHost.kt`: `NavHost` belum mengatur transisi umum secara eksplisit, sehingga memakai transisi bawaan Navigation Compose. Route player sudah memakai `EnterTransition.None` dan `ExitTransition.None`. Ini kandidat penyebab kesan lambat, bukan bukti adanya main-thread blocking.
+- `ui/AppRoot.kt`: `MainNavigation` langsung memanggil `navigateTab`, yang memakai `saveState`, `restoreState`, dan `launchSingleTop`.
+- `HomeViewModel`, `DetailViewModel`, dan `LibraryViewModel`: periksa pemulihan state serta pemuatan data ketika masuk atau kembali ke halaman.
+- `HomeScreen`, `LibraryScreen`, dan `DownloadsScreen`: periksa placeholder awal, pemulihan posisi scroll, komposisi ulang, dan pekerjaan yang mungkin berjalan di thread UI.
 
-Pada `moviro.log:337`, kejadian terakhir adalah:
+## Perubahan yang diinginkan
 
-```text
-2026-12-11T22:10:09.447Z CRASH screen=HOME
-java.lang.NoClassDefFoundError
-missingClass=com.lagradost.cloudstream3.MainActivity
-  at com.moviro.lib.animeinweb.AnimeInWebSettings.openAccount$lambda$0$4$0:551
-  at com.moviro.lib.animeinweb.AnimeInWebSettings$openLogin$1$1$1$2.invokeSuspend:583
-  ... withContext ...
-  at com.moviro.lib.animeinweb.AnimeInWebSettings$openLogin$1$1$1.invokeSuspend:580
-java.lang.ClassNotFoundException
-```
+1. Jadikan pergantian tab navigasi bawah langsung, tanpa animasi fade atau slide antar-tab. Pertahankan feedback sentuhan dan indikator tab aktif yang jelas.
+2. Untuk halaman lain, utamakan transisi tanpa animasi atau animasi singkat dan lembut jika memang diperlukan. Jangan menambahkan zoom, parallax, fade panjang, atau gerakan besar. Perhatikan juga navigasi Back dan preferensi animasi sistem.
+3. Pastikan halaman tujuan dapat tampil tanpa menunggu permintaan jaringan selesai. Bedakan kecepatan navigasi dari kecepatan pemuatan konten ekstensi; jangan menjanjikan data jaringan instan.
+4. Pertahankan konten yang masih valid saat kembali ke tab. Hindari pengosongan konten, tampilan kosong palsu sebelum data lokal tersedia, dan reload yang tidak diperlukan. Gunakan state serta cache yang sudah ada; jangan menampilkan data dari sumber yang salah atau data yang sudah dihapus.
+5. Pertahankan posisi scroll, state tab, dan perilaku Back yang benar. Ketukan tab aktif berulang tidak boleh menumpuk destination. Hindari navigasi ganda saat diketuk cepat.
+6. Jika menemukan pekerjaan berat di thread utama, pindahkan pekerjaan tersebut sesuai pola proyek. Jangan menyimpulkan terjadi blocking hanya karena ada coroutine atau loading indicator. Hindari optimasi spekulatif dan perubahan data layer besar tanpa bukti.
+7. Jaga player, mini-player, fullscreen, PiP, serta area konten di atas bottom bar tetap benar. Jangan sampai peralihan menimbulkan lompatan layout atau kilatan latar kosong.
 
-Sebelumnya, pukul `22:06:41.720`, `22:07:10.318`, dan `22:07:19.737`, ada:
+## Mini-player sekitar 1,30×
 
-```text
-CATALOG com.moviro.app.data.remote.SourceException
-  at com.moviro.app.data.MovieRepository.fromCatalog:778
-com.moviro.lib.animeinweb.AnimeInWebLoginRequired
-  at com.moviro.lib.animeinweb.AnimeInWebAuth.validSession:291
-  at com.moviro.lib.animeinweb.AnimeInWebAuth.authHeaders:297
-  at com.moviro.AnimeInWebProvider.getMainPage:476
-```
+- Periksa `ui/player/MiniPlayerPopup.kt` dan token ukuran terkait. Perbesar lebar dan tinggi mini-player dalam aplikasi sekitar 30% dari ukuran saat ini, dengan rasio aspek video tetap. Faktor 1,30 berlaku pada dimensi, bukan hanya luas. Ukuran jendela PiP sistem tetap dikelola Android.
+- Sesuaikan ukuran layout dan batas drag yang sebenarnya; jangan hanya memakai transform visual yang membuat area sentuh tidak cocok. Pertahankan tombol yang terbaca, touch target minimum, drag, posisi tersimpan, dan aksi tutup/detail/fullscreen.
+- Batasi ukuran terhadap ruang yang tersedia agar tetap muat di layar kecil, landscape, split-screen, dan saat skala teks besar. Hindari system inset serta bottom bar; clamp ulang posisi ketika ukuran layar atau orientasi berubah.
 
-Langkah kerja:
+## PiP otomatis mengikuti pemutaran latar belakang
 
-1. Bedakan syarat login dari crash ABI. Katalog yang memerlukan akun belum tentu bug host; log tidak membuktikan apakah login berhasil atau anggota `MainActivity` mana yang dibutuhkan. Label HOME hanya layar terakhir, bukan bukti bahwa Compose Home penyebabnya.
-2. Audit `CsPluginRuntime.kt`, class-loader parent, host pengaturan ekstensi, `CommonActivity.kt`, `CloudStreamApp.kt`, dependency CloudStream 4.8.0 yang benar-benar ter-resolve, dan jalur lifecycle Activity. Cari kelas yang hilang di APK debug/release; jangan mengasumsikan minifikasi sebagai penyebab.
-3. Identifikasi kontrak ABI yang benar dari upstream dan referensi DEX extension yang relevan: nama kelas, field/metode, descriptor JVM, static/companion, tipe dan nullability, serta perilaku yang diperlukan. Jangan menebak bahwa membuat kelas kosong bernama `MainActivity` cukup. Jika memeriksa bundle remote, pertahankan HTTPS, ukuran, SHA-256, apiVersion, dan batas ZIP; gunakan inspeksi statis, jangan sembarang mengeksekusi DEX remote untuk reproduksi.
-4. Implementasikan kompatibilitas host minimum yang terbukti diperlukan. Sesuai pengecualian §4 AGENTS.md, perubahan bridge `com.lagradost.cloudstream3` hanya boleh untuk kebutuhan host yang nyata, dengan alasan dan test ABI. Kode aplikasi tetap di `com.moviro.app`; jangan mengganti namespace Activity aplikasi atau mengimpor seluruh UI CloudStream.
-5. Jangan hardcode nama provider, mengimplementasikan endpoint/login/session provider di host, menanam kredensial, memalsukan status login sukses, atau menonaktifkan seluruh pengaturan ekstensi. Bila kontrak tidak bisa didukung secara benar di host, jelaskan bukti dan batasnya, lalu perbaiki penanganan host yang memang aman tanpa mengklaim login berhasil.
-6. Perhatikan callback coroutine yang berjalan setelah callback pembuka pengaturan kembali. `try/catch` sinkron di `openSettings` saja belum membuktikan crash asinkron tertangani. Jangan mengganti akar masalah dengan global catch/UncaughtExceptionHandler, menelan semua Throwable, atau memutus cancellation.
-7. Pastikan context, thread UI, lifecycle, penutupan dialog, logout/login ulang, dan pergantian sumber tetap benar. Jangan menyimpan Activity dengan referensi kuat yang bocor. Pesan login atau ketidakcocokan hanya menggunakan kontrak generik yang terbukti tersedia; jangan mencocokkan nama exception provider tertentu sebagai logika aplikasi.
+- Audit `ui/player/PlayerPip.kt`, `PlaybackLifecycle` di `ui/components/VideoSurface.kt`, Activity aplikasi, `PlaybackHost`, `PlayerViewModel`, dan preferensi `backgroundPlayback`. Gunakan lifecycle dan sesi player yang sudah ada; jangan membuat player atau sesi pemutaran kedua.
+- Jika `backgroundPlayback` aktif dan video sedang diputar, masuk PiP otomatis saat pengguna meninggalkan aplikasi melalui Home atau berpindah ke aplikasi lain. Berlaku untuk pemutaran dari fullscreen, halaman inline, dan mini-player dalam aplikasi. Navigasi antarhalaman di dalam aplikasi tidak boleh memicu PiP.
+- Jika pengaturan tersebut nonaktif, jangan otomatis masuk PiP. Jangan otomatis masuk PiP saat tidak ada video aktif, pemutaran dijeda pengguna, video selesai, sesi ditutup, atau Activity sedang ditutup secara eksplisit. Pertahankan aksi PiP manual yang sudah ada sesuai dukungan perangkat.
+- Hormati dukungan versi Android, fitur/izin PiP perangkat, dan lifecycle Activity. Gunakan auto-enter Android 12+ bila sesuai; untuk Android 8–11 gunakan callback meninggalkan Activity yang tepat. Android 7 tidak mendukung PiP Activity ini: tetap gunakan perilaku latar belakang yang valid tanpa crash.
+- Hindari benturan antara auto-enter, callback pause/stop, dan service pemutaran latar belakang. Masuk PiP tidak boleh membuat video terjeda sesaat, audio ganda, sesi terlepas, atau UI mini-player ikut tampil di dalam PiP. Kembali dari PiP harus memulihkan presentasi dan kontrol secara benar.
+- Saat PiP tidak tersedia atau ditolak sistem, pertahankan perilaku background playback yang sudah benar. Jangan memaksa membuka pengaturan sistem atau terus mengulang permintaan PiP.
+- Perbarui penjelasan pengaturan pada kedua locale bila diperlukan agar hubungan pemutaran latar belakang dan PiP otomatis jelas. Jangan menambah toggle baru tanpa kebutuhan konkret.
 
-## Error baru lain: subtitle unduhan
+## Batasan
 
-Pada `moviro.log:247` dan `:265`, pukul `16:34:42.368` dan `16:34:43.057`:
+- Fokus pada respons navigasi, kestabilan tampilan, ukuran mini-player, dan PiP otomatis sesuai pengaturan latar belakang; tidak perlu mendesain ulang aplikasi.
+- Pertahankan dua timeout pencarian global yang sudah diubah menjadi `90_000L` di `data/GlobalSearch.kt`.
+- Jangan mengubah logika provider, integritas ekstensi, format identitas, jalur unduhan, atau menambahkan dependency berat.
+- Gunakan token tema yang ada. Jika perlu string baru, tambahkan pada kedua locale.
+- Jangan mengedit `prompt.md` atau marker kontrol workflow.
+- Build dan tes di runner GitHub Actions diizinkan dan wajib untuk memverifikasi patch. Periksa JDK 17 serta Android SDK 36 yang tersedia di runner; jangan memakai keterbatasan SDK workspace Termux sebagai alasan melewati verifikasi CI.
+- Jangan melakukan commit atau push manual; serahkan pengumpulan dan publikasi perubahan kepada mekanisme workflow yang sudah ada. Jangan membuat tag, mengubah versi, atau menerbitkan release.
 
-```text
-SUBTITLE com.moviro.app.data.download.UnsupportedSubtitlePayload
-  at com.moviro.app.data.download.OfflineSubtitleTracksKt.subtitlePayload:210
-  at com.moviro.app.data.download.SidecarSubtitleTransfer.fetch:172
-com.moviro.app.data.remote.SubtitleOperationException
-  at com.moviro.app.data.subtitle.OnlineSubtitlesKt.requireSubRip:130
-  at com.moviro.app.data.download.OfflineSubtitleTracksKt.subtitlePayload:205
-```
+## Pelaksanaan di GitHub Actions
 
-- Audit `subtitlePayload`, `requireSubRip`, transfer/redirect, validasi respons, metadata format, dan test existing. Log ini tidak memuat payload, Content-Type, status HTTP, atau alasan validasi rinci: jangan menyimpulkan format/encoding/provider rusak tanpa bukti.
-- Bedakan penolakan payload tidak valid yang benar dari bug format yang sudah dijanjikan didukung. Jika bug host terbukti, perbaiki secara generik dengan fixture minimal. Jika data belum cukup, laporkan kekurangan bukti; jangan menambah parser atau dukungan format spekulatif.
-- Jangan meloloskan HTML/JSON halaman login sebagai subtitle, melonggarkan batas ukuran/validasi, atau menyimpan konten invalid sebagai sukses. Pertahankan keberhasilan video ketika subtitle gagal, status kegagalan subtitle yang benar, dan retry subtitle tanpa mengunduh ulang video.
-- Jangan merekam URL lengkap, query, cookie, token, kredensial, atau isi subtitle dalam diagnostik. Bila perlu diagnostik baru, gunakan kategori/alasan aman dan bounded sesuai logger existing.
-- Timeout download pukul `16:29:56.224` beserta cause SSL saat read adalah kejadian transport; itu bukan bukti sertifikat bermasalah. Jangan menonaktifkan TLS, mengganti DNS, memperpanjang timeout global, atau menambah retry diam-diam. Cukup cek kegagalan tetap terkelola; ubah hanya jika ada bug host baru yang terbukti.
+1. Baca status Git dan kode aktual terlebih dahulu. Pertahankan perubahan pengguna dan jangan reset checkout. Petunjuk awal di atas perlu dicocokkan dengan implementasi terbaru.
+2. Kerjakan patch sampai selesai, tinjau dampaknya, lalu jalankan satu rangkaian verifikasi setelah patch siap:
 
-## Regression test dan hasil yang wajib
+   ```sh
+   bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
+   ```
 
-- Jika perbaikan ABI/pengaturan memang diperlukan, gunakan/perluas `ExtensionAbiTest`, fixture `CloudStreamAbiPlugin.java`, serta `SourceSettingsHostTest`/`ExtensionSettingsUiTest` sesuai perubahan. Fixture sintetis harus memakai descriptor ABI yang sama dengan yang ditemukan, melewati loader nyata, dan menjalankan jalur callback asinkron terkait. Test refleksi bahwa kelas ada atau callback terpanggil saja tidak cukup.
-- Uji akses anggota ABI yang diperlukan, lifecycle Activity, penutupan pengaturan saat pekerjaan tertunda, cancellation, dan sumber lain yang tetap berfungsi. Hindari test yang memerlukan akun nyata atau jaringan provider.
-- Untuk subtitle, uji format valid yang terdampak, input invalid yang tetap ditolak, dan video/subtitle retry bila perilakunya diubah. Jangan melemahkan assertion agar test lulus.
-- Pertahankan identitas persisted `cs1:`, integritas extension, data pengguna, lokasi `Download/moviro`, repository sebagai pintu UI, dan arsitektur satu sumber data CloudStream. Tidak ada scraping/provider logic baru.
-- Tambahkan entri `[Unreleased]` di `CHANGELOG.md` untuk perubahan perilaku yang benar-benar dibuat. String UI baru wajib di `values/strings.xml` dan `values-in/strings.xml` dengan key sama. Jangan mengubah versi atau merilis.
-- Jalankan unit test dan build debug/instrumentation berikut sekali setelah patch siap; bila gagal, perbaiki penyebab dalam cakupan tugas dan ulangi bagian yang perlu saja:
+3. Jika gagal, periksa penyebab sebenarnya. Perbaiki kegagalan yang disebabkan patch dan ulangi hanya pemeriksaan yang perlu. Jangan melemahkan assertion, melewati validasi, atau menyembunyikan kegagalan. Laporkan kegagalan lingkungan atau masalah di luar cakupan dengan bukti.
+4. Periksa perangkat/emulator yang benar-benar tersedia. Jika tersedia, jalankan instrumentation navigasi yang relevan. Jika tidak tersedia, tetap bangun APK instrumentation dan jelaskan bahwa pengujian UI perangkat belum dijalankan. Jangan menambahkan setup emulator berat atau mengubah workflow hanya untuk tugas ini.
+5. Biarkan job build APK lanjutan pada workflow menangani build release/artifact ketika `build_apk` diaktifkan. Jangan menggandakan build release di sesi agent tanpa kebutuhan konkret. Jangan memasukkan APK, build output, file SDK, atau rahasia ke perubahan source.
 
-```sh
-bash ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
-```
+## Verifikasi dan hasil akhir
 
-- Periksa ketersediaan perangkat/emulator. Jalankan instrumentation terfokus jika tersedia; jika tidak ada, tetap bangun APK test dan laporkan bahwa test Android belum dieksekusi. Build instrumentation bukan device run. Jangan mengklaim alur login perangkat terverifikasi hanya dari unit test/build.
-- Pastikan tidak ada build output, file SDK, kredensial, atau diagnostik sensitif yang masuk perubahan source. Jalankan `git diff --check` dan tinjau daftar file berubah sebelum selesai.
-- Akhiri dengan akar masalah yang terbukti, file dan perilaku yang diperbaiki, pemeriksaan regresi pada fitur terkait beserta hasilnya, test yang benar-benar dijalankan, dan batas verifikasi. Pisahkan error yang sudah diperbaiki, kondisi provider yang memang memerlukan login, dan masalah yang belum cukup bukti. Jangan menyatakan error lama perlu dikerjakan ulang, semua error selesai hanya karena crash terbaru hilang, atau fitur lama aman tanpa pemeriksaan yang mendukung.
+- Periksa diff dan whitespace. Tambahkan atau sesuaikan tes hanya jika ada perubahan perilaku yang memerlukannya; jangan membuat tes yang hanya mencerminkan nilai konfigurasi animasi.
+- Tambahkan catatan perubahan pengguna pada `[Unreleased]` di `CHANGELOG.md` sesuai aturan proyek.
+- Tinjau alur Home → Favorit → Unduhan → Pengaturan → Home, masuk detail dan kembali, serta navigasi saat mini-player aktif. Nyatakan dengan jelas mana yang hanya ditinjau dari kode dan mana yang benar-benar diuji.
+- Tambahkan regression test yang relevan untuk keputusan auto-PiP: pengaturan aktif/nonaktif, playing/paused/ended, sesi ditutup, dan batas dukungan OS. Gunakan pengujian lifecycle/Activity yang sesuai untuk integrasi jika fasilitas tersedia; test keputusan saja tidak membuktikan PiP sistem benar-benar tampil.
+- Tinjau ukuran serta drag mini-player pada layar kecil dan landscape; tinjau keluar melalui Home, kembali dari PiP, tutup PiP, serta pemutaran background ketika PiP ditolak. Laporkan batas verifikasi perangkat secara jujur.
+- Laporkan penyebab yang didukung kode, perbaikan yang dibuat, file yang berubah, dan keterbatasan verifikasi. Jangan menyebut durasi atau peningkatan FPS sebagai hasil pengukuran tanpa profiling.
+
+Kriteria selesai: navigasi tab terasa langsung dan state tetap terjaga, mini-player sekitar 1,30× dengan batas layout yang benar, serta PiP otomatis mengikuti pengaturan pemutaran latar belakang dan status video. Tidak ada jeda buatan baru atau regresi sesi player; perubahan tetap terarah serta mudah ditinjau.
 
 <codex>

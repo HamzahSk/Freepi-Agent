@@ -16,8 +16,8 @@ internal const val GLOBAL_SEARCH_MAX_SOURCES = 10
 internal const val GLOBAL_SEARCH_PARALLELISM = 4
 
 /** Per-source and whole-session budgets in milliseconds, including extension loading. */
-internal const val GLOBAL_SEARCH_SOURCE_TIMEOUT_MS = 8_000L
-internal const val GLOBAL_SEARCH_DEADLINE_MS = 25_000L
+internal const val GLOBAL_SEARCH_SOURCE_TIMEOUT_MS = 90_000L
+internal const val GLOBAL_SEARCH_DEADLINE_MS = 90_000L
 
 internal data class GlobalSearchScope(
     val languageFilter: String?,
