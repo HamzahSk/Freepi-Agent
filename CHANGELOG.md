@@ -22,6 +22,10 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Fixed
+- Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
+- Package AndroidX Preference and Material Components used by extension settings fragments.
+
 ## [3.21.2] - 2026-12-13
 
 ### Added

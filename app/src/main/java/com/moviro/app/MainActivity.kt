@@ -6,7 +6,7 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.moviro.app.ui.AppRoot
@@ -15,7 +15,7 @@ import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.theme.LocalMotionEnabled
 import com.moviro.app.ui.theme.MoviRoTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         com.lagradost.cloudstream3.CommonActivity.setActivityInstance(this)
