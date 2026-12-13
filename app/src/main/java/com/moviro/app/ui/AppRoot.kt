@@ -168,6 +168,7 @@ fun AppRoot() {
         sessions = sessions,
         backgroundPlayback = playback.backgroundPlayback,
         hasBottomBar = { route -> navigationItems.any { it.route == route } },
+        tabIndex = { route -> navigationItems.indexOfFirst { it.route == route } },
         bottomBar = { route -> MainNavigation(route) { navigateTab(navController, it) } },
     ) { playbackNavigation ->
         composable(Routes.HOME) { entry ->

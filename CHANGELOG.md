@@ -30,6 +30,12 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Perbarui UI/UX agar lebih modern pada karosel beranda (efek mengintip kartu
+  sebelahnya, indikator kapsul mengambang, dan tombol aksi bergaya pil), bilah
+  pencarian dan chip filter berbentuk pil dengan tombol pencarian cepat, layar
+  detail dengan tombol aksi dan kartu progres yang lebih rapi, kontrol pemutar
+  bergaya glassmorphic, serta animasi transisi antar-tab yang cepat dan halus
+  tanpa jeda.
 - Rapikan tata letak Pengaturan menjadi kelompok terstruktur dengan ringkasan
   status aktif (tema, bahasa, jumlah sumber aktif, kualitas default, DNS, dan
   versi) serta perjelas hirarki aksi pada layar Penyimpanan, Jaringan,

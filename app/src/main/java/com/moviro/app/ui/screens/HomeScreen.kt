@@ -4,6 +4,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -41,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -86,6 +89,8 @@ import com.moviro.app.ui.components.SectionHeader
 import com.moviro.app.ui.components.SourceLanguageMenu
 import com.moviro.app.ui.components.label
 import com.moviro.app.ui.theme.CinemaControl
+import com.moviro.app.ui.theme.CinemaGlass
+import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaGold
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
@@ -187,40 +192,64 @@ private fun HomeContent(
         if (data.featured.isNotEmpty()) item {
             val pager = androidx.compose.foundation.pager.rememberPagerState { data.featured.size.coerceAtMost(5) }
             val pagerScope = rememberCoroutineScope()
-            Column {
-                androidx.compose.foundation.pager.HorizontalPager(state = pager, key = { data.featured[it].slug }) { index ->
+            val multiPage = pager.pageCount > 1
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = pager,
+                    key = { data.featured[it].slug },
+                    contentPadding = PaddingValues(horizontal = if (multiPage) Space.lg else Space.gutter),
+                    pageSpacing = if (multiPage) Space.md else 0.dp,
+                ) { index ->
                     val featured = data.featured[index]
                     val pageOffset = ((pager.currentPage - index) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
                     HeroBanner(
                         movie = featured,
+                        focusFraction = 1f - pageOffset,
                         modifier = Modifier.graphicsLayer {
-                            val scale = 1f - 0.055f * pageOffset
+                            val scale = 1f - 0.06f * pageOffset
                             scaleX = scale
                             scaleY = scale
-                            alpha = 1f - 0.2f * pageOffset
+                            alpha = 1f - 0.28f * pageOffset
+                            translationY = 8.dp.toPx() * pageOffset
                         },
                     ) { onMovieClick(featured) }
                 }
-                if (pager.pageCount > 1) Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.Center) {
-                    repeat(pager.pageCount) { index ->
-                        val active = index == pager.currentPage
-                        val description = stringResource(R.string.hero_position, index + 1, pager.pageCount)
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (active) 24.dp else 6.dp,
-                            animationSpec = Motion.indicatorSpring(),
-                            label = "Hero dot width",
-                        )
-                        val dotColor by animateColorAsState(
-                            targetValue = if (active) Primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                            animationSpec = Motion.contentTween(Motion.FastMs),
-                            label = "Hero dot color",
-                        )
-                        Box(
-                            Modifier.size(width = Space.target, height = Space.target).clip(CircleShape)
-                                .selectable(active, role = Role.Tab, onClick = { pagerScope.launch { pager.animateScrollToPage(index) } })
-                                .semantics { contentDescription = description }, contentAlignment = Alignment.Center,
+                if (multiPage) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                            shape = CircleShape,
+                            border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         ) {
-                            Box(Modifier.size(width = dotWidth, height = 6.dp).background(dotColor, CircleShape))
+                            Row(
+                                Modifier.selectableGroup().padding(horizontal = Space.xs),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                repeat(pager.pageCount) { index ->
+                                    val active = index == pager.currentPage
+                                    val description = stringResource(R.string.hero_position, index + 1, pager.pageCount)
+                                    val dotWidth by animateDpAsState(
+                                        targetValue = if (active) 22.dp else 6.dp,
+                                        animationSpec = Motion.indicatorSpring(),
+                                        label = "Hero dot width",
+                                    )
+                                    val dotColor by animateColorAsState(
+                                        targetValue = if (active) Primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                        animationSpec = Motion.contentTween(Motion.FastMs),
+                                        label = "Hero dot color",
+                                    )
+                                    Box(
+                                        Modifier.size(width = if (active) 36.dp else 24.dp, height = Space.target)
+                                            .clip(CircleShape)
+                                            .selectable(active, role = Role.Tab, onClick = { pagerScope.launch { pager.animateScrollToPage(index) } })
+                                            .semantics { contentDescription = description },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(Modifier.size(width = dotWidth, height = 6.dp).background(dotColor, CircleShape))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -323,7 +352,15 @@ private fun BrandBar(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
                 Text(stringResource(R.string.hero_tagline), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
-            IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.size(Space.target)) {
+            FilledTonalIconButton(
+                onClick = onRefresh,
+                enabled = !refreshing,
+                modifier = Modifier.size(Space.target),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = TextSecondary,
+                ),
+            ) {
                 Crossfade(targetState = refreshing, animationSpec = Motion.contentTween(Motion.FastMs), label = "Refresh state") { isRefreshing ->
                     if (isRefreshing) {
                         val refreshingLabel = stringResource(R.string.home_refreshing)
@@ -341,7 +378,10 @@ private fun BrandBar(
             FilledTonalIconButton(
                 onClick = onSearch,
                 interactionSource = searchInteractions,
-                modifier = Modifier.pressScale(searchInteractions),
+                modifier = Modifier
+                    .size(Space.target)
+                    .pressScale(searchInteractions)
+                    .border(Stroke.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -361,56 +401,87 @@ private fun BrandBar(
 }
 
 @Composable
-private fun HeroBanner(movie: MovieCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HeroBanner(movie: MovieCard, focusFraction: Float = 1f, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.large
     val previewOwner = remember(movie.slug) { Any() }
     val buttonInteractions = remember { MutableInteractionSource() }
-    Box(modifier.fillMaxWidth().padding(horizontal = Space.gutter), contentAlignment = Alignment.Center) {
+    val borderColor = Primary.copy(alpha = 0.35f * focusFraction).takeIf { focusFraction > 0.5f }
+        ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(shape)
                 .background(CinemaInk)
-                .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f), shape)
+                .border(Stroke.border, borderColor, shape)
                 .cardPress(movie.videoPreview, previewOwner, onClick),
         ) {
             PosterImage(movie.poster, Modifier.matchParentSize(), headers = movie.posterHeaders, shape = shape, cropAlignment = Alignment.TopCenter)
             com.moviro.app.ui.components.CardVideoPreview(movie.videoPreview, previewOwner, Modifier.matchParentSize())
+            Box(
+                Modifier.fillMaxWidth().height(56.dp).align(Alignment.TopCenter)
+                    .background(Brush.verticalGradient(listOf(CinemaInk.copy(alpha = 0.42f), Color.Transparent))),
+            )
             Column(
-                Modifier.fillMaxWidth().heightIn(min = (maxWidth * 0.96f).coerceIn(260.dp, 436.dp)),
+                Modifier.fillMaxWidth().heightIn(min = (maxWidth * 0.94f).coerceIn(260.dp, 428.dp)),
                 verticalArrangement = Arrangement.Bottom,
             ) {
-                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent,
-                    0.12f to CinemaInk.copy(alpha = 0.78f), 0.56f to CinemaInk.copy(alpha = 0.94f), 1f to CinemaInk))
-                    .padding(start = Space.gutter, end = Space.gutter, bottom = Space.gutter, top = 48.dp)) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.22f to CinemaInk.copy(alpha = 0.62f),
+                                0.58f to CinemaInk.copy(alpha = 0.92f),
+                                1f to CinemaInk,
+                            ),
+                        )
+                        .padding(start = Space.gutter, end = Space.gutter, bottom = Space.gutter, top = 56.dp),
+                ) {
                     Row(
                         Modifier
-                            .background(CinemaControl, CircleShape)
-                            .border(Stroke.hairline, CinemaText.copy(alpha = 0.16f), CircleShape)
-                            .padding(horizontal = Space.sm, vertical = Space.xs),
+                            .background(CinemaGlass, CircleShape)
+                            .border(Stroke.hairline, CinemaGlassBorder, CircleShape)
+                            .padding(horizontal = Space.md, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Space.xs),
                     ) {
                         Box(Modifier.size(6.dp).background(CinemaGold, CircleShape))
-                        Text(stringResource(R.string.hero_pick), color = CinemaText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.1.sp)
+                        Text(
+                            stringResource(R.string.hero_pick),
+                            color = CinemaText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.1.sp,
+                        )
                     }
                     Spacer(Modifier.height(Space.sm))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        movie.year?.takeIf(String::isNotBlank)?.let { Text(it, color = CinemaMuted, style = MaterialTheme.typography.labelLarge) }
+                        movie.year?.takeIf(String::isNotBlank)?.let {
+                            Text(it, color = CinemaMuted, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                        }
                         RatingBadge(movie.rating)
                         QualityBadge(movie.quality)
                     }
                     Spacer(Modifier.height(Space.xs))
                     Text(movie.title, style = MaterialTheme.typography.displaySmall, color = CinemaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (movie.genres.isNotEmpty()) Text(movie.genres.take(3).joinToString(" · "), color = CinemaMuted,
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (movie.genres.isNotEmpty()) Text(
+                        movie.genres.take(3).joinToString(" · "),
+                        color = CinemaMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Spacer(Modifier.height(Space.md))
                     Button(
                         onClick = onClick,
                         interactionSource = buttonInteractions,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.sm),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
                         modifier = Modifier.heightIn(min = Space.target).pressScale(buttonInteractions),
                     ) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
                         Spacer(Modifier.width(Space.xs))
-                        Text(stringResource(R.string.hero_open))
+                        Text(stringResource(R.string.hero_open), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

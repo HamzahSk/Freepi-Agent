@@ -7,20 +7,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -28,25 +33,30 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconToggleButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.moviro.app.R
 import com.moviro.app.data.GLOBAL_SEARCH_MAX_SOURCES
 import com.moviro.app.data.GlobalSearchPhase
@@ -63,6 +73,7 @@ import com.moviro.app.ui.components.SourceSelector
 import com.moviro.app.ui.components.label
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.theme.pressScale
@@ -95,23 +106,51 @@ fun SearchScreen(
             onBack = onBack,
             trailingContent = {
                 val toggleInteractions = remember { MutableInteractionSource() }
+                val active = global != null
+                val colors = MaterialTheme.colorScheme
                 val toggleBg by animateColorAsState(
-                    targetValue = if (global != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    targetValue = if (active) colors.primaryContainer else colors.surfaceContainerHigh,
                     animationSpec = Motion.contentTween(Motion.FastMs),
                     label = "Global search toggle bg",
                 )
-                OutlinedIconToggleButton(
-                    checked = global != null,
-                    onCheckedChange = onGlobalSearchChange,
-                    interactionSource = toggleInteractions,
-                    colors = IconButtonDefaults.outlinedIconToggleButtonColors(
-                        containerColor = toggleBg,
-                        checkedContainerColor = toggleBg,
-                        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier.size(Space.target).pressScale(toggleInteractions),
+                val toggleContent by animateColorAsState(
+                    targetValue = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    animationSpec = Motion.contentTween(Motion.FastMs),
+                    label = "Global search toggle content",
+                )
+                val toggleBorder by animateColorAsState(
+                    targetValue = if (active) colors.primary.copy(alpha = 0.5f) else colors.outlineVariant.copy(alpha = 0.6f),
+                    animationSpec = Motion.contentTween(Motion.FastMs),
+                    label = "Global search toggle border",
+                )
+                Surface(
+                    color = toggleBg,
+                    contentColor = toggleContent,
+                    shape = CircleShape,
+                    border = BorderStroke(Stroke.hairline, toggleBorder),
+                    modifier = Modifier
+                        .size(Space.target)
+                        .pressScale(toggleInteractions)
+                        .clip(CircleShape)
+                        .toggleable(
+                            value = active,
+                            interactionSource = toggleInteractions,
+                            indication = androidx.compose.material3.ripple(),
+                            role = Role.Switch,
+                            onValueChange = onGlobalSearchChange,
+                        ),
                 ) {
-                    Icon(Icons.Filled.TravelExplore, contentDescription = stringResource(R.string.search_global))
+                    Row(
+                        Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.TravelExplore,
+                            contentDescription = stringResource(R.string.search_global),
+                            modifier = Modifier.size(Space.icon),
+                        )
+                    }
                 }
             },
         )
@@ -121,19 +160,39 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Space.gutter),
-            label = { Text(stringResource(R.string.search_catalog)) },
             placeholder = { Text(stringResource(R.string.search_hint), color = TextSecondary) },
             singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary) },
+            shape = CircleShape,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Primary) },
             trailingIcon = {
                 AnimatedVisibility(
                     visible = state.query.isNotEmpty(),
                     enter = scaleIn(Motion.pressSpring()) + fadeIn(Motion.contentTween(Motion.FastMs)),
                     exit = scaleOut() + fadeOut(Motion.contentTween(Motion.FastMs)),
                 ) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear), tint = TextSecondary)
+                    Row(
+                        Modifier.padding(end = Space.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear), tint = TextSecondary)
+                        }
+                        if (state.query.trim().length >= SEARCH_MIN_QUERY_LENGTH) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    keyboard?.hide()
+                                    onSubmit()
+                                },
+                                modifier = Modifier.size(36.dp),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search), modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
             },
@@ -144,12 +203,13 @@ fun SearchScreen(
             }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 cursorColor = Primary,
             ),
         )
+        Spacer(Modifier.height(Space.sm))
         if (global == null) SourceSelector(sourceId, sourceOptions, onSourceSelect)
         Spacer(Modifier.height(Space.sm))
 

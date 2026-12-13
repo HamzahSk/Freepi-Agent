@@ -462,6 +462,7 @@ fun ChipLabel(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactions,
+        shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = containerColor,
             labelColor = labelColor,

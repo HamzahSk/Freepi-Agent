@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,11 +50,14 @@ import com.moviro.app.data.model.MovieCard
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.ui.components.*
 import com.moviro.app.ui.theme.CinemaControl
+import com.moviro.app.ui.theme.CinemaGlass
+import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PosterRatio
+import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
@@ -115,13 +119,39 @@ fun DetailScreen(
             ) {
                 item(key = "header") {
                     Column {
-                        Row(Modifier.fillMaxWidth().padding(end = Space.gutter), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                            Column(Modifier.weight(1f).padding(vertical = Space.sm)) {
-                                Text(stringResource(if (playback.started) R.string.now_playing else R.string.player_native), style = MaterialTheme.typography.titleMedium)
-                                Text(listOfNotNull(playbackDetail.sources.getOrNull(playback.sourceIndex)?.provider,
-                                    playback.resolved?.provider).distinct().joinToString(" • "),
-                                    style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs),
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = onBack,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                            }
+                            Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+                                Text(
+                                    stringResource(if (playback.started) R.string.now_playing else R.string.player_native),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                val subtitleText = listOfNotNull(
+                                    playbackDetail.sources.getOrNull(playback.sourceIndex)?.provider,
+                                    playback.resolved?.provider,
+                                ).distinct().joinToString(" • ")
+                                if (subtitleText.isNotBlank()) {
+                                    Text(
+                                        subtitleText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                         InlinePlayerSurface(inlinePlayer, playback, detail,
@@ -138,10 +168,15 @@ fun DetailScreen(
                     Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
                             if (playbackDetail.poster != null && playbackDetail.backdrop != null && playbackDetail.poster != playbackDetail.backdrop) {
-                                PosterImage(playbackDetail.poster, Modifier.width(78.dp).aspectRatio(PosterRatio), headers = playbackDetail.posterHeaders)
+                                PosterImage(
+                                    playbackDetail.poster,
+                                    Modifier.width(82.dp).aspectRatio(PosterRatio)
+                                        .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), MaterialTheme.shapes.small),
+                                    headers = playbackDetail.posterHeaders,
+                                )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                                Text(playbackDetail.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                                Text(playbackDetail.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                 playbackDetail.series?.let { series ->
                                     val season = series.currentSeason
                                     val episode = series.currentEpisode
@@ -181,10 +216,13 @@ fun DetailScreen(
                             onClick = { targetSlug?.let { onPlay(it, if (it == activeSlug) playback.sourceIndex else 0) } },
                             enabled = targetSlug != null,
                             interactionSource = playInteractions,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.target).pressScale(playInteractions, enabled = targetSlug != null),
+                            shape = CircleShape,
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
+                            contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.md),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).pressScale(playInteractions, enabled = targetSlug != null),
                         ) {
-                            Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
-                            Text(stringResource(playLabel), Modifier.padding(start = Space.sm))
+                            Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp))
+                            Text(stringResource(playLabel), Modifier.padding(start = Space.sm), fontWeight = FontWeight.SemiBold)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             val favoriteAction = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add)
@@ -199,6 +237,11 @@ fun DetailScreen(
                                 animationSpec = Motion.contentTween(Motion.FastMs),
                                 label = "Favorite content",
                             )
+                            val favBorder by animateColorAsState(
+                                targetValue = if (isFavorite) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                animationSpec = Motion.contentTween(Motion.FastMs),
+                                label = "Favorite border",
+                            )
                             val favScale by animateFloatAsState(
                                 targetValue = if (isFavorite) 1.15f else 1f,
                                 animationSpec = Motion.indicatorSpring(),
@@ -207,10 +250,12 @@ fun DetailScreen(
                             FilledTonalButton(
                                 onClick = onToggleFavorite,
                                 interactionSource = favInteractions,
+                                shape = CircleShape,
+                                border = BorderStroke(Stroke.hairline, favBorder),
                                 modifier = Modifier.weight(1f).heightIn(min = Space.target)
                                     .pressScale(favInteractions)
                                     .semantics { selected = isFavorite; contentDescription = favoriteAction },
-                                contentPadding = PaddingValues(Space.sm),
+                                contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = favContainer,
                                     contentColor = favContent,
@@ -221,27 +266,50 @@ fun DetailScreen(
                                     null,
                                     Modifier.size(Space.icon).graphicsLayer { scaleX = favScale; scaleY = favScale },
                                 )
-                                Text(stringResource(if (isFavorite) R.string.saved else R.string.favorite), Modifier.padding(start = Space.xs))
+                                Text(stringResource(if (isFavorite) R.string.saved else R.string.favorite), Modifier.padding(start = Space.xs), fontWeight = FontWeight.Medium)
                             }
                             val dlInteractions = remember { MutableInteractionSource() }
                             val dlEnabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
                                 downloadSlug != null && (playbackDetail.sources.isNotEmpty() || playbackDetail.watchSeriesSlug != null)
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { downloadSlug?.let { onDownload?.invoke(playbackDetail, it) } },
                                 enabled = dlEnabled,
                                 interactionSource = dlInteractions,
+                                shape = CircleShape,
+                                border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier.weight(1f).heightIn(min = Space.target).pressScale(dlInteractions, enabled = dlEnabled),
-                                contentPadding = PaddingValues(Space.sm),
+                                contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                             ) {
                                 Icon(Icons.Filled.Download, null, Modifier.size(Space.icon))
-                                Text(stringResource(R.string.download), Modifier.padding(start = Space.xs))
+                                Text(stringResource(R.string.download), Modifier.padding(start = Space.xs), fontWeight = FontWeight.Medium)
                             }
                         }
-                        if (downloadAvailable && onWatchDownload != null && downloadSlug != null) OutlinedButton(onClick = { onWatchDownload(downloadSlug) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.target)) {
-                            Icon(Icons.Filled.OfflinePin, null, Modifier.size(Space.icon))
-                            Text(stringResource(R.string.watch_download), Modifier.padding(start = Space.sm))
+                        if (downloadAvailable && onWatchDownload != null && downloadSlug != null) {
+                            FilledTonalButton(
+                                onClick = { onWatchDownload(downloadSlug) },
+                                shape = CircleShape,
+                                border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
+                            ) {
+                                Icon(Icons.Filled.OfflinePin, null, Modifier.size(Space.icon))
+                                Text(stringResource(R.string.watch_download), Modifier.padding(start = Space.sm), fontWeight = FontWeight.Medium)
+                            }
                         }
-                        if (!detail.trailerUrl.isNullOrBlank()) TextButton(onClick = { runCatching { uri.openUri(detail.trailerUrl) } }) { Text(stringResource(R.string.watch_trailer)) }
+                        if (!detail.trailerUrl.isNullOrBlank()) {
+                            OutlinedButton(
+                                onClick = { runCatching { uri.openUri(detail.trailerUrl) } },
+                                shape = CircleShape,
+                                border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
+                            ) {
+                                Icon(Icons.Filled.Movie, null, Modifier.size(Space.icon))
+                                Text(stringResource(R.string.watch_trailer), Modifier.padding(start = Space.sm), fontWeight = FontWeight.Medium)
+                            }
+                        }
                         state.progress?.let { progress ->
                             val position = formatMediaTime(progress.positionMs)
                             val duration = formatMediaTime(progress.durationMs)
@@ -249,14 +317,26 @@ fun DetailScreen(
                             val label = if (episodeLabel.isNotEmpty()) {
                                 stringResource(R.string.last_watched_episode, episodeLabel, position, duration)
                             } else stringResource(R.string.last_watched, position, duration)
-                            if (progress.positionMs > 0 && progress.durationMs > 0) {
-                                Text(label, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                                LinearProgressIndicator(progress = { (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-                            }
-                            if (progress.completed) Text(stringResource(R.string.history_completed), style = MaterialTheme.typography.labelLarge)
-                            TextButton(onClick = onRemoveHistory, modifier = Modifier.heightIn(min = Space.target)) {
-                                Text(stringResource(if (detail.watchSeriesSlug != null) R.string.clear_series_progress else R.string.clear_progress))
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                    if (progress.positionMs > 0 && progress.durationMs > 0) {
+                                        Text(label, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                                        LinearProgressIndicator(
+                                            progress = { (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        )
+                                    }
+                                    if (progress.completed) Text(stringResource(R.string.history_completed), style = MaterialTheme.typography.labelLarge, color = Primary)
+                                    TextButton(onClick = onRemoveHistory, modifier = Modifier.heightIn(min = Space.target)) {
+                                        Text(stringResource(if (detail.watchSeriesSlug != null) R.string.clear_series_progress else R.string.clear_progress))
+                                    }
+                                }
                             }
                         }
                         if (target?.action == WatchAction.Unavailable) Text(
@@ -368,17 +448,17 @@ internal fun InlinePlayerSurface(
                             Box(
                                 Modifier
                                     .align(Alignment.Center)
-                                    .size(56.dp)
+                                    .size(64.dp)
                                     .pressScale(playBadgeInteractions)
                                     .clip(CircleShape)
-                                    .background(CinemaControl)
-                                    .border(Stroke.hairline, CinemaText.copy(alpha = 0.25f), CircleShape)
+                                    .background(CinemaGlass)
+                                    .border(Stroke.border, CinemaGlassBorder, CircleShape)
                                     .clickable(interactionSource = playBadgeInteractions, indication = ripple()) {
                                         if (viewModel == null) onInlinePlay() else viewModel.start()
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = CinemaText, modifier = Modifier.size(30.dp))
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = CinemaText, modifier = Modifier.size(34.dp))
                             }
                         }
                     }
