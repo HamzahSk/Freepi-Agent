@@ -1,6 +1,7 @@
 package com.moviro.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -484,38 +485,121 @@ internal fun InlinePlayerSurface(
                 }
             }
             if (viewModel != null) PlayerServerNotice(viewModel, state.switchedServer, Modifier.align(Alignment.TopCenter).padding(Space.sm))
-        }
-        var scrubbing by remember { mutableStateOf(false) }
-        var target by remember { mutableLongStateOf(0L) }
-        val duration = state.durationMs.coerceAtLeast(1L)
-        val position = if (scrubbing) target else state.positionMs
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                enabled = if (!state.started) viewModel != null || canStart else !state.loadingDetail && !state.resolving && state.error == null,
-                onClick = { if (viewModel == null) onInlinePlay() else if (!state.started) viewModel.start() else viewModel.togglePlay() },
-            ) {
-                Icon(if (state.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    stringResource(if (state.playWhenReady) R.string.pause else R.string.play), tint = CinemaText)
+            if (!state.started && (viewModel != null || canStart)) {
+                IconButton(
+                    onClick = onFullscreen,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs).size(Space.target),
+                ) {
+                    Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
+                }
             }
-            if (viewModel != null && state.started) {
-                SeekRoundButton(backward = true, seconds = state.seekIncrementSeconds) { viewModel.seekBy(-state.seekIncrementSeconds * 1000L) }
-                SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) { viewModel.seekBy(state.seekIncrementSeconds * 1000L) }
-                val seekLabel = stringResource(R.string.player_seek)
-                Slider(
-                    value = position.coerceIn(0, duration).toFloat(),
-                    onValueChange = { scrubbing = true; target = it.toLong() },
-                    onValueChangeFinished = { viewModel.seekTo(target); scrubbing = false },
-                    valueRange = 0f..duration.toFloat(),
-                    enabled = state.resolved != null && state.durationMs > 0 && !state.resolving,
-                    modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
-                )
-            } else Spacer(Modifier.weight(1f))
-            IconButton(onClick = onFullscreen, enabled = state.started || canStart) {
-                Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
+            if (viewModel != null && state.started && state.error == null) {
+                var controlsVisible by remember(viewModel) { mutableStateOf(true) }
+                var controlsInteraction by remember(viewModel) { mutableIntStateOf(0) }
+                val controlInteractions = remember(viewModel) { MutableInteractionSource() }
+                val showControlsLabel = stringResource(R.string.player_show_controls)
+                val hideControlsLabel = stringResource(R.string.player_hide_controls)
+                fun interact() {
+                    controlsVisible = true
+                    controlsInteraction++
+                }
+                LaunchedEffect(controlsVisible, controlsInteraction) {
+                    if (controlsVisible) {
+                        kotlinx.coroutines.delay(5_000)
+                        controlsVisible = false
+                    }
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = controlInteractions,
+                            indication = null,
+                            onClickLabel = if (controlsVisible) hideControlsLabel else showControlsLabel,
+                        ) {
+                            controlsVisible = !controlsVisible
+                            controlsInteraction++
+                        },
+                ) {
+                    AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(Motion.contentTween(Motion.FastMs)),
+                        exit = fadeOut(Motion.contentTween(Motion.FastMs)),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Row(
+                                Modifier.align(Alignment.Center),
+                                horizontalArrangement = Arrangement.spacedBy(Space.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SeekRoundButton(backward = true, seconds = state.seekIncrementSeconds) {
+                                    interact()
+                                    viewModel.seekBy(-state.seekIncrementSeconds * 1000L)
+                                }
+                                val playInteractions = remember(viewModel) { MutableInteractionSource() }
+                                IconButton(
+                                    onClick = { interact(); viewModel.togglePlay() },
+                                    interactionSource = playInteractions,
+                                    modifier = Modifier
+                                        .size(Space.target)
+                                        .background(CinemaGlass, CircleShape)
+                                        .border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                                ) {
+                                    Icon(
+                                        if (state.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        stringResource(if (state.playWhenReady) R.string.pause else R.string.play),
+                                        tint = CinemaText,
+                                    )
+                                }
+                                SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) {
+                                    interact()
+                                    viewModel.seekBy(state.seekIncrementSeconds * 1000L)
+                                }
+                            }
+                            var scrubbing by remember(viewModel) { mutableStateOf(false) }
+                            var target by remember(viewModel) { mutableLongStateOf(0L) }
+                            val duration = state.durationMs.coerceAtLeast(1L)
+                            val position = if (scrubbing) target else state.positionMs
+                            Column(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, CinemaInk.copy(alpha = 0.88f))))
+                                    .padding(horizontal = Space.sm, vertical = Space.xs),
+                            ) {
+                                val seekLabel = stringResource(R.string.player_seek)
+                                Slider(
+                                    value = position.coerceIn(0, duration).toFloat(),
+                                    onValueChange = { scrubbing = true; target = it.toLong(); interact() },
+                                    onValueChangeFinished = { viewModel.seekTo(target); scrubbing = false; interact() },
+                                    valueRange = 0f..duration.toFloat(),
+                                    enabled = state.resolved != null && state.durationMs > 0 && !state.resolving,
+                                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.watch_progress, formatMediaTime(position), formatMediaTime(state.durationMs)),
+                                        color = CinemaText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { interact(); onFullscreen() },
+                                        modifier = Modifier.size(Space.target),
+                                    ) {
+                                        Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (state.started) Text(stringResource(R.string.watch_progress, formatMediaTime(position), formatMediaTime(state.durationMs)), color = CinemaMuted,
-            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = Space.gutter, bottom = Space.sm))
         state.progressError?.let {
             Text(stringResource(it), color = CinemaText, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.sm))
