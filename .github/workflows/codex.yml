@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 env:
-  CODEX_CLI_VERSION: "0.166.0"
+  CODEX_CLI_VERSION: "0.177.4"
   CODEX_MAX_ATTEMPTS: "5"
   CODEX_ATTEMPT_TIMEOUT_MINUTES: "45"
   CODEX_RETRY_BASE_SECONDS: "15"
@@ -293,7 +293,7 @@ jobs:
 
           [model_providers.agentrouter]
           name = "AgentRouter"
-          base_url = "https://rocckyaiv3.rockyyrec.workers.dev/v1"
+          base_url = "https://api.xingchiapi.com/v1"
           wire_api = "responses"
           env_key = "XINGCHIAPI_API_KEY"
           request_max_retries = 6
