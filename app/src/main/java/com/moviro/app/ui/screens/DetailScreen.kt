@@ -521,7 +521,7 @@ internal fun InlinePlayerSurface(
                             controlsInteraction++
                         },
                 ) {
-                    AnimatedVisibility(
+                    this@Column.AnimatedVisibility(
                         visible = controlsVisible,
                         enter = fadeIn(Motion.contentTween(Motion.FastMs)),
                         exit = fadeOut(Motion.contentTween(Motion.FastMs)),
