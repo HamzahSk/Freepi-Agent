@@ -492,4 +492,24 @@
     <string name="app_update_later">Nanti</string>
     <string name="app_update_open_failed">Browser tidak bisa dibuka. Kunjungi moviro.vercel.app atau moviro.rikorec.my.id untuk mengunduh pembaruan.</string>
     <string name="search_partial_retry">Sebagian penyedia gagal. Coba lagi untuk melanjutkan pencarian.</string>
+    <string name="settings_group_personalization">Personalisasi</string>
+    <string name="settings_group_playback">Pemutaran &amp; ekstensi</string>
+    <string name="settings_group_system">Penyimpanan &amp; jaringan</string>
+    <string name="settings_group_about">Aplikasi</string>
+    <string name="settings_motion_title">Efek gerak &amp; animasi</string>
+    <string name="settings_motion_body">Atur transisi antarmuka dan efek interaksi kartu.</string>
+    <string name="settings_animations">Animasi antarmuka</string>
+    <string name="settings_animations_body">Aktifkan transisi halus, efek shimmer pemuatan, dan animasi tekan kartu.</string>
+    <string name="settings_player_controls">Kontrol pemutar</string>
+    <string name="settings_player_controls_body">Atur rasio layar default, kecepatan putar, dan interval lompat waktu.</string>
+    <string name="settings_default_resize">Rasio layar default</string>
+    <string name="settings_default_speed">Kecepatan putar default</string>
+    <string name="settings_seek_interval">Interval lompat waktu</string>
+    <string name="settings_seek_seconds">%1$d dtk</string>
+    <string name="settings_sources_active_count">%1$d aktif</string>
+    <string name="player_back_seconds_value">Mundur %1$d detik</string>
+    <string name="player_forward_seconds_value">Maju %1$d detik</string>
+    <string name="settings_clear_stream_cache_short">Bersihkan cache stream</string>
+    <string name="settings_clear_image_cache_short">Bersihkan cache gambar</string>
+    <string name="settings_clear_all_cache_short">Bersihkan semua</string>
 </resources>

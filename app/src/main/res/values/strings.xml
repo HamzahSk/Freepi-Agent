@@ -492,4 +492,24 @@
     <string name="app_update_later">Later</string>
     <string name="app_update_open_failed">Could not open the browser. Visit moviro.vercel.app or moviro.rikorec.my.id to download the update.</string>
     <string name="search_partial_retry">Some providers failed. Retry to continue searching.</string>
+    <string name="settings_group_personalization">Personalization</string>
+    <string name="settings_group_playback">Playback &amp; extensions</string>
+    <string name="settings_group_system">Storage &amp; network</string>
+    <string name="settings_group_about">Application</string>
+    <string name="settings_motion_title">Motion &amp; effects</string>
+    <string name="settings_motion_body">Control interface transitions and card interactions.</string>
+    <string name="settings_animations">UI animations</string>
+    <string name="settings_animations_body">Enable smooth transitions, shimmer loading, and spring press effects.</string>
+    <string name="settings_player_controls">Player controls</string>
+    <string name="settings_player_controls_body">Customize default aspect ratio, playback speed, and skip interval.</string>
+    <string name="settings_default_resize">Default aspect ratio</string>
+    <string name="settings_default_speed">Default playback speed</string>
+    <string name="settings_seek_interval">Skip interval</string>
+    <string name="settings_seek_seconds">%1$d sec</string>
+    <string name="settings_sources_active_count">%1$d active</string>
+    <string name="player_back_seconds_value">Back %1$d seconds</string>
+    <string name="player_forward_seconds_value">Forward %1$d seconds</string>
+    <string name="settings_clear_stream_cache_short">Clear stream cache</string>
+    <string name="settings_clear_image_cache_short">Clear image cache</string>
+    <string name="settings_clear_all_cache_short">Clear all</string>
 </resources>

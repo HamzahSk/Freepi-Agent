@@ -24,6 +24,10 @@ enum class AudioCodec(val mimeType: String?) {
 
 enum class SubtitleMode { AUTOMATIC, OFF, PREFERRED_LANGUAGE }
 
+enum class DefaultResizeMode(val value: Int) {
+    FIT(0), FILL(3), ZOOM(4);
+}
+
 data class PlaybackSettings(
     val autoPlayInline: Boolean = false,
     val backgroundPlayback: Boolean = false,
@@ -32,6 +36,9 @@ data class PlaybackSettings(
     val audioCodec: AudioCodec = AudioCodec.AUTOMATIC,
     val subtitleMode: SubtitleMode = SubtitleMode.AUTOMATIC,
     val subtitleLanguage: SubtitleLanguage? = null,
+    val seekIncrementSeconds: Int = 15,
+    val defaultSpeed: Float = 1f,
+    val defaultResizeMode: DefaultResizeMode = DefaultResizeMode.FIT,
 )
 
 class PlaybackPreferences(context: Context) {
@@ -49,6 +56,10 @@ class PlaybackPreferences(context: Context) {
             subtitleMode = SubtitleMode.entries.firstOrNull { it.name == preferences.getString("subtitle_mode", null) }
                 ?: SubtitleMode.AUTOMATIC,
             subtitleLanguage = SubtitleLanguage.fromCode(preferences.getString("subtitle_language", null)),
+            seekIncrementSeconds = preferences.getInt("seek_increment_sec", 15).takeIf { it in seekIncrements } ?: 15,
+            defaultSpeed = preferences.getFloat("default_speed", 1f).takeIf { it in playbackSpeeds } ?: 1f,
+            defaultResizeMode = DefaultResizeMode.entries.firstOrNull { it.name == preferences.getString("default_resize_mode", null) }
+                ?: DefaultResizeMode.FIT,
         ),
     )
     val state = _state.asStateFlow()
@@ -91,8 +102,27 @@ class PlaybackPreferences(context: Context) {
         _state.update { it.copy(subtitleLanguage = language) }
     }
 
+    fun setSeekIncrementSeconds(seconds: Int) {
+        require(seconds in seekIncrements)
+        preferences.edit().putInt("seek_increment_sec", seconds).apply()
+        _state.update { it.copy(seekIncrementSeconds = seconds) }
+    }
+
+    fun setDefaultSpeed(speed: Float) {
+        require(speed in playbackSpeeds)
+        preferences.edit().putFloat("default_speed", speed).apply()
+        _state.update { it.copy(defaultSpeed = speed) }
+    }
+
+    fun setDefaultResizeMode(mode: DefaultResizeMode) {
+        preferences.edit().putString("default_resize_mode", mode.name).apply()
+        _state.update { it.copy(defaultResizeMode = mode) }
+    }
+
     companion object {
         val videoHeights = listOf(360, 480, 720, 1080, 1440, 2160)
+        val seekIncrements = listOf(5, 10, 15, 30)
+        val playbackSpeeds = listOf(0.5f, 0.75f, 1f, 1.15f, 1.25f, 1.5f, 2f)
     }
 }
 

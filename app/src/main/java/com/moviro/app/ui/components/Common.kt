@@ -1,8 +1,11 @@
 package com.moviro.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -51,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -70,12 +75,16 @@ import com.moviro.app.R
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaGold
+import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaText
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.SurfaceElevated
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.pressScale
 import androidx.compose.ui.text.style.TextAlign
 
 internal val PosterMinWidth = 104.dp
@@ -135,8 +144,9 @@ fun RatingBadge(rating: String?, modifier: Modifier = Modifier) {
     if (rating.isNullOrBlank()) return
     Row(
         modifier = modifier
-            .background(CinemaControl, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .background(CinemaControl, CircleShape)
+            .border(Stroke.hairline, CinemaText.copy(alpha = 0.16f), CircleShape)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -145,7 +155,7 @@ fun RatingBadge(rating: String?, modifier: Modifier = Modifier) {
             tint = CinemaGold,
             modifier = Modifier.size(11.dp),
         )
-        Spacer(Modifier.width(2.dp))
+        Spacer(Modifier.width(3.dp))
         Text(rating, color = CinemaText, style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -159,7 +169,8 @@ fun QualityBadge(quality: String?, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelMedium,
         modifier = modifier
             .background(CinemaControl, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .border(Stroke.hairline, CinemaText.copy(alpha = 0.16f), MaterialTheme.shapes.extraSmall)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -193,6 +204,13 @@ fun MoviePosterCard(
                 headers = movie.posterHeaders,
             )
             CardVideoPreview(movie.videoPreview, previewOwner, Modifier.fillMaxSize())
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, CinemaInk.copy(alpha = 0.68f)))),
+            )
             RatingBadge(
                 rating = movie.rating,
                 modifier = Modifier
@@ -206,9 +224,17 @@ fun MoviePosterCard(
                     .padding(6.dp),
             )
             if (progress != null) {
-                LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Space.sm).height(4.dp),
-                    color = CinemaText, trackColor = CinemaControl)
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(Space.sm)
+                        .height(4.dp)
+                        .clip(CircleShape),
+                    color = CinemaText,
+                    trackColor = CinemaControl,
+                )
             }
             if (onRemove != null) {
                 FilledTonalIconButton(onClick = onRemove, modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs)) {
@@ -251,7 +277,14 @@ fun SectionHeader(
             .fillMaxWidth()
             .padding(horizontal = Space.gutter, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(20.dp)
+                .background(Primary, CircleShape),
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -259,13 +292,14 @@ fun SectionHeader(
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onClickSeeAll != null) {
-            TextButton(onClick = onClickSeeAll) {
+            TextButton(onClick = onClickSeeAll, shape = CircleShape) {
                 Text(stringResource(R.string.see_all))
+                Spacer(Modifier.width(Space.xs))
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = TextSecondary,
-                    modifier = Modifier.size(14.dp),
+                    tint = Primary,
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
@@ -383,7 +417,14 @@ fun EmptyState(
 ) {
     Box(modifier.fillMaxSize().padding(Space.lg), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
-            IconWell(icon)
+            Box(
+                Modifier
+                    .size(68.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                IconWell(icon)
+            }
             if (title != null) Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             action()
@@ -400,11 +441,40 @@ fun ChipLabel(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    FilterChip(selected = selected, onClick = onClick, enabled = enabled,
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer),
-        border = FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = colors.outlineVariant),
-        modifier = modifier.heightIn(min = Space.target),
-        label = { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = Space.xs)) })
+    val interactions = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Chip container",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Chip label",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.primary.copy(alpha = 0.5f) else colors.outlineVariant,
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Chip border",
+    )
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactions,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = containerColor,
+            labelColor = labelColor,
+            selectedContainerColor = containerColor,
+            selectedLabelColor = labelColor,
+        ),
+        border = FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = borderColor),
+        modifier = modifier
+            .heightIn(min = Space.target)
+            .pressScale(interactions, enabled = enabled, targetScale = 0.96f)
+            .animateContentSize(Motion.contentTween(Motion.FastMs)),
+        label = { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = Space.xs)) },
+    )
 }
 
 @Composable

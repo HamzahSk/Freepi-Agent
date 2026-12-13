@@ -8,7 +8,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.moviro.app.data.AppearancePreferences
 import com.moviro.app.data.AudioCodec
+import com.moviro.app.data.DefaultResizeMode
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.SourceSelection
@@ -79,6 +81,25 @@ class SettingsDataTest {
         preferences.setSubtitleLanguage(SubtitleLanguage.INDONESIAN)
         assertEquals("id", context.getSharedPreferences("playback_preferences", Context.MODE_PRIVATE).getString("subtitle_language", null))
         assertEquals(preferences.state.value, PlaybackPreferences(context).state.value)
+    }
+
+    @Test fun playerControlsAndAnimationPreferencesPersistAfterReload() = isolated { context ->
+        val playback = PlaybackPreferences(context)
+        assertEquals(15, playback.state.value.seekIncrementSeconds)
+        assertEquals(1f, playback.state.value.defaultSpeed, 0.001f)
+        assertEquals(DefaultResizeMode.FIT, playback.state.value.defaultResizeMode)
+        playback.setSeekIncrementSeconds(30)
+        playback.setDefaultSpeed(1.5f)
+        playback.setDefaultResizeMode(DefaultResizeMode.ZOOM)
+        val reloadedPlayback = PlaybackPreferences(context).state.value
+        assertEquals(30, reloadedPlayback.seekIncrementSeconds)
+        assertEquals(1.5f, reloadedPlayback.defaultSpeed, 0.001f)
+        assertEquals(DefaultResizeMode.ZOOM, reloadedPlayback.defaultResizeMode)
+
+        val appearance = AppearancePreferences(context)
+        assertTrue(appearance.animationsEnabled.value)
+        appearance.setAnimationsEnabled(false)
+        assertFalse(AppearancePreferences(context).animationsEnabled.value)
     }
 
     @Test fun storedCloudflareFirstLookupHasAndroidSuffixAssetsAndCanSwitchToSystem() = isolated { context ->

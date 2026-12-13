@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import com.moviro.app.ui.AppRoot
 import com.moviro.app.ui.components.LocalImageCacheRevision
 import com.moviro.app.ui.theme.AppLocale
+import com.moviro.app.ui.theme.LocalMotionEnabled
 import com.moviro.app.ui.theme.MoviRoTheme
 
 class MainActivity : ComponentActivity() {
@@ -34,10 +35,14 @@ class MainActivity : ComponentActivity() {
             val appearance = container.appearance
             val theme by appearance.theme.collectAsStateWithLifecycle()
             val language by appearance.language.collectAsStateWithLifecycle()
+            val animationsEnabled by appearance.animationsEnabled.collectAsStateWithLifecycle()
             val imageCacheRevision by container.repository.imageCacheRevision.collectAsStateWithLifecycle()
             AppLocale(language) {
                 MoviRoTheme(theme) {
-                    CompositionLocalProvider(LocalImageCacheRevision provides imageCacheRevision) { AppRoot() }
+                    CompositionLocalProvider(
+                        LocalImageCacheRevision provides imageCacheRevision,
+                        LocalMotionEnabled provides animationsEnabled,
+                    ) { AppRoot() }
                 }
             }
         }

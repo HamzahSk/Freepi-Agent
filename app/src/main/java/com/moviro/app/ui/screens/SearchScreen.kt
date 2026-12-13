@@ -1,5 +1,13 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +30,7 @@ import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconToggleButton
@@ -29,6 +38,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -50,9 +61,11 @@ import com.moviro.app.ui.components.MovieRowSection
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SourceSelector
 import com.moviro.app.ui.components.label
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.viewmodel.GlobalSearchUiState
 import com.moviro.app.ui.viewmodel.SEARCH_MIN_QUERY_LENGTH
 import com.moviro.app.ui.viewmodel.SearchUiState
@@ -73,7 +86,7 @@ fun SearchScreen(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val global = state.global
-    Column(Modifier.imePadding()) {
+    Column(Modifier.imePadding().animateContentSize(Motion.contentTween(Motion.FastMs))) {
         PageHeading(
             title = stringResource(R.string.search),
             subtitle = stringResource(if (global == null) R.string.search_subtitle else R.string.search_global),
@@ -81,10 +94,22 @@ fun SearchScreen(
             modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.md),
             onBack = onBack,
             trailingContent = {
+                val toggleInteractions = remember { MutableInteractionSource() }
+                val toggleBg by animateColorAsState(
+                    targetValue = if (global != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    animationSpec = Motion.contentTween(Motion.FastMs),
+                    label = "Global search toggle bg",
+                )
                 OutlinedIconToggleButton(
                     checked = global != null,
                     onCheckedChange = onGlobalSearchChange,
-                    modifier = Modifier.size(Space.target),
+                    interactionSource = toggleInteractions,
+                    colors = IconButtonDefaults.outlinedIconToggleButtonColors(
+                        containerColor = toggleBg,
+                        checkedContainerColor = toggleBg,
+                        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    modifier = Modifier.size(Space.target).pressScale(toggleInteractions),
                 ) {
                     Icon(Icons.Filled.TravelExplore, contentDescription = stringResource(R.string.search_global))
                 }
@@ -102,7 +127,11 @@ fun SearchScreen(
             shape = MaterialTheme.shapes.medium,
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary) },
             trailingIcon = {
-                if (state.query.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = state.query.isNotEmpty(),
+                    enter = scaleIn(Motion.pressSpring()) + fadeIn(Motion.contentTween(Motion.FastMs)),
+                    exit = scaleOut() + fadeOut(Motion.contentTween(Motion.FastMs)),
+                ) {
                     IconButton(onClick = { onQueryChange("") }) {
                         Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear), tint = TextSecondary)
                     }

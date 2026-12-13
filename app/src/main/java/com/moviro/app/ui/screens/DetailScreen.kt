@@ -1,6 +1,17 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
@@ -20,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,10 +52,13 @@ import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaText
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.theme.VideoAspectRatio
+import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.formatMediaTime
 import com.moviro.app.ui.viewmodel.DetailUiState
 import com.moviro.app.ui.viewmodel.PlayerUiState
@@ -142,7 +157,11 @@ fun DetailScreen(
                         }
                         if (detail.genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             items(detail.genres) { genre ->
-                                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = CircleShape,
+                                    border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                ) {
                                     Text(genre, Modifier.padding(horizontal = Space.md, vertical = Space.xs), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                                 }
                             }
@@ -157,29 +176,63 @@ fun DetailScreen(
                             target?.action == WatchAction.Resume -> R.string.continue_watching
                             else -> R.string.watch_now
                         }
+                        val playInteractions = remember { MutableInteractionSource() }
                         Button(
                             onClick = { targetSlug?.let { onPlay(it, if (it == activeSlug) playback.sourceIndex else 0) } },
                             enabled = targetSlug != null,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.target),
+                            interactionSource = playInteractions,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.target).pressScale(playInteractions, enabled = targetSlug != null),
                         ) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
                             Text(stringResource(playLabel), Modifier.padding(start = Space.sm))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             val favoriteAction = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add)
-                            FilledTonalButton(onClick = onToggleFavorite, modifier = Modifier.weight(1f).heightIn(min = Space.target)
-                                .semantics { selected = isFavorite; contentDescription = favoriteAction }, contentPadding = PaddingValues(Space.sm),
+                            val favInteractions = remember { MutableInteractionSource() }
+                            val favContainer by animateColorAsState(
+                                targetValue = if (isFavorite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                animationSpec = Motion.contentTween(Motion.FastMs),
+                                label = "Favorite container",
+                            )
+                            val favContent by animateColorAsState(
+                                targetValue = if (isFavorite) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                animationSpec = Motion.contentTween(Motion.FastMs),
+                                label = "Favorite content",
+                            )
+                            val favScale by animateFloatAsState(
+                                targetValue = if (isFavorite) 1.15f else 1f,
+                                animationSpec = Motion.indicatorSpring(),
+                                label = "Favorite icon scale",
+                            )
+                            FilledTonalButton(
+                                onClick = onToggleFavorite,
+                                interactionSource = favInteractions,
+                                modifier = Modifier.weight(1f).heightIn(min = Space.target)
+                                    .pressScale(favInteractions)
+                                    .semantics { selected = isFavorite; contentDescription = favoriteAction },
+                                contentPadding = PaddingValues(Space.sm),
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = if (isFavorite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = if (isFavorite) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                )) {
-                                Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, Modifier.size(Space.icon))
+                                    containerColor = favContainer,
+                                    contentColor = favContent,
+                                ),
+                            ) {
+                                Icon(
+                                    if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    null,
+                                    Modifier.size(Space.icon).graphicsLayer { scaleX = favScale; scaleY = favScale },
+                                )
                                 Text(stringResource(if (isFavorite) R.string.saved else R.string.favorite), Modifier.padding(start = Space.xs))
                             }
-                            OutlinedButton(onClick = { downloadSlug?.let { onDownload?.invoke(playbackDetail, it) } },
-                                enabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
-                                    downloadSlug != null && (playbackDetail.sources.isNotEmpty() || playbackDetail.watchSeriesSlug != null),
-                                modifier = Modifier.weight(1f).heightIn(min = Space.target), contentPadding = PaddingValues(Space.sm)) {
+                            val dlInteractions = remember { MutableInteractionSource() }
+                            val dlEnabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
+                                downloadSlug != null && (playbackDetail.sources.isNotEmpty() || playbackDetail.watchSeriesSlug != null)
+                            OutlinedButton(
+                                onClick = { downloadSlug?.let { onDownload?.invoke(playbackDetail, it) } },
+                                enabled = dlEnabled,
+                                interactionSource = dlInteractions,
+                                modifier = Modifier.weight(1f).heightIn(min = Space.target).pressScale(dlInteractions, enabled = dlEnabled),
+                                contentPadding = PaddingValues(Space.sm),
+                            ) {
                                 Icon(Icons.Filled.Download, null, Modifier.size(Space.icon))
                                 Text(stringResource(R.string.download), Modifier.padding(start = Space.xs))
                             }
@@ -234,12 +287,33 @@ fun DetailScreen(
                     }
                 }
                 if (detail.synopsis.isNotBlank()) item(key = "synopsis") {
-                    Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    val chevronRotation by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = Motion.contentTween(Motion.FastMs),
+                        label = "Synopsis chevron",
+                    )
+                    Column(
+                        Modifier.padding(horizontal = Space.gutter).animateContentSize(Motion.contentTween(Motion.MediumMs)),
+                        verticalArrangement = Arrangement.spacedBy(Space.sm),
+                    ) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(stringResource(R.string.story), style = MaterialTheme.typography.titleLarge)
-                        Text(detail.synopsis, color = TextSecondary, style = MaterialTheme.typography.bodyLarge,
-                            maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(if (expanded) R.string.show_less else R.string.read_more)) }
+                        Text(
+                            detail.synopsis,
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (expanded) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                            Text(stringResource(if (expanded) R.string.show_less else R.string.read_more))
+                            Spacer(Modifier.width(Space.xs))
+                            Icon(
+                                Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronRotation },
+                            )
+                        }
                     }
                 }
                 val credits = buildList {
@@ -278,12 +352,37 @@ internal fun InlinePlayerSurface(
 ) {
     Column(Modifier.fillMaxWidth().background(CinemaInk)) {
         Box(Modifier.fillMaxWidth().aspectRatio(VideoAspectRatio)) {
-            if (viewModel != null && state.started) key(viewModel) {
-                VideoSurface(viewModel, Modifier.fillMaxSize(), state.resizeMode.value)
-            }
-            if (!state.started && detail != null) {
-                PosterImage(detail.backdrop ?: detail.poster, Modifier.fillMaxSize(), headers = detail.posterHeaders, shape = RectangleShape)
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, CinemaInk.copy(alpha = 0.55f)))))
+            AnimatedContent(
+                targetState = viewModel != null && state.started,
+                transitionSpec = { fadeIn(Motion.contentTween(Motion.FastMs)) togetherWith fadeOut(Motion.contentTween(Motion.FastMs)) },
+                label = "Inline player stage",
+            ) { started ->
+                if (started && viewModel != null) key(viewModel) {
+                    VideoSurface(viewModel, Modifier.fillMaxSize(), state.resizeMode.value)
+                } else if (detail != null) {
+                    Box(Modifier.fillMaxSize()) {
+                        PosterImage(detail.backdrop ?: detail.poster, Modifier.fillMaxSize(), headers = detail.posterHeaders, shape = RectangleShape)
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(CinemaInk.copy(alpha = 0.15f), CinemaInk.copy(alpha = 0.65f)))))
+                        if (viewModel != null || canStart) {
+                            val playBadgeInteractions = remember { MutableInteractionSource() }
+                            Box(
+                                Modifier
+                                    .align(Alignment.Center)
+                                    .size(56.dp)
+                                    .pressScale(playBadgeInteractions)
+                                    .clip(CircleShape)
+                                    .background(CinemaControl)
+                                    .border(Stroke.hairline, CinemaText.copy(alpha = 0.25f), CircleShape)
+                                    .clickable(interactionSource = playBadgeInteractions, indication = ripple()) {
+                                        if (viewModel == null) onInlinePlay() else viewModel.start()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = CinemaText, modifier = Modifier.size(30.dp))
+                            }
+                        }
+                    }
+                }
             }
             if (state.started && state.error == null && (state.loadingDetail || state.resolving || state.buffering)) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -319,8 +418,8 @@ internal fun InlinePlayerSurface(
                     stringResource(if (state.playWhenReady) R.string.pause else R.string.play), tint = CinemaText)
             }
             if (viewModel != null && state.started) {
-                SeekRoundButton(backward = true) { viewModel.seekBy(-15_000) }
-                SeekRoundButton(backward = false) { viewModel.seekBy(15_000) }
+                SeekRoundButton(backward = true, seconds = state.seekIncrementSeconds) { viewModel.seekBy(-state.seekIncrementSeconds * 1000L) }
+                SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) { viewModel.seekBy(state.seekIncrementSeconds * 1000L) }
                 val seekLabel = stringResource(R.string.player_seek)
                 Slider(
                     value = position.coerceIn(0, duration).toFloat(),
@@ -361,18 +460,36 @@ private fun EpisodePicker(detail: MovieDetail, activeSlug: String?, lastSlug: St
                 ChipLabel(label, selected = option.number == season.number, onClick = { seasonNumber = option.number })
             }
         }
-        LazyRow(Modifier.selectableGroup(), contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+        LazyRow(
+            Modifier.selectableGroup().animateContentSize(Motion.contentTween(Motion.FastMs)),
+            contentPadding = PaddingValues(horizontal = Space.gutter),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
+        ) {
             items(season.episodes, key = { it.slug }) { episode ->
                 val active = episode.slug == activeSlug
                 val last = episode.slug == lastSlug
                 val current = active || last || episode.slug == detail.slug
                 val label = stringResource(R.string.episode_number, episode.number)
+                val interactions = remember { MutableInteractionSource() }
+                val cardColor by animateColorAsState(
+                    targetValue = if (current) colors.primaryContainer else colors.surfaceContainer,
+                    animationSpec = Motion.contentTween(Motion.FastMs),
+                    label = "Episode card color",
+                )
+                val cardBorder by animateColorAsState(
+                    targetValue = if (current) colors.primary.copy(alpha = 0.5f) else colors.outlineVariant.copy(alpha = 0.45f),
+                    animationSpec = Motion.contentTween(Motion.FastMs),
+                    label = "Episode card border",
+                )
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = if (current) colors.primaryContainer else colors.surfaceContainer,
+                    color = cardColor,
                     contentColor = if (current) colors.onPrimaryContainer else colors.onSurface,
-                    modifier = Modifier.width(166.dp).clip(MaterialTheme.shapes.medium)
-                        .selectable(current, enabled = !active || !playing, role = Role.Tab, onClick = { onOpenEpisode(episode.slug) }),
+                    border = BorderStroke(Stroke.hairline, cardBorder),
+                    modifier = Modifier.width(166.dp)
+                        .pressScale(interactions, enabled = !active || !playing)
+                        .clip(MaterialTheme.shapes.medium)
+                        .selectable(current, interactionSource = interactions, indication = ripple(), enabled = !active || !playing, role = Role.Tab, onClick = { onOpenEpisode(episode.slug) }),
                 ) {
                     Column(Modifier.heightIn(min = 88.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text(label, style = MaterialTheme.typography.labelLarge)

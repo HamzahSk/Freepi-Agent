@@ -113,6 +113,7 @@ data class PlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val speed: Float = 1f,
+    val seekIncrementSeconds: Int = 15,
     val servers: List<String> = emptyList(),
     val findingServers: Boolean = false,
     val activeServer: String? = null,
@@ -149,15 +150,16 @@ class PlayerViewModel(
 ) : ViewModel() {
 
     private val appContext = context.applicationContext
+    private val initialDefaults = playbackSettings()
 
     val player: ExoPlayer = ExoPlayer.Builder(appContext, androidx.media3.exoplayer.DefaultRenderersFactory(appContext)
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
         .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
-        .setSeekBackIncrementMs(15_000)
-        .setSeekForwardIncrementMs(15_000)
-        .setWakeMode(if (playbackSettings().backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
+        .setSeekBackIncrementMs(initialDefaults.seekIncrementSeconds * 1000L)
+        .setSeekForwardIncrementMs(initialDefaults.seekIncrementSeconds * 1000L)
+        .setWakeMode(if (initialDefaults.backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         .build()
 
     internal val videoOutput = VideoOutput(player)
@@ -177,7 +179,16 @@ class PlayerViewModel(
     private var playbackSources: ((String) -> List<MediaSource>)? = null
     private val desiredHeight get() = if (manualQuality) manualVideoHeight else streamDefaults.videoHeight
 
-    private val _state = MutableStateFlow(PlayerUiState(sourceIndex = initialSourceIndex, offline = offline, contentId = slug))
+    private val _state = MutableStateFlow(
+        PlayerUiState(
+            sourceIndex = initialSourceIndex,
+            offline = offline,
+            contentId = slug,
+            speed = initialDefaults.defaultSpeed,
+            resizeMode = initialDefaults.defaultResizeMode.toVideoResizeMode(),
+            seekIncrementSeconds = initialDefaults.seekIncrementSeconds,
+        ),
+    )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var currentSlug = slug
@@ -320,6 +331,7 @@ class PlayerViewModel(
     }
 
     init {
+        player.setPlaybackSpeed(initialDefaults.defaultSpeed)
         player.addListener(listener)
         player.addAnalyticsListener(loadListener)
         startPositionTicker()
@@ -1181,7 +1193,13 @@ class PlayerViewModel(
         backgroundSession.release()
         clearPreparedMedia()
         playAfterPrepare = true
-        _state.value = PlayerUiState(started = true, speed = _state.value.speed, resizeMode = _state.value.resizeMode, contentId = episodeSlug)
+        _state.value = PlayerUiState(
+            started = true,
+            speed = _state.value.speed,
+            resizeMode = _state.value.resizeMode,
+            seekIncrementSeconds = _state.value.seekIncrementSeconds,
+            contentId = episodeSlug,
+        )
         load(0, episodeSlug)
     }
 
@@ -1205,5 +1223,11 @@ class PlayerViewModel(
 
     private companion object {
         val MEDIA_STARTUP_LOAD_TYPES = setOf(C.DATA_TYPE_MEDIA, C.DATA_TYPE_MEDIA_INITIALIZATION, C.DATA_TYPE_MANIFEST)
+
+        fun com.moviro.app.data.DefaultResizeMode.toVideoResizeMode() = when (this) {
+            com.moviro.app.data.DefaultResizeMode.FIT -> com.moviro.app.ui.player.VideoResizeMode.Fit
+            com.moviro.app.data.DefaultResizeMode.FILL -> com.moviro.app.ui.player.VideoResizeMode.Fill
+            com.moviro.app.data.DefaultResizeMode.ZOOM -> com.moviro.app.ui.player.VideoResizeMode.Zoom
+        }
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import com.moviro.app.ui.components.FilterMenu
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SourceLanguageMenu
 import com.moviro.app.ui.components.SourcePreference
+import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.viewmodel.ExtensionsUiState
@@ -142,8 +144,20 @@ private fun RepositoryFilters(sources: List<RemoteSourceOption>, filters: RepoSo
     }
     val statuses = RepoSourceStatus.entries.filter { it != RepoSourceStatus.UPDATE || sources.any { it.updateAvailable } || filters.status == it }
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        OutlinedTextField(filters.query, { onFilter(filters.copy(query = it.take(160))) }, singleLine = true,
-            label = { Text(stringResource(R.string.source_filter)) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            filters.query,
+            { onFilter(filters.copy(query = it.take(160))) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            label = { Text(stringResource(R.string.source_filter)) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
         SourceLanguageMenu(languages, filters.language, { onFilter(filters.copy(language = it)) })
         val allCategories = stringResource(R.string.source_all_categories)
         val categoryTitle = stringResource(R.string.filter_value, stringResource(R.string.source_category_filter),

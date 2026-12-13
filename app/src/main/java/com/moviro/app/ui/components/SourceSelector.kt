@@ -1,5 +1,7 @@
 package com.moviro.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
@@ -17,9 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
 
 /** Shared source control stays available through loading, empty and error states. */
@@ -29,7 +33,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
     if (options.isEmpty()) return
     LaunchedEffect(selectedId, options) {
         val index = options.indexOfFirst { it.first == selectedId }
-        if (index >= 0) list.scrollToItem(index)
+        if (index >= 0) list.animateScrollToItem(index)
     }
     LazyRow(
         state = list,
@@ -37,21 +41,36 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         items(options, key = { it.first }) { (id, name) ->
+            val selected = id == selectedId
+            val colors = MaterialTheme.colorScheme
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+                animationSpec = Motion.contentTween(Motion.FastMs),
+                label = "Source chip container",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (selected) colors.primary.copy(alpha = 0.55f) else colors.outlineVariant,
+                animationSpec = Motion.contentTween(Motion.FastMs),
+                label = "Source chip border",
+            )
             FilterChip(
-                selected = id == selectedId,
-                onClick = { if (id != selectedId) onSelect(id) },
+                selected = selected,
+                onClick = { if (!selected) onSelect(id) },
                 label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = if (id == selectedId) {
+                leadingIcon = if (selected) {
                     { Icon(Icons.Filled.Check, null, modifier = Modifier.size(Space.gutter)) }
                 } else null,
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = containerColor,
+                    selectedContainerColor = containerColor,
+                    selectedLabelColor = colors.onPrimaryContainer,
+                    selectedLeadingIconColor = colors.onPrimaryContainer,
                 ),
-                border = FilterChipDefaults.filterChipBorder(true, id == selectedId, borderColor = MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.heightIn(min = Space.target).widthIn(max = 220.dp),
+                border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = borderColor),
+                modifier = Modifier
+                    .heightIn(min = Space.target)
+                    .widthIn(max = 220.dp)
+                    .animateContentSize(Motion.contentTween(Motion.FastMs)),
             )
         }
     }

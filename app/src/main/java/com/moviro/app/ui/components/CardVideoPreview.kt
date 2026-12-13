@@ -1,6 +1,7 @@
 package com.moviro.app.ui.components
 
 import android.view.TextureView
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -33,6 +34,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.moviro.app.data.model.VideoPreview
+import com.moviro.app.ui.theme.Motion
+import com.moviro.app.ui.theme.pressScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URI
@@ -78,6 +81,7 @@ internal fun Modifier.cardPress(
             } else false
         }
         .focusable()
+        .pressScale(interactions)
         .indication(interactions, ripple())
         .pointerInput(preview, owner, resumed) {
             awaitEachGesture {
@@ -151,10 +155,15 @@ internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, modifier: Modi
         delay(8_000)
         if (!firstFrame) failed = true
     }
+    val visibleAlpha by animateFloatAsState(
+        targetValue = if (firstFrame && CardPreviewOwner.active === owner) 1f else 0f,
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Preview frame alpha",
+    )
     AndroidView(
         factory = { TextureView(it).apply { player.setVideoTextureView(this) } },
         modifier = modifier.testTag(if (firstFrame) "card-preview-frame" else "card-preview-preparing")
-            .graphicsLayer { alpha = if (firstFrame && CardPreviewOwner.active === owner) 1f else 0f },
+            .graphicsLayer { alpha = visibleAlpha },
         onRelease = { player.clearVideoTextureView(it) },
     )
 }

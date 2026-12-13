@@ -1,5 +1,11 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,9 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.material.icons.filled.Explore
 import com.moviro.app.R
 import com.moviro.app.ui.components.PageHeading
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
 import androidx.compose.ui.unit.dp
 import com.moviro.app.data.model.MovieCard
@@ -72,13 +84,34 @@ fun BrowseScreen(
     }
 
     val title = state.title.ifBlank { stringResource(R.string.browse) }
-    Column {
+    Column(Modifier.animateContentSize(Motion.contentTween(Motion.FastMs))) {
         PageHeading(title, stringResource(R.string.browse_subtitle), Icons.Filled.Explore,
             modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.md), onBack = onBack)
         OutlinedTextField(
-            value = query, onValueChange = { query = it }, singleLine = true,
-            placeholder = { Text(stringResource(R.string.filter_loaded)) },
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.filter_loaded), color = TextSecondary) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary) },
+            trailingIcon = {
+                AnimatedVisibility(
+                    visible = query.isNotEmpty(),
+                    enter = scaleIn(Motion.pressSpring()) + fadeIn(Motion.contentTween(Motion.FastMs)),
+                    exit = scaleOut() + fadeOut(Motion.contentTween(Motion.FastMs)),
+                ) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear), tint = TextSecondary)
+                    }
+                }
+            },
             shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                cursorColor = Primary,
+            ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm),
         )
         LazyRow(

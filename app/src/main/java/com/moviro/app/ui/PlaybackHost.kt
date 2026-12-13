@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +58,7 @@ import com.moviro.app.ui.player.PlaybackPresentation
 import com.moviro.app.ui.screens.OfflineScreen
 import com.moviro.app.ui.screens.PlayerScreen
 import com.moviro.app.ui.theme.Background
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.viewmodel.ActivePlayback
 import com.moviro.app.ui.viewmodel.PlaybackSessionViewModel
@@ -188,10 +193,26 @@ internal fun PlaybackHost(
                 NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,
-                    enterTransition = { EnterTransition.None },
-                    exitTransition = { ExitTransition.None },
-                    popEnterTransition = { EnterTransition.None },
-                    popExitTransition = { ExitTransition.None },
+                    enterTransition = {
+                        val isTabSwitch = hasBottomBar(initialState.destination.route) && hasBottomBar(targetState.destination.route)
+                        if (isTabSwitch || targetState.destination.route == Routes.PLAYER) EnterTransition.None
+                        else fadeIn(Motion.contentTween(Motion.MediumMs)) + slideInHorizontally(Motion.contentTween(Motion.MediumMs)) { it / 12 }
+                    },
+                    exitTransition = {
+                        val isTabSwitch = hasBottomBar(initialState.destination.route) && hasBottomBar(targetState.destination.route)
+                        if (isTabSwitch || targetState.destination.route == Routes.PLAYER) ExitTransition.None
+                        else fadeOut(Motion.contentTween(Motion.FastMs))
+                    },
+                    popEnterTransition = {
+                        val isTabSwitch = hasBottomBar(initialState.destination.route) && hasBottomBar(targetState.destination.route)
+                        if (isTabSwitch || initialState.destination.route == Routes.PLAYER) EnterTransition.None
+                        else fadeIn(Motion.contentTween(Motion.MediumMs))
+                    },
+                    popExitTransition = {
+                        val isTabSwitch = hasBottomBar(initialState.destination.route) && hasBottomBar(targetState.destination.route)
+                        if (isTabSwitch || initialState.destination.route == Routes.PLAYER) ExitTransition.None
+                        else fadeOut(Motion.contentTween(Motion.FastMs)) + slideOutHorizontally(Motion.contentTween(Motion.FastMs)) { it / 12 }
+                    },
                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (inPip && !fullscreen) 0f else 1f }.then(
                         if (fullscreen) Modifier else Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
                     ),

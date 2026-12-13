@@ -1,53 +1,98 @@
 package com.moviro.app.ui.components
 
-import android.animation.ValueAnimator
-import android.os.Build
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import com.moviro.app.R
 import com.moviro.app.ui.theme.CinemaMuted
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.SurfaceElevated
+import com.moviro.app.ui.theme.rememberMotionEnabled
 
-private val LocalPulse = staticCompositionLocalOf<State<Float>> { mutableStateOf(0.65f) }
+private val LocalShimmerProgress = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0.5f) }
 
-/** One shared draw-phase animation for a visible skeleton group, respecting disabled animators. */
+/** One shared draw-phase shimmer animation for a visible skeleton group, respecting disabled animators. */
 @Composable
 fun SkeletonLoading(label: String, content: @Composable () -> Unit) {
-    val animate = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
-    val alpha = if (animate) rememberInfiniteTransition(label = "Skeleton pulse").animateFloat(
-        initialValue = 0.45f, targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse),
-        label = "Skeleton opacity",
-    ) else remember { mutableStateOf(0.65f) }
-    CompositionLocalProvider(LocalPulse provides alpha) {
+    val animate = rememberMotionEnabled()
+    val progress = if (animate) {
+        rememberInfiniteTransition(label = "Skeleton shimmer").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(Motion.ShimmerMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "Shimmer sweep",
+        )
+    } else {
+        remember { mutableFloatStateOf(0.5f) }
+    }
+    CompositionLocalProvider(LocalShimmerProgress provides progress) {
         Box(Modifier.clearAndSetSemantics { contentDescription = label }) { content() }
     }
 }
 
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier) {
-    val pulse = LocalPulse.current
-    val color = SurfaceElevated
+    val progress = LocalShimmerProgress.current
+    val base = SurfaceElevated
+    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier.drawBehind {
-        drawRoundRect(color.copy(alpha = pulse.value), cornerRadius = CornerRadius(10.dp.toPx()))
+        val radius = CornerRadius(10.dp.toPx())
+        val span = size.width + size.height
+        val offset = -size.height + progress.value * (span + size.height)
+        val brush = Brush.linearGradient(
+            colors = listOf(
+                base.copy(alpha = 0.55f),
+                highlight.copy(alpha = 0.92f),
+                base.copy(alpha = 0.55f),
+            ),
+            start = Offset(offset - size.width * 0.4f, 0f),
+            end = Offset(offset + size.width * 0.4f, size.height),
+        )
+        drawRoundRect(brush = brush, cornerRadius = radius)
     })
 }
 
@@ -75,9 +120,11 @@ fun SkeletonPosterRow(label: String = stringResource(R.string.loading_more)) {
 fun MovieGridSkeleton(label: String = stringResource(R.string.loading_titles)) {
     SkeletonLoading(label) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(PosterMinWidth), modifier = Modifier.fillMaxSize(),
+            columns = GridCells.Adaptive(PosterMinWidth),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(Space.gutter),
-            horizontalArrangement = Arrangement.spacedBy(Space.md), verticalArrangement = Arrangement.spacedBy(Space.gutter),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
+            verticalArrangement = Arrangement.spacedBy(Space.gutter),
         ) { items(12) { PosterSkeleton() } }
     }
 }
@@ -157,15 +204,41 @@ fun DetailSkeleton(backButton: @Composable () -> Unit) {
 
 @Composable
 fun PlayerLoading(message: String, modifier: Modifier = Modifier, validating: Boolean = true) {
+    val motionEnabled = rememberMotionEnabled()
+    val transition = if (motionEnabled) rememberInfiniteTransition(label = "Equalizer") else null
     Column(modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         SkeletonLoading(stringResource(R.string.player_initializing)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                repeat(5) { index -> SkeletonBlock(Modifier.width(5.dp).height((16 + (2 - kotlin.math.abs(2 - index)) * 10).dp)) }
+            Row(
+                modifier = Modifier.height(38.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(5) { index ->
+                    val baseHeight = 16f + (2 - kotlin.math.abs(2 - index)) * 10f
+                    val barHeight = if (transition != null) {
+                        transition.animateFloat(
+                            initialValue = 12f,
+                            targetValue = baseHeight,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(520 + index * 90, easing = Motion.StandardEasing),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "Bar $index",
+                        ).value
+                    } else {
+                        baseHeight
+                    }
+                    SkeletonBlock(Modifier.width(5.dp).height(barHeight.dp))
+                }
             }
         }
         Spacer(Modifier.height(14.dp))
         Text(message, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-        if (validating) Text(stringResource(R.string.player_validation), color = CinemaMuted, style = MaterialTheme.typography.labelSmall,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (validating) Text(
+            stringResource(R.string.player_validation),
+            color = CinemaMuted,
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
+        )
     }
 }

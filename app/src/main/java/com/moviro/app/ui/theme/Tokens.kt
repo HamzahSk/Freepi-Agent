@@ -20,6 +20,7 @@ object Space {
 
 internal object Stroke {
     val border = 1.dp
+    val hairline = 0.75.dp
 }
 
 internal object MiniPlayerMetrics {

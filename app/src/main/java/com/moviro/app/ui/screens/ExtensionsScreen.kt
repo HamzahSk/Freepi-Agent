@@ -1,6 +1,8 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,12 +20,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
@@ -48,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,7 +67,9 @@ import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.SectionCard
 import com.moviro.app.ui.components.StatusTag
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.viewmodel.ExtensionsUiState
 
 @Composable
@@ -121,7 +127,7 @@ fun ExtensionsScreen(
                         stringResource(if (state.syncing) R.string.registry_syncing else state.syncStatus),
                         style = MaterialTheme.typography.bodyMedium, color = TextSecondary,
                     )
-                    if (state.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (state.syncing) LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
                     if (state.conflictCount > 0) Text(stringResource(R.string.extensions_conflicts, state.conflictCount),
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
@@ -155,8 +161,20 @@ fun ExtensionsScreen(
                     onOpen = { onOpenRepository(id) }, onSync = { onSyncRepository(id) }, onRemove = { removeId = id })
             }
             item(key = "extension-cache") {
-                TextButton(onClick = { confirmClearCache = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = Space.target)) {
-                    Text(stringResource(R.string.settings_clear_extension_cache))
+                SectionCard(
+                    Icons.Filled.DeleteSweep,
+                    stringResource(R.string.settings_clear_extension_cache),
+                    stringResource(R.string.settings_clear_extension_cache_body),
+                ) {
+                    val interactions = remember { MutableInteractionSource() }
+                    FilledTonalButton(
+                        onClick = { confirmClearCache = true },
+                        enabled = !state.busy,
+                        interactionSource = interactions,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Space.target).pressScale(interactions, enabled = !state.busy),
+                    ) {
+                        Text(stringResource(R.string.settings_clear_extension_cache))
+                    }
                 }
             }
         }
@@ -206,7 +224,12 @@ private fun RepositoryRow(snapshot: CsRepositorySnapshot, syncing: Boolean, canE
     val (repository, plugins) = snapshot
     val title = if (repository.builtIn) stringResource(R.string.repo_builtin_name) else snapshot.title
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
+        border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = stringResource(R.string.repo_open_sources), onClick = onOpen)
                 .padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -243,7 +266,7 @@ internal fun RepositorySyncStatus(snapshot: CsRepositorySnapshot, syncing: Boole
     }
     val color = if (error == null || syncing) TextSecondary else MaterialTheme.colorScheme.error
     Text(stringResource(status), color = color, style = MaterialTheme.typography.bodySmall)
-    if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
     else error?.userMessage()?.takeUnless { it == R.string.error_source || it == R.string.error_unexpected }?.let {
         Text(stringResource(it), color = color, style = MaterialTheme.typography.bodySmall)
     }

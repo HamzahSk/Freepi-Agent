@@ -22,8 +22,23 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Added
+
+- Tambahkan pengaturan baru pada halaman Tampilan dan Pemutaran: sakelar
+  animasi antarmuka, rasio layar default, kecepatan putar default, dan interval
+  lompat waktu pemutar (5/10/15/30 detik).
+
 ### Changed
 
+- Rapikan tata letak Pengaturan menjadi kelompok terstruktur dengan ringkasan
+  status aktif (tema, bahasa, jumlah sumber aktif, kualitas default, DNS, dan
+  versi) serta perjelas hirarki aksi pada layar Penyimpanan, Jaringan,
+  Ekstensi, Pemutaran, dan Tentang.
+- Tingkatkan tampilan antarmuka agar lebih modern dan interaktif dengan token
+  gerak terpusat, animasi tekan kartu dan tombol, efek shimmer pada skeleton
+  pemuatan, transisi halus pada bilah navigasi, karosel hero berparallaks,
+  serta transisi konten pada layar detail, pustaka, pencarian, jelajah, unduhan,
+  dan pengaturan.
 - Teruskan metadata video preview dan header dari ekstensi ke kartu beranda, pencarian, dan rekomendasi.
 
 - Kartu katalog mendukung preview video opsional saat ditekan dan ditahan, dengan fallback thumbnail; metadata preview memerlukan dukungan kontrak ekstensi.

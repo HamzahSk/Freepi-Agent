@@ -2,7 +2,11 @@ package com.moviro.app.ui
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,10 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,9 +83,12 @@ import com.moviro.app.ui.screens.NetworkSettingsScreen
 import com.moviro.app.ui.screens.PlaybackSettingsScreen
 import com.moviro.app.ui.screens.SearchScreen
 import com.moviro.app.ui.screens.SettingsScreen
+import com.moviro.app.ui.screens.SettingsSummary
 import com.moviro.app.ui.screens.StorageSettingsScreen
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.viewmodel.BrowseViewModel
 import com.moviro.app.ui.viewmodel.DetailUiState
 import com.moviro.app.ui.viewmodel.DetailViewModel
@@ -148,8 +159,10 @@ fun AppRoot() {
         it.id to if (it.isAdult) stringResource(R.string.settings_adult_source, it.name) else it.name
     }
     val playback by container.playback.state.collectAsStateWithLifecycleCompat()
+    val network by container.network.state.collectAsStateWithLifecycleCompat()
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val language by container.appearance.language.collectAsStateWithLifecycleCompat()
+    val animationsEnabled by container.appearance.animationsEnabled.collectAsStateWithLifecycleCompat()
     PlaybackHost(
         navController = navController,
         sessions = sessions,
@@ -260,15 +273,25 @@ fun AppRoot() {
             )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen { route -> navController.navigate(route) { launchSingleTop = true } }
+            SettingsScreen(
+                summary = SettingsSummary(
+                    themeMode = themeMode,
+                    language = language,
+                    activeSourcesCount = extensions.catalog.catalogSources.size,
+                    playbackQuality = playback.videoHeight,
+                    dnsProvider = network.dnsProvider,
+                ),
+            ) { route -> navController.navigate(route) { launchSingleTop = true } }
         }
 
         composable(Routes.APPEARANCE) {
             AppearanceSettingsScreen(
                 themeMode = themeMode,
-                onThemeChange = container.appearance::setTheme,
                 language = language,
+                onThemeChange = container.appearance::setTheme,
                 onLanguageChange = container.appearance::setLanguage,
+                animationsEnabled = animationsEnabled,
+                onAnimationsChange = container.appearance::setAnimationsEnabled,
             ) { navController.popBackStack() }
         }
 
@@ -286,7 +309,6 @@ fun AppRoot() {
         }
 
         composable(Routes.NETWORK_SETTINGS) {
-            val network by container.network.state.collectAsStateWithLifecycleCompat()
             val failure by container.dnsFailure.collectAsStateWithLifecycleCompat()
             NetworkSettingsScreen(network, failure?.takeIf { it.revision == network.dnsRevision }, container::saveNetworkSettings,
                 container::checkDns) { navController.popBackStack() }
@@ -402,9 +424,14 @@ fun AppRoot() {
 @Composable
 internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = colors.surfaceContainer,
+        tonalElevation = 2.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column {
-            HorizontalDivider(color = colors.outlineVariant)
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
             Row(
                 Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)
                     .padding(horizontal = Space.xs, vertical = Space.xs).selectableGroup(),
@@ -412,23 +439,70 @@ internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
             ) {
                 navigationItems.forEach { item ->
                     val selected = currentRoute == item.route
+                    val interactions = remember { MutableInteractionSource() }
+                    val pillWidth by animateDpAsState(
+                        targetValue = if (selected) 52.dp else 24.dp,
+                        animationSpec = Motion.indicatorSpring(),
+                        label = "Nav pill width",
+                    )
+                    val pillColor by animateColorAsState(
+                        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+                        animationSpec = Motion.contentTween(Motion.FastMs),
+                        label = "Nav pill color",
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) colors.onPrimaryContainer else TextSecondary,
+                        animationSpec = Motion.contentTween(Motion.FastMs),
+                        label = "Nav icon tint",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = Motion.indicatorSpring(),
+                        label = "Nav icon scale",
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) colors.primary else TextSecondary,
+                        animationSpec = Motion.contentTween(Motion.FastMs),
+                        label = "Nav label color",
+                    )
                     Column(
-                        Modifier.weight(1f).heightIn(min = 60.dp).clip(MaterialTheme.shapes.medium)
-                            .selectable(selected, role = Role.Tab, onClick = { onSelect(item.route) })
+                        Modifier.weight(1f).heightIn(min = 60.dp)
+                            .pressScale(interactions, targetScale = 0.94f)
+                            .clip(MaterialTheme.shapes.medium)
+                            .selectable(
+                                selected = selected,
+                                interactionSource = interactions,
+                                indication = ripple(bounded = true),
+                                role = Role.Tab,
+                                onClick = { onSelect(item.route) },
+                            )
                             .padding(vertical = Space.xs),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
                     ) {
                         Box(
-                            Modifier.size(width = 42.dp, height = 26.dp).then(
-                                if (selected) Modifier.background(colors.primaryContainer, CircleShape) else Modifier
-                            ),
+                            Modifier.size(width = pillWidth, height = 28.dp)
+                                .background(pillColor, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(if (selected) item.active else item.icon, null, Modifier.size(Space.icon), tint = if (selected) colors.onPrimaryContainer else TextSecondary)
+                            Icon(
+                                imageVector = if (selected) item.active else item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(Space.icon).graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
+                                tint = iconTint,
+                            )
                         }
-                        Text(stringResource(item.label), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) colors.primary else TextSecondary)
+                        Text(
+                            stringResource(item.label),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = labelColor,
+                        )
                     }
                 }
             }

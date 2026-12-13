@@ -4,11 +4,16 @@
 package com.moviro.app.ui.screens
 
 import android.text.format.Formatter
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -20,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -51,9 +57,12 @@ import com.moviro.app.ui.components.IconWell
 import com.moviro.app.ui.components.PageHeading
 import com.moviro.app.ui.components.PosterImage
 import com.moviro.app.ui.components.StatusTag
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.formatMediaTime
 
 @Composable
@@ -218,7 +227,16 @@ private fun DownloadSectionHeading(label: Int) {
 
 @Composable
 private fun SeriesTile(series: DownloadShelfItem.Series, onOpen: () -> Unit) {
-    Surface(onClick = onOpen, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onOpen,
+        interactionSource = interactions,
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
+        border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.pressScale(interactions),
+    ) {
         Row(Modifier.fillMaxWidth().heightIn(min = Space.target).padding(Space.md),
             horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
             val poster = series.poster
@@ -265,20 +283,35 @@ private fun DownloadTile(
             else -> R.string.download_queued
         }
     }
-    val (containerColor, contentColor) = when (status) {
+    val (targetContainer, targetContent) = when (status) {
         R.string.download_completed -> colors.secondaryContainer to colors.onSecondaryContainer
         R.string.download_failed, R.string.download_file_missing -> colors.errorContainer to colors.onErrorContainer
         R.string.download_paused -> colors.tertiaryContainer to colors.onTertiaryContainer
         R.string.download_running -> colors.primaryContainer to colors.onPrimaryContainer
         else -> colors.surfaceContainerHighest to colors.onSurfaceVariant
     }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Download status container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = targetContent,
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Download status content",
+    )
     val context = LocalContext.current
     val config = LocalResources.current.configuration
     val formatContext = remember(context, config) { context.createConfigurationContext(config) }
     val downloaded = Formatter.formatShortFileSize(formatContext, row.bytes)
     val size = if (row.length > 0) stringResource(R.string.watch_progress, downloaded, Formatter.formatShortFileSize(formatContext, row.length)) else downloaded
     val episode = episodeLabel(row)
-    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
+        border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth().animateContentSize(Motion.contentTween(Motion.FastMs)),
+    ) {
         Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Row(Modifier.fillMaxWidth().heightIn(min = Space.target).then(
                 if (playable) Modifier.clickable(role = Role.Button, onClick = onPlay) else Modifier,
@@ -318,8 +351,15 @@ private fun DownloadTile(
                     color = TextSecondary, style = MaterialTheme.typography.labelMedium)
             }
             if (pending) {
-                if (row.percent >= 0) LinearProgressIndicator(progress = { (row.percent / 100).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest)
-                else if (status == R.string.download_running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest)
+                if (row.percent >= 0) LinearProgressIndicator(
+                    progress = { (row.percent / 100).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                    trackColor = colors.surfaceContainerHighest,
+                )
+                else if (status == R.string.download_running) LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                    trackColor = colors.surfaceContainerHighest,
+                )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 if (playable) Button(onClick = onPlay, modifier = Modifier.heightIn(min = Space.target)) {

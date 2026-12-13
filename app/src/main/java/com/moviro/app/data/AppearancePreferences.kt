@@ -42,6 +42,8 @@ class AppearancePreferences(context: Context) {
     val theme = _theme.asStateFlow()
     private val _language = MutableStateFlow(selectedLanguage(application.resources.configuration))
     val language = _language.asStateFlow()
+    private val _animationsEnabled = MutableStateFlow(preferences.getBoolean("animations_enabled", true))
+    val animationsEnabled = _animationsEnabled.asStateFlow()
 
     fun selectedLanguage(configuration: Configuration): AppLanguage =
         AppLanguage.fromStored(preferences.getString("language", null), configuration.locales[0] ?: Locale.getDefault())
@@ -54,5 +56,10 @@ class AppearancePreferences(context: Context) {
     fun setLanguage(language: AppLanguage) {
         preferences.edit().putString("language", language.tag).apply()
         _language.value = language
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean("animations_enabled", enabled).apply()
+        _animationsEnabled.value = enabled
     }
 }

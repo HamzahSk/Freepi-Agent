@@ -409,8 +409,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         horizontalArrangement = Arrangement.spacedBy(Space.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SeekRoundButton(backward = true) {
-                            controls = controls.interact(); viewModel.seekBy(-15_000)
+                        SeekRoundButton(backward = true, seconds = state.seekIncrementSeconds) {
+                            controls = controls.interact(); viewModel.seekBy(-state.seekIncrementSeconds * 1000L)
                         }
                         LargeRoundButton(
                             if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -418,8 +418,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                             size = Space.target + Space.md,
                             background = Primary,
                         ) { controls = controls.interact(); viewModel.togglePlay() }
-                        SeekRoundButton(backward = false) {
-                            controls = controls.interact(); viewModel.seekBy(15_000)
+                        SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) {
+                            controls = controls.interact(); viewModel.seekBy(state.seekIncrementSeconds * 1000L)
                         }
                     }
                 }
@@ -630,11 +630,14 @@ private fun PlaybackOptionsLoading(@androidx.annotation.StringRes label: Int) {
 }
 
 @Composable
-internal fun SeekRoundButton(backward: Boolean, onClick: () -> Unit) {
-    val description = stringResource(if (backward) R.string.player_back_seconds else R.string.player_forward_seconds)
+internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -> Unit) {
+    val description = stringResource(
+        if (backward) R.string.player_back_seconds_value else R.string.player_forward_seconds_value,
+        seconds,
+    )
     IconButton(onClick = onClick, modifier = Modifier.size(Space.target).semantics { contentDescription = description }) {
         Box(Modifier.size(40.dp).background(CinemaControl, CircleShape), contentAlignment = Alignment.Center) {
-            Text(if (backward) "−15" else "+15", color = CinemaText, style = MaterialTheme.typography.labelLarge)
+            Text(if (backward) "−$seconds" else "+$seconds", color = CinemaText, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

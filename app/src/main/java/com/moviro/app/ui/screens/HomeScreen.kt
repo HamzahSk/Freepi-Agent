@@ -1,8 +1,13 @@
 package com.moviro.app.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,7 +42,10 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
@@ -46,16 +54,17 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.absoluteValue
 import com.moviro.app.R
 import com.moviro.app.data.ActiveSourceHeader
 import com.moviro.app.data.local.titleSlug
@@ -77,12 +86,16 @@ import com.moviro.app.ui.components.SectionHeader
 import com.moviro.app.ui.components.SourceLanguageMenu
 import com.moviro.app.ui.components.label
 import com.moviro.app.ui.theme.CinemaControl
+import com.moviro.app.ui.theme.CinemaGold
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaText
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
+import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.viewmodel.HomeUiState
 
 @Composable
@@ -177,19 +190,37 @@ private fun HomeContent(
             Column {
                 androidx.compose.foundation.pager.HorizontalPager(state = pager, key = { data.featured[it].slug }) { index ->
                     val featured = data.featured[index]
-                    HeroBanner(featured) { onMovieClick(featured) }
+                    val pageOffset = ((pager.currentPage - index) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+                    HeroBanner(
+                        movie = featured,
+                        modifier = Modifier.graphicsLayer {
+                            val scale = 1f - 0.055f * pageOffset
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 1f - 0.2f * pageOffset
+                        },
+                    ) { onMovieClick(featured) }
                 }
                 if (pager.pageCount > 1) Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.Center) {
                     repeat(pager.pageCount) { index ->
                         val active = index == pager.currentPage
                         val description = stringResource(R.string.hero_position, index + 1, pager.pageCount)
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (active) 24.dp else 6.dp,
+                            animationSpec = Motion.indicatorSpring(),
+                            label = "Hero dot width",
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (active) Primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                            animationSpec = Motion.contentTween(Motion.FastMs),
+                            label = "Hero dot color",
+                        )
                         Box(
                             Modifier.size(width = Space.target, height = Space.target).clip(CircleShape)
                                 .selectable(active, role = Role.Tab, onClick = { pagerScope.launch { pager.animateScrollToPage(index) } })
                                 .semantics { contentDescription = description }, contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.size(width = if (active) 20.dp else 6.dp, height = 6.dp)
-                                .background(if (active) Primary else MaterialTheme.colorScheme.outline, CircleShape))
+                            Box(Modifier.size(width = dotWidth, height = 6.dp).background(dotColor, CircleShape))
                         }
                     }
                 }
@@ -281,7 +312,7 @@ private fun BrandBar(
     onOpenSettings: (() -> Unit)?,
     settingsEnabled: Boolean,
 ) {
-    Column {
+    Column(Modifier.animateContentSize(Motion.contentTween(Motion.FastMs))) {
         Row(
             Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.md, top = Space.sm, bottom = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
@@ -293,17 +324,29 @@ private fun BrandBar(
                 Text(stringResource(R.string.hero_tagline), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.size(Space.target)) {
-                if (refreshing) {
-                    val refreshingLabel = stringResource(R.string.home_refreshing)
-                    CircularProgressIndicator(Modifier.size(Space.gutter).semantics { contentDescription = refreshingLabel })
+                Crossfade(targetState = refreshing, animationSpec = Motion.contentTween(Motion.FastMs), label = "Refresh state") { isRefreshing ->
+                    if (isRefreshing) {
+                        val refreshingLabel = stringResource(R.string.home_refreshing)
+                        CircularProgressIndicator(
+                            Modifier.size(Space.gutter).semantics { contentDescription = refreshingLabel },
+                            strokeWidth = 2.5.dp,
+                        )
+                    } else {
+                        Icon(Icons.Filled.Refresh, stringResource(R.string.refresh), tint = TextSecondary)
+                    }
                 }
-                else Icon(Icons.Filled.Refresh, stringResource(R.string.refresh), tint = TextSecondary)
             }
             SourceLanguageMenu(sourceLanguages, languageFilter, onLanguageFilter, compact = true)
-            FilledTonalIconButton(onClick = onSearch, colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )) {
+            val searchInteractions = remember { MutableInteractionSource() }
+            FilledTonalIconButton(
+                onClick = onSearch,
+                interactionSource = searchInteractions,
+                modifier = Modifier.pressScale(searchInteractions),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            ) {
                 Icon(Icons.Filled.Search, stringResource(R.string.search), modifier = Modifier.size(Space.icon))
             }
         }
@@ -318,13 +361,15 @@ private fun BrandBar(
 }
 
 @Composable
-private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
+private fun HeroBanner(movie: MovieCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.large
-    val previewOwner = androidx.compose.runtime.remember(movie.slug) { Any() }
-    Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter), contentAlignment = Alignment.Center) {
+    val previewOwner = remember(movie.slug) { Any() }
+    val buttonInteractions = remember { MutableInteractionSource() }
+    Box(modifier.fillMaxWidth().padding(horizontal = Space.gutter), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(shape)
-                .background(CinemaInk).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .background(CinemaInk)
+                .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f), shape)
                 .cardPress(movie.videoPreview, previewOwner, onClick),
         ) {
             PosterImage(movie.poster, Modifier.matchParentSize(), headers = movie.posterHeaders, shape = shape, cropAlignment = Alignment.TopCenter)
@@ -334,9 +379,19 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                 verticalArrangement = Arrangement.Bottom,
             ) {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent,
-                    0.12f to CinemaInk.copy(alpha = 0.82f), 0.56f to CinemaInk.copy(alpha = 0.94f), 1f to CinemaInk))
-                    .padding(start = Space.gutter, end = Space.gutter, bottom = Space.gutter, top = 44.dp)) {
-                    Text(stringResource(R.string.hero_pick), color = CinemaMuted, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.3.sp)
+                    0.12f to CinemaInk.copy(alpha = 0.78f), 0.56f to CinemaInk.copy(alpha = 0.94f), 1f to CinemaInk))
+                    .padding(start = Space.gutter, end = Space.gutter, bottom = Space.gutter, top = 48.dp)) {
+                    Row(
+                        Modifier
+                            .background(CinemaControl, CircleShape)
+                            .border(Stroke.hairline, CinemaText.copy(alpha = 0.16f), CircleShape)
+                            .padding(horizontal = Space.sm, vertical = Space.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    ) {
+                        Box(Modifier.size(6.dp).background(CinemaGold, CircleShape))
+                        Text(stringResource(R.string.hero_pick), color = CinemaText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.1.sp)
+                    }
                     Spacer(Modifier.height(Space.sm))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         movie.year?.takeIf(String::isNotBlank)?.let { Text(it, color = CinemaMuted, style = MaterialTheme.typography.labelLarge) }
@@ -348,7 +403,11 @@ private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
                     if (movie.genres.isNotEmpty()) Text(movie.genres.take(3).joinToString(" · "), color = CinemaMuted,
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.md))
-                    Button(onClick = onClick, modifier = Modifier.heightIn(min = Space.target)) {
+                    Button(
+                        onClick = onClick,
+                        interactionSource = buttonInteractions,
+                        modifier = Modifier.heightIn(min = Space.target).pressScale(buttonInteractions),
+                    ) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
                         Spacer(Modifier.width(Space.xs))
                         Text(stringResource(R.string.hero_open))
@@ -368,9 +427,29 @@ private fun ContinueShelf(entries: List<WatchProgressEntity>, onResume: (WatchPr
             items(entries, key = { it.titleSlug }) { entry ->
                 val progress = if (entry.durationMs > 0) (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f) else null
                 val shape = MaterialTheme.shapes.medium
-                Box(Modifier.width(212.dp).clip(shape).background(CinemaInk).clickable(role = Role.Button) { onResume(entry) }) {
+                val interactions = remember { MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .width(212.dp)
+                        .pressScale(interactions)
+                        .clip(shape)
+                        .background(CinemaInk)
+                        .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
+                        .clickable(interactionSource = interactions, indication = ripple(), role = Role.Button) { onResume(entry) },
+                ) {
                     PosterImage(entry.poster, Modifier.matchParentSize(), shape = shape, cropAlignment = Alignment.Center)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to CinemaInk.copy(alpha = 0.3f), 0.48f to CinemaInk.copy(alpha = 0.82f), 1f to CinemaInk)))
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to CinemaInk.copy(alpha = 0.24f), 0.48f to CinemaInk.copy(alpha = 0.82f), 1f to CinemaInk)))
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(Space.sm)
+                            .size(32.dp)
+                            .background(CinemaControl, CircleShape)
+                            .border(Stroke.hairline, CinemaText.copy(alpha = 0.2f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = CinemaText, modifier = Modifier.size(18.dp))
+                    }
                     Column(Modifier.fillMaxWidth().heightIn(min = 128.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.Bottom)) {
                         Text(entry.title, style = MaterialTheme.typography.titleMedium, color = CinemaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         watchEpisodeLabel(entry.season, entry.episode).takeIf(String::isNotEmpty)?.let {
@@ -378,7 +457,12 @@ private fun ContinueShelf(entries: List<WatchProgressEntity>, onResume: (WatchPr
                         }
                         if (progress != null) {
                             Text(stringResource(R.string.continue_percent, (progress * 100).toInt()), color = CinemaMuted, style = MaterialTheme.typography.labelSmall)
-                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(4.dp), color = CinemaText, trackColor = CinemaControl)
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                color = CinemaGold,
+                                trackColor = CinemaControl,
+                            )
                         }
                     }
                 }
