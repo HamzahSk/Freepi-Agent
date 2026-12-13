@@ -349,7 +349,6 @@ private fun BrandBar(
                 MaterialTheme.colorScheme.surfaceContainerHigh,
                 MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             )))
-            .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), MaterialTheme.shapes.extraLarge)
             .padding(vertical = Space.xs)
             .animateContentSize(Motion.contentTween(Motion.FastMs)),
     ) {

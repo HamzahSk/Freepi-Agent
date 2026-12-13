@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.TravelExplore
@@ -44,12 +45,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -95,6 +98,8 @@ fun SearchScreen(
     onBack: (() -> Unit)? = null,
     onGlobalSearchChange: (Boolean) -> Unit = {},
     onRetryMore: () -> Unit = onLoadMore,
+    onPickHistory: (String) -> Unit = onQueryChange,
+    onClearHistory: () -> Unit = {},
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val global = state.global
@@ -203,8 +208,8 @@ fun SearchScreen(
                 onSubmit()
             }),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 cursorColor = Primary,
@@ -213,6 +218,37 @@ fun SearchScreen(
         Spacer(Modifier.height(Space.sm))
         if (global == null) SourceSelector(sourceId, sourceOptions, onSourceSelect)
         Spacer(Modifier.height(Space.sm))
+        if (state.query.isBlank() && state.history.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.gutter),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(R.string.search_history), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                TextButton(onClick = onClearHistory) { Text(stringResource(R.string.clear)) }
+            }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = Space.gutter),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            ) {
+                items(state.history, key = { it }) { query ->
+                    Surface(
+                        onClick = { onPickHistory(query) },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(query, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(Space.sm))
+        }
 
         when {
             global != null -> GlobalSearchCatalog(global, state.query, onQueryChange, onSubmit, onMovieClick)

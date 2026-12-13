@@ -22,6 +22,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Changed
+- Refine the home, search, and detail layouts with cleaner surfaces, add recent search history, and animate selected navigation icons.
+
 ### Fixed
 - Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
 - Package AndroidX Preference and Material Components used by extension settings fragments.

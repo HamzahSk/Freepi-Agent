@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 
 private const val QUERY_KEY = "search.query"
 private const val GLOBAL_MODE_KEY = "search.global"
+private const val HISTORY_KEY = "search.history"
 internal const val SEARCH_MIN_QUERY_LENGTH = 2
 internal const val SEARCH_DEBOUNCE_MS = 450L
 
@@ -42,6 +43,7 @@ data class SearchUiState(
     val hasMore: Boolean = false,
     @field:StringRes val error: Int? = null,
     val global: GlobalSearchUiState? = null,
+    val history: List<String> = emptyList(),
 )
 
 class SearchViewModel internal constructor(
@@ -73,6 +75,7 @@ class SearchViewModel internal constructor(
     private val _state = MutableStateFlow(SearchUiState(
         query = savedState.get<String>(QUERY_KEY).orEmpty(),
         global = if (savedState.get<Boolean>(GLOBAL_MODE_KEY) == true) GlobalSearchUiState(catalog.value.languageFilter) else null,
+        history = savedState.get<ArrayList<String>>(HISTORY_KEY).orEmpty(),
     ))
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
@@ -105,7 +108,7 @@ class SearchViewModel internal constructor(
         if (current.loading || current.global?.progress?.phase == GlobalSearchPhase.SEARCHING) {
             requestContext = null
             nextUrl = null
-            _state.value = SearchUiState(query = current.query, global = current.global?.let { GlobalSearchUiState(it.languageFilter) })
+            _state.value = SearchUiState(query = current.query, global = current.global?.let { GlobalSearchUiState(it.languageFilter) }, history = current.history)
         } else if (current.loadingMore) {
             _state.value = current.copy(loadingMore = false)
         }
@@ -125,11 +128,27 @@ class SearchViewModel internal constructor(
 
     fun submit() {
         val current = _state.value
+        val query = current.query.trim()
+        if (query.length >= SEARCH_MIN_QUERY_LENGTH) {
+            val history = (listOf(query) + current.history.filterNot { it.equals(query, ignoreCase = true) }).take(8)
+            savedState[HISTORY_KEY] = ArrayList(history)
+            _state.value = current.copy(history = history)
+        }
         val progress = current.global?.progress
         restart(
             forceRefresh = current.error != null || (progress?.failedSources ?: 0) > 0 || progress?.phase == GlobalSearchPhase.DEADLINE,
             keepItems = current.global == null,
         )
+    }
+
+    fun selectHistory(query: String) {
+        onQueryChange(query)
+        submit()
+    }
+
+    fun clearHistory() {
+        savedState[HISTORY_KEY] = arrayListOf<String>()
+        _state.value = _state.value.copy(history = emptyList())
     }
 
     private fun currentContext(globalEnabled: Boolean = _state.value.global != null): SearchContext = catalog.value.let {
@@ -173,6 +192,7 @@ class SearchViewModel internal constructor(
                 val phase = if (searching) GlobalSearchPhase.SEARCHING else GlobalSearchPhase.IDLE
                 GlobalSearchUiState(it.languageFilter, GlobalSearchProgress(phase))
             },
+            history = _state.value.history,
         )
         if (!searching) return
         searchJob = viewModelScope.launch {

@@ -171,7 +171,6 @@ fun DetailScreen(
                             .padding(horizontal = Space.gutter)
                             .clip(MaterialTheme.shapes.extraLarge)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), MaterialTheme.shapes.extraLarge)
                             .padding(Space.md),
                         verticalArrangement = Arrangement.spacedBy(Space.md),
                     ) {
