@@ -329,7 +329,7 @@ class OfflineDownloadService : DownloadService(3101, DEFAULT_FOREGROUND_NOTIFICA
             ((downloaded - previous.first) * 1000.0 / elapsed).toLong()
         } else 0L
         if (speed <= 0L) return notification
-        return Notification.Builder(context, notification)
+        return Notification.Builder.recoverBuilder(context, notification)
             .setContentText(context.getString(R.string.download_notification_speed,
                 android.text.format.Formatter.formatShortFileSize(context, speed)))
             .build()
