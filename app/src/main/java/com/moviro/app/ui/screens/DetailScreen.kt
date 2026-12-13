@@ -166,7 +166,14 @@ fun DetailScreen(
                     }
                 }
                 item(key = "title") {
-                    Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = Space.gutter)
+                            .clip(MaterialTheme.shapes.extraLarge)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .padding(Space.md),
+                        verticalArrangement = Arrangement.spacedBy(Space.md),
+                    ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
                             if (playbackDetail.poster != null && playbackDetail.backdrop != null && playbackDetail.poster != playbackDetail.backdrop) {
                                 PosterImage(

@@ -237,6 +237,8 @@ fun AppRoot() {
                 onLoadMore = vm::loadMore,
                 onRetryMore = vm::retryMore,
                 onGlobalSearchChange = vm::onGlobalSearchChange,
+                onPickHistory = vm::selectHistory,
+                onClearHistory = vm::clearHistory,
             )
         }
 
@@ -457,7 +459,7 @@ internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
                         label = "Nav icon tint",
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
+                        targetValue = if (selected) 1.16f else 1f,
                         animationSpec = Motion.indicatorSpring(),
                         label = "Nav icon scale",
                     )

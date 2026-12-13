@@ -44,6 +44,31 @@ class SearchGlobalViewModelTest {
     @Before fun setMain() { Dispatchers.setMain(dispatcher) }
     @After fun resetMain() { Dispatchers.resetMain() }
 
+    @Test fun submittedQueriesPersistAsDeduplicatedRecentSearchesAndCanBeCleared() = runTest(dispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = create(savedState)
+        viewModel.enterScreen()
+        viewModel.onQueryChange("  Arrival  ")
+        viewModel.submit()
+        runCurrent()
+        assertEquals(listOf("Arrival"), viewModel.state.value.history)
+        assertEquals(listOf("Arrival"), savedState.get<ArrayList<String>>("search.history"))
+
+        viewModel.onQueryChange("arrival")
+        viewModel.submit()
+        runCurrent()
+        assertEquals(listOf("arrival"), viewModel.state.value.history)
+        viewModel.onQueryChange("Dune")
+        viewModel.submit()
+        runCurrent()
+        assertEquals(listOf("Dune", "arrival"), viewModel.state.value.history)
+
+        viewModel.clearHistory()
+        assertTrue(viewModel.state.value.history.isEmpty())
+        assertTrue(savedState.get<ArrayList<String>>("search.history").orEmpty().isEmpty())
+        viewModel.leaveScreen()
+    }
+
     @Test fun rapidToggleRunsOnlyTheNewModeAndDoesNotReplaceActiveSource() = runTest(dispatcher) {
         val viewModel = create()
         viewModel.enterScreen()
