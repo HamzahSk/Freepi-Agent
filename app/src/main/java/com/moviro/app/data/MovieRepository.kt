@@ -314,7 +314,7 @@ class MovieRepository(
         return listFlight.run(key to forceRefresh) {
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
             fromCatalog(source) { it.list(pathOrUrl, forceRefresh) }.also { result ->
-                catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
+                if (!result.incomplete) catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
             }
         }
     }
@@ -358,7 +358,7 @@ class MovieRepository(
             if (!forceRefresh) listCache.get(key)?.let { return@run it }
             fromCatalog(source) { it.search(normalized, forceRefresh) }.also { result ->
                 currentCoroutineContext().ensureActive()
-                catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
+                if (!result.incomplete) catalogGeneration.commit(generation) { listCache.put(key, result, TTL_LIST) }
             }
         }
     }

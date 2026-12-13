@@ -69,6 +69,7 @@ fun SearchScreen(
     onSourceSelect: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
     onGlobalSearchChange: (Boolean) -> Unit = {},
+    onRetryMore: () -> Unit = onLoadMore,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val global = state.global
@@ -126,20 +127,21 @@ fun SearchScreen(
         when {
             global != null -> GlobalSearchCatalog(global, state.query, onQueryChange, onSubmit, onMovieClick)
             state.loading && state.items.isEmpty() -> MovieGridSkeleton(stringResource(R.string.search_loading))
-            state.error != null && state.items.isEmpty() -> ErrorState(state.error, onSubmit)
+            state.error != null && state.items.isEmpty() -> ErrorState(state.error, if (state.hasMore) onRetryMore else onSubmit)
             state.query.trim().length < SEARCH_MIN_QUERY_LENGTH -> SearchSuggestions(onPick = onQueryChange)
-            state.searched && state.items.isEmpty() -> EmptyState(
+            state.searched && state.items.isEmpty() && !state.hasMore -> EmptyState(
                 stringResource(R.string.search_none_body, state.query), title = stringResource(R.string.search_none_title), icon = Icons.Filled.SearchOff,
             )
             else -> MovieGrid(
                 movies = state.items,
                 onMovieClick = onMovieClick,
                 contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = Space.sm, bottom = Space.lg),
+                onNearEnd = if (!state.loading && !state.loadingMore && state.hasMore && state.error == null) onLoadMore else null,
                 footer = {
-                    state.error?.let { CatalogRetryFooter(it, onSubmit) }
+                    state.error?.let { CatalogRetryFooter(it, if (state.hasMore) onRetryMore else onSubmit) }
                     GridFooter(
                         loadingMore = state.loadingMore || state.loading,
-                        hasMore = state.hasMore,
+                        hasMore = state.hasMore && state.error == null,
                         onLoadMore = onLoadMore,
                     )
                 },

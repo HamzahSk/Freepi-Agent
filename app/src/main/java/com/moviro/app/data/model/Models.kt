@@ -1,5 +1,11 @@
 package com.moviro.app.data.model
 
+/** Direct media supplied by a catalog contract; never inferred from trailers or poster headers. */
+data class VideoPreview(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+)
+
 /** A movie/series card as rendered in catalog grids. */
 data class MovieCard(
     val slug: String,
@@ -13,14 +19,18 @@ data class MovieCard(
     val year: String?,
     /** Poster CDN headers supplied by the extension (Referer/User-Agent). */
     val posterHeaders: Map<String, String> = emptyMap(),
+    val videoPreview: VideoPreview? = null,
 )
 
 /** One catalog page of cards. */
 data class ListPage(
     val items: List<MovieCard>,
     val page: Int,
+    /** Known page bound; when the provider only supplies hasNext, use nextPageUrl for continuation. */
     val totalPages: Int,
     val nextPageUrl: String? = null,
+    /** Some providers failed; continuation retains their unadvanced requests for explicit retry. */
+    val incomplete: Boolean = false,
 ) {
     val hasMore: Boolean get() = nextPageUrl != null || page < totalPages
 }

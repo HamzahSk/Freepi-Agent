@@ -491,4 +491,5 @@
     <string name="app_update_download">Buka halaman unduhan</string>
     <string name="app_update_later">Nanti</string>
     <string name="app_update_open_failed">Browser tidak bisa dibuka. Kunjungi moviro.vercel.app atau moviro.rikorec.my.id untuk mengunduh pembaruan.</string>
+    <string name="search_partial_retry">Sebagian penyedia gagal. Coba lagi untuk melanjutkan pencarian.</string>
 </resources>

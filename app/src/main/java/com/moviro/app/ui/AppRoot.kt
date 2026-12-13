@@ -221,6 +221,7 @@ fun AppRoot() {
                 onSubmit = vm::submit,
                 onMovieClick = { navController.navigateDetail(it.slug) },
                 onLoadMore = vm::loadMore,
+                onRetryMore = vm::retryMore,
                 onGlobalSearchChange = vm::onGlobalSearchChange,
             )
         }

@@ -73,7 +73,7 @@ class CsCatalogDataSource(
             is MovieSearchResponse -> item.year?.toString()
             is TvSeriesSearchResponse -> item.year?.toString()
             is AnimeSearchResponse -> item.year?.toString()
-            else -> null
+            else -> (item.optionalCardProperty("getYear") as? Int)?.toString()
         }
         return MovieCard(
             slug = slug,
@@ -86,6 +86,7 @@ class CsCatalogDataSource(
             genres = emptyList(),
             year = year,
             posterHeaders = posterHeaders(api, item.posterHeaders.orEmpty()),
+            videoPreview = item.cardVideoPreview(),
         )
     }
 
@@ -182,7 +183,7 @@ class CsCatalogDataSource(
             throw IllegalArgumentException("Invalid extension route")
         }
         if (data.has("requests")) {
-            return@call searchPage(route, data.optString("query"), data.getJSONArray("requests"))
+            return@call searchPage(route, data.optString("query"), data.getJSONArray("requests"), data.optInt("page", 0))
         }
         val api = provider(route.plugin, route.provider.takeIf { it.isNotBlank() })
         val page = data.optInt("page", 1).also { require(it in 1..10_000) }
@@ -190,11 +191,11 @@ class CsCatalogDataSource(
         if (data.has("query")) {
             val response = api.search(data.getString("query"), page)
             val items = response?.items.orEmpty()
-            val more = response?.hasNext == true
+            val more = response?.hasNext == true && page < 10_000
             return@call ListPage(
                 items = catalogCards(route.plugin, api, items),
                 page = page,
-                totalPages = if (more) page + 1 else page,
+                totalPages = page,
                 nextPageUrl = if (more) route.copy(
                     url = JSONObject(route.url).put("page", page + 1).toString(),
                 ).slug() else null,
@@ -210,11 +211,11 @@ class CsCatalogDataSource(
             ),
         )
         val items = response?.items.orEmpty().flatMap { it.list.orEmpty() }
-        val more = response?.hasNext == true
+        val more = response?.hasNext == true && page < 10_000
         ListPage(
             items = catalogCards(route.plugin, api, items),
             page = page,
-            totalPages = if (more) page + 1 else page,
+            totalPages = page,
             nextPageUrl = if (more) route.copy(
                 url = JSONObject(route.url).put("page", page + 1).toString(),
             ).slug() else null,
@@ -230,10 +231,13 @@ class CsCatalogDataSource(
         searchPage(CsIdentity(plugin, "", ""), query, requests)
     }
 
-    private suspend fun searchPage(route: CsIdentity, query: String, requests: JSONArray): ListPage {
+    private suspend fun searchPage(route: CsIdentity, query: String, requests: JSONArray, round: Int = 0): ListPage {
         val providers = runtime.providers(route.plugin)
         val cards = mutableListOf<MovieCard>()
         val next = JSONArray()
+        val currentPage = if (round > 0) round else (0 until requests.length())
+            .maxOfOrNull { requests.getJSONObject(it).getInt("page") } ?: 1
+        require(currentPage in 1..10_000)
         var succeeded = 0
         var lastError: Throwable? = null
 
@@ -245,7 +249,7 @@ class CsCatalogDataSource(
                 val response = api.search(query, page)
                 succeeded++
                 cards += catalogCards(route.plugin, api, response?.items.orEmpty())
-                if (response?.hasNext == true) {
+                if (response?.hasNext == true && page < 10_000) {
                     next.put(JSONObject().put("api", api.name).put("page", page + 1))
                 }
             } catch (e: CancellationException) {
@@ -253,16 +257,20 @@ class CsCatalogDataSource(
             } catch (e: Throwable) {
                 if (e is VirtualMachineError || e is ThreadDeath) throw e
                 lastError = e
+                next.put(JSONObject().put("api", api.name).put("page", page))
             }
         }
         // Surface a real provider failure instead of pretending the catalog is empty.
         if (succeeded == 0 && lastError != null) throw lastError!!
         return ListPage(
             items = cards.distinctBy { it.slug },
-            page = 1,
-            totalPages = if (next.length() == 0) 1 else 2,
+            page = currentPage,
+            // The API exposes hasNext, not a known total page count.
+            totalPages = currentPage,
+            incomplete = lastError != null,
             nextPageUrl = if (next.length() == 0) null else route.copy(
-                url = JSONObject().put("query", query).put("requests", next).toString(),
+                url = JSONObject().put("query", query).put("requests", next)
+                    .put("page", currentPage + 1).toString(),
             ).slug(),
         )
     }

@@ -491,4 +491,5 @@
     <string name="app_update_download">Open download page</string>
     <string name="app_update_later">Later</string>
     <string name="app_update_open_failed">Could not open the browser. Visit moviro.vercel.app or moviro.rikorec.my.id to download the update.</string>
+    <string name="search_partial_retry">Some providers failed. Retry to continue searching.</string>
 </resources>

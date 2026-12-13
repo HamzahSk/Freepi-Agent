@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moviro.app.R
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.ExtensionCatalogState
 import com.moviro.app.data.GlobalSearchPhase
@@ -51,10 +52,12 @@ class SearchViewModel internal constructor(
     private val searchGlobal: suspend (GlobalSearchScope, String, Boolean, (GlobalSearchProgress) -> Unit) -> Unit =
         { _, _, _, _ -> error("Global search requires a catalog") },
     private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val retryListCatalog: suspend (String) -> ListPage = listCatalog,
 ) : ViewModel() {
     constructor(repository: MovieRepository, savedState: SavedStateHandle) : this(
         searchCatalog = { repository.search(it) },
         listCatalog = { repository.list(it) },
+        retryListCatalog = { repository.list(it, forceRefresh = true) },
         retryCatalog = { repository.search(it, forceRefresh = true) },
         catalog = repository.extensionCatalog,
         searchGlobal = repository::searchGlobally,
@@ -77,6 +80,7 @@ class SearchViewModel internal constructor(
     private var searchJob: Job? = null
     private var moreJob: Job? = null
     private var nextUrl: String? = null
+    private val consumedCursors = mutableSetOf<String>()
     private var generation = 0L
     private var requestContext: SearchContext? = null
     private var visible = false
@@ -157,6 +161,7 @@ class SearchViewModel internal constructor(
         val retainedItems = if (keepItems && requestContext == context) _state.value.items else emptyList()
         requestContext = context.takeIf { visible }
         nextUrl = null
+        consumedCursors.clear()
         val scope = context.globalScope
         val searching = visible && query.trim().length >= SEARCH_MIN_QUERY_LENGTH
         _state.value = SearchUiState(
@@ -192,9 +197,10 @@ class SearchViewModel internal constructor(
             if (!canPublish(session, context)) return
             nextUrl = page.nextPageUrl
             _state.value = _state.value.copy(
-                items = page.items,
+                items = page.items.distinctBy { it.slug },
                 loading = false,
-                hasMore = page.hasMore,
+                hasMore = nextUrl != null,
+                error = if (page.incomplete) R.string.search_partial_retry else null,
             )
         } catch (error: CancellationException) {
             throw error
@@ -204,22 +210,29 @@ class SearchViewModel internal constructor(
         }
     }
 
-    fun loadMore() {
+    fun loadMore() = loadMore(retry = false)
+
+    fun retryMore() = loadMore(retry = true)
+
+    private fun loadMore(retry: Boolean) {
         val url = nextUrl ?: return
         val context = requestContext ?: return
         val session = generation
-        if (!canPublish(session, context) || _state.value.global != null || _state.value.loading || _state.value.loadingMore) return
+        if (!canPublish(session, context) || _state.value.global != null || _state.value.loading || _state.value.loadingMore ||
+            (!retry && _state.value.error != null) || url in consumedCursors) return
         _state.value = _state.value.copy(loadingMore = true, error = null)
         moreJob = viewModelScope.launch {
             try {
-                val page = listCatalog(url)
+                val page = if (retry) retryListCatalog(url) else listCatalog(url)
                 currentCoroutineContext().ensureActive()
                 if (!canPublish(session, context)) return@launch
-                nextUrl = page.nextPageUrl
+                consumedCursors += url
+                nextUrl = page.nextPageUrl?.takeUnless { it in consumedCursors }
                 _state.value = _state.value.copy(
                     items = (_state.value.items + page.items).distinctBy { it.slug },
                     loadingMore = false,
-                    hasMore = page.hasMore,
+                    hasMore = nextUrl != null,
+                    error = if (page.incomplete) R.string.search_partial_retry else null,
                 )
             } catch (error: CancellationException) {
                 throw error

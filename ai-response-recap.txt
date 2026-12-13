@@ -1,19 +1,20 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: b338af2edbadecf81030b8a92b8694468a5a986ccb72322a8bf338589d0473dc
-Session ID: 01a26a8e-5295-7f40-b4ef-aa05b92167ba
-Resume tag: <codex: 01a26a8e-5295-7f40-b4ef-aa05b92167ba>
+Prompt hash: 50efc015c87599ea02f6e6cec5982d65d5690287693175a6f602987b4cfa778c
+Session ID: 01a26c86-c41f-7192-9654-0188f5846ac0
+Resume tag: <codex: 01a26c86-c41f-7192-9654-0188f5846ac0>
 Last status: completed
 
 Final Codex response:
-Task `prompt.md` sudah diimplementasikan:
+Task `prompt.md` telah diimplementasikan:
 
-- Navigasi tanpa transisi fade bawaan, ketukan tab aktif tidak menumpuk halaman, serta state dan scroll lokal dipertahankan.
-- Mini-player diperbesar dari 180dp menjadi 234dp (1,30×), dengan rasio video dan batas drag adaptif.
-- Auto-PiP mengikuti pengaturan background playback dan status video, memakai sesi player yang sama.
-- Penjelasan pengaturan EN/ID, regression test, dan `CHANGELOG.md` diperbarui.
+- Preview opsional tekan-tahan: mute, loop, satu player aktif, fallback thumbnail.
+- Pagination otomatis saat scroll, deduplikasi, retry terkontrol, dan cursor per provider.
+- Tes regresi, kedua locale, serta changelog diperbarui.
 
-Verifikasi memakai JDK 17 dan SDK 36: APK debug serta instrumentation berhasil dibangun; 44 tes terkait patch lulus. Rangkaian penuh menjalankan 247 tes: 245 lulus, dua gagal di `GlobalSearchTest` yang tidak diubah. Kedua timeout tetap `90_000L`. Tes Node terhambat fixture `extensions/REVISION` yang hilang.
+Verifikasi: **25 tes terkait lulus**, APK debug dan instrumentation berhasil dibangun. Suite lebih luas masih menemukan dua kegagalan `GlobalSearchTest` dan satu kegagalan intermittent instalasi ekstensi. Tidak ada perangkat untuk menjalankan tes UI.
 
-Tidak ada perangkat/emulator terhubung. Navigasi, drag, dan lifecycle PiP ditinjau dari kode; tampilan serta perilaku PiP sistem belum diuji langsung. `prompt.md` tetap utuh; tidak ada commit atau push manual.
+CloudStream 4.8.0 belum menyediakan metadata preview; dukungan host siap, tetapi integrasi provider menunggu kontrak upstream.
+
+Detail file dan hasil audit: [laporan implementasi](docs/2026-12-12-card-preview-search.md). `prompt.md` dan marker CI tetap utuh; tidak melakukan commit/push.

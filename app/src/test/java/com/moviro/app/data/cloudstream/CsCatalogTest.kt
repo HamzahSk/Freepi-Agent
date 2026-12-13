@@ -49,6 +49,124 @@ class CsCatalogTest {
         for (collection in collections) assertEquals(expected, collection.map { it.slug })
     }
 
+    @Test fun legacyAndPartialFailuresKeepIndependentCursors(): Unit = runBlocking {
+        val calls = mutableListOf<String>()
+        var fail = true
+        val legacy = object : MainAPI() {
+            override var name = "Legacy"
+            override suspend fun search(query: String): List<SearchResponse> {
+                calls += "legacy:$query"
+                return listOf(MovieSearchResponse("Old", "https://fixture.test/old", name, TvType.Movie))
+            }
+        }
+        val paged = object : MainAPI() {
+            override var name = "Paged"
+            override suspend fun search(query: String, page: Int): SearchResponseList {
+                calls += "$query:$page"
+                if (fail) throw java.io.IOException("offline")
+                return SearchResponseList(emptyList(), page < 3)
+            }
+        }
+        val catalog = CsCatalogDataSource({ listOf(legacy, paged) }, { plugin })
+        val first = catalog.search("original")
+        assertTrue(first.incomplete)
+        assertTrue(first.hasMore)
+        assertEquals(1, first.page)
+        fail = false
+        val retry = catalog.list(first.nextPageUrl!!)
+        assertEquals(2, retry.page)
+        assertTrue(retry.hasMore) // Empty pages must still honor hasNext.
+        val next = catalog.list(retry.nextPageUrl!!)
+        assertEquals(3, next.page)
+        val end = catalog.list(next.nextPageUrl!!)
+        assertEquals(4, end.page)
+        assertFalse(end.hasMore)
+        assertEquals(listOf("legacy:original", "original:1", "original:1", "original:2", "original:3"), calls)
+    }
+
+    @Test fun upstreamCardsKeepMetadataAndDoNotInferPreviewFromTrailers(): Unit = runBlocking {
+        val response = MovieSearchResponse("Title", "https://fixture.test/movie", "Fixture", TvType.Movie,
+            posterUrl = "https://fixture.test/poster", year = 2025, score = null).apply {
+                posterHeaders = mapOf("Referer" to "https://fixture.test/")
+                quality = SearchQuality.HD
+            }
+        val provider = object : MainAPI() {
+            override var name = "Fixture"
+            override val hasMainPage = true
+            override val mainPage = listOf(MainPageData("Shelf", "opaque"))
+            override suspend fun getMainPage(page: Int, request: MainPageRequest) =
+                HomePageResponse(listOf(HomePageList("Shelf", listOf(response))), false)
+            override suspend fun search(query: String, page: Int) = SearchResponseList(listOf(response), false)
+            override suspend fun load(url: String) = MovieLoadResponse("Title", url, name, TvType.Movie, "opaque")
+                .apply { recommendations = listOf(response) }
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val home = catalog.home()
+        val card = home.featured.single()
+        val collections = listOf(home.shelves.single().movies, catalog.search("q").items,
+            catalog.list(home.shelves.single().path!!).items, catalog.detail(card.slug).related)
+        for (cards in collections) {
+            assertEquals(card, cards.single())
+            assertNull(cards.single().videoPreview)
+            assertEquals("2025", cards.single().year)
+            assertEquals("HD", cards.single().quality)
+            assertEquals(response.posterHeaders, cards.single().posterHeaders)
+        }
+    }
+
+    // Public class matches the public getter on a separately loaded extension card.
+    class PreviewCard(
+        private val card: SearchResponse,
+        val videoPreview: String,
+        val videoPreviewHeaders: Map<String, String> = emptyMap(),
+        val year: Int? = 2025,
+    ) : SearchResponse by card
+
+    @Test fun optionalExtensionPreviewSurvivesAllCatalogRoutes(): Unit = runBlocking {
+        val original = MovieSearchResponse("Title", "https://fixture.test/movie", "Fixture", TvType.Movie)
+            .apply { posterHeaders = mapOf("Cookie" to "poster-only") }
+        val url = "https://media.fixture.test/clip.webm?sig=a%2Fb%2Bc&expires=123"
+        val headers = mapOf("Referer" to "https://fixture.test/", "User-Agent" to "Fixture")
+        val response = PreviewCard(original, url, headers)
+        val provider = object : MainAPI() {
+            override var name = "Fixture"
+            override val hasMainPage = true
+            override val mainPage = listOf(MainPageData("Shelf", "opaque"))
+            override suspend fun getMainPage(page: Int, request: MainPageRequest) =
+                HomePageResponse(listOf(HomePageList("Shelf", listOf(response))), false)
+            override suspend fun search(query: String, page: Int) = SearchResponseList(listOf(response), page < 2)
+            override suspend fun load(url: String) = MovieLoadResponse("Title", url, name, TvType.Movie, "opaque")
+                .apply { recommendations = listOf(response) }
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val home = catalog.home()
+        val search = catalog.search("q")
+        val card = home.featured.single()
+        val collections = listOf(home.featured, home.shelves.single().movies, search.items,
+            catalog.list(search.nextPageUrl!!).items,
+            catalog.list(home.shelves.single().path!!).items, catalog.detail(card.slug).related)
+        for (cards in collections) {
+            val mapped = cards.single()
+            assertEquals(url, mapped.videoPreview?.url)
+            assertEquals(headers, mapped.videoPreview?.headers)
+            assertEquals("2025", mapped.year)
+            assertEquals(original.posterUrl, mapped.poster)
+            assertFalse(mapped.videoPreview!!.headers.containsKey("Cookie"))
+        }
+    }
+
+    @Test fun optionalPreviewRejectsInvalidUrlsAndNeverBorrowsPosterHeaders() {
+        val original = MovieSearchResponse("Title", "https://fixture.test/movie", "Fixture", TvType.Movie)
+            .apply { posterHeaders = mapOf("Cookie" to "poster-only") }
+        assertNull(original.cardVideoPreview())
+        for (url in listOf("", " ", "javascript:clip.mp4", "//media.test/clip", "https://bad host/clip", "https://user:pass@media.test/clip")) {
+            assertNull(PreviewCard(original, url).cardVideoPreview())
+        }
+        val preview = PreviewCard(original, "https://media.test/opaque?id=%2F").cardVideoPreview()!!
+        assertEquals("https://media.test/opaque?id=%2F", preview.url)
+        assertTrue(preview.headers.isEmpty())
+    }
+
     private class Provider(override var name: String) : MainAPI() {
         override val hasMainPage = true
         override val mainPage = listOf(MainPageData("Original category", "opaque-category"))
@@ -151,6 +269,8 @@ class CsCatalogTest {
         assertEquals(2, first.items.map { it.slug }.distinct().size)
         assertTrue(first.hasMore)
         val second = catalog.list(first.nextPageUrl!!)
+        assertEquals(2, second.page)
+        assertEquals(2, second.totalPages)
         assertFalse(second.hasMore)
         assertEquals(setOf("A", "B"), second.items.map { CsIdentity.parse(it.slug)!!.provider }.toSet())
     }

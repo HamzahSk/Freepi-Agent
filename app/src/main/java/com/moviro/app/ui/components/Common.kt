@@ -174,10 +174,11 @@ fun MoviePosterCard(
     onRemove: (() -> Unit)? = null,
 ) {
     val shape = MaterialTheme.shapes.medium
+    val previewOwner = remember(movie.slug) { Any() }
     Column(
         modifier = modifier
             .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .cardPress(movie.videoPreview, previewOwner, onClick)
     ) {
         Box(
             Modifier
@@ -191,6 +192,7 @@ fun MoviePosterCard(
                 modifier = Modifier.fillMaxSize(),
                 headers = movie.posterHeaders,
             )
+            CardVideoPreview(movie.videoPreview, previewOwner, Modifier.fillMaxSize())
             RatingBadge(
                 rating = movie.rating,
                 modifier = Modifier
@@ -304,8 +306,23 @@ fun MovieGrid(
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     onRemove: ((MovieCard) -> Unit)? = null,
+    onNearEnd: (() -> Unit)? = null,
 ) {
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var autoLoadedSize by remember(movies.firstOrNull()?.slug) { mutableStateOf<Int?>(null) }
+    val nearEnd = androidx.compose.runtime.derivedStateOf {
+        val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        movies.isNotEmpty() && last >= movies.lastIndex - 4
+    }.value
+    androidx.compose.runtime.LaunchedEffect(nearEnd, movies.size, onNearEnd) {
+        if (!nearEnd) autoLoadedSize = null
+        if (nearEnd && onNearEnd != null && autoLoadedSize != movies.size) {
+            autoLoadedSize = movies.size
+            onNearEnd()
+        }
+    }
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = PosterMinWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,

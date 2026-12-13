@@ -24,6 +24,11 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Teruskan metadata video preview dan header dari ekstensi ke kartu beranda, pencarian, dan rekomendasi.
+
+- Kartu katalog mendukung preview video opsional saat ditekan dan ditahan, dengan fallback thumbnail; metadata preview memerlukan dukungan kontrak ekstensi.
+- Pencarian memuat kelanjutan saat mendekati akhir daftar, menjaga halaman tiap penyedia dan menyediakan retry kegagalan parsial tanpa mengulang penyedia yang selesai.
+
 - Perpindahan tab dan halaman langsung tanpa fade bawaan; daftar Favorit dan
   Unduhan membedakan pemuatan awal dari kondisi kosong dan tetap mengikuti
   perubahan lokal saat tab disimpan.

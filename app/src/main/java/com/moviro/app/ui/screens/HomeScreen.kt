@@ -69,6 +69,7 @@ import com.moviro.app.ui.components.EmptyState
 import com.moviro.app.ui.components.ErrorState
 import com.moviro.app.ui.components.HomeSkeleton
 import com.moviro.app.ui.components.MovieRowSection
+import com.moviro.app.ui.components.cardPress
 import com.moviro.app.ui.components.PosterImage
 import com.moviro.app.ui.components.QualityBadge
 import com.moviro.app.ui.components.RatingBadge
@@ -319,12 +320,15 @@ private fun BrandBar(
 @Composable
 private fun HeroBanner(movie: MovieCard, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.large
+    val previewOwner = androidx.compose.runtime.remember(movie.slug) { Any() }
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(shape)
-                .background(CinemaInk).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                .background(CinemaInk).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .cardPress(movie.videoPreview, previewOwner, onClick),
         ) {
             PosterImage(movie.poster, Modifier.matchParentSize(), headers = movie.posterHeaders, shape = shape, cropAlignment = Alignment.TopCenter)
+            com.moviro.app.ui.components.CardVideoPreview(movie.videoPreview, previewOwner, Modifier.matchParentSize())
             Column(
                 Modifier.fillMaxWidth().heightIn(min = (maxWidth * 0.96f).coerceIn(260.dp, 436.dp)),
                 verticalArrangement = Arrangement.Bottom,

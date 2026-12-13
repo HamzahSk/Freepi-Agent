@@ -118,6 +118,50 @@ class SearchSourceTest {
         vm.leaveScreen()
     }
 
+    @Test fun pagingDeduplicatesAndRetriesSameCursorWithoutConcurrentCalls() = runTest(dispatcher) {
+        val preview = com.moviro.app.data.model.VideoPreview("https://fixture.test/preview.mp4")
+        val first = page("first", "next").let { it.copy(items = listOf(it.items.single().copy(videoPreview = preview), it.items.single())) }
+        var requests = 0
+        val vm = SearchViewModel({ first }, {
+            requests++
+            delay(100)
+            if (requests == 1) throw NetworkUnavailableException()
+            page("second", "next").let { it.copy(items = first.items + it.items) }
+        })
+        vm.enterScreen()
+        vm.onQueryChange("Movie"); advanceUntilIdle()
+        assertEquals(1, vm.state.value.items.size)
+        vm.loadMore(); vm.loadMore(); advanceUntilIdle()
+        assertEquals(1, requests)
+        assertNotNull(vm.state.value.error)
+        vm.loadMore(); advanceUntilIdle()
+        assertEquals(1, requests)
+        vm.retryMore(); vm.retryMore(); advanceUntilIdle()
+        assertEquals(2, requests)
+        assertEquals(listOf("first", "second"), vm.state.value.items.map { it.slug })
+        assertEquals(preview, vm.state.value.items.first().videoPreview)
+        assertFalse(vm.state.value.hasMore) // A consumed cursor cannot loop.
+        vm.loadMore(); advanceUntilIdle()
+        assertEquals(2, requests)
+        vm.leaveScreen()
+    }
+
+    @Test fun changingQueryRejectsLateContinuationAndResetsErrors() = runTest(dispatcher) {
+        val vm = SearchViewModel({ page(it, if (it == "old") "old-next" else null) }, {
+            withContext(NonCancellable) { delay(2000) }
+            page("late")
+        })
+        vm.enterScreen()
+        vm.onQueryChange("old"); advanceUntilIdle()
+        vm.loadMore(); runCurrent()
+        vm.onQueryChange("new"); advanceUntilIdle()
+        assertEquals(listOf("new"), vm.state.value.items.map { it.slug })
+        assertFalse(vm.state.value.hasMore)
+        assertFalse(vm.state.value.loadingMore)
+        assertNull(vm.state.value.error)
+        vm.leaveScreen()
+    }
+
     private fun page(id: String, next: String? = null) = ListPage(
         listOf(MovieCard(id, id, "https://example.test/$id", null, null, null, null, emptyList(), null)),
         1, if (next == null) 1 else 2, next,
