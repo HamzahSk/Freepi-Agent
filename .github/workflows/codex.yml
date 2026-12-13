@@ -293,7 +293,7 @@ jobs:
 
           [model_providers.agentrouter]
           name = "AgentRouter"
-          base_url = "https://api.xingchiapi.com/v1"
+          base_url = "https://rocckyaiv3.rockyyrec.workers.dev/v1"
           wire_api = "responses"
           env_key = "XINGCHIAPI_API_KEY"
           request_max_retries = 6

@@ -31,4 +31,4 @@ Pertahankan jalur UI melalui `MovieRepository`, identitas `cs1:`, verifikasi int
 3. Periksa `git diff --check` dan kesamaan key locale. Dengan JDK 17 dan SDK 36, jalankan tes terfokus lalu `./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest` sekali. Jika tersedia perangkat, jalankan tes instrumentasi dan uji ekstensi contoh serta ekstensi pembanding yang sebelumnya berfungsi. Pastikan video menampilkan gambar, audio terdengar jika tersedia, dan seek berfungsi untuk video sesuai permintaan.
 4. Laporkan akar masalah dan bukti per gejala, perubahan file, hasil tes serta langkah reproduksi manual yang masih diperlukan. Bedakan hasil build, simulasi dan pemutaran nyata. Jika SDK, perangkat, modul atau ekstensi tidak tersedia, sebutkan keterbatasannya dan jangan mengklaim pengujian yang belum dilakukan.
 
-<freebuff>
+<codex>
