@@ -16,6 +16,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +27,7 @@ import com.moviro.app.data.model.ResolvedStream
 import com.moviro.app.data.model.SubtitleTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -50,6 +52,68 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 29)
 class OfflineDownloadFilesTest {
+    @Test fun growingMovieAndEpisodeOpenFromCommittedCacheBeforeCompletion() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MovieApp
+        val manager = withContext(Dispatchers.Main) { app.container.downloads.manager }
+        val repository = app.container.repository
+        val wasPaused = withContext(Dispatchers.Main) { manager.downloadsPaused }
+        Fixture().use { fixture ->
+            MockWebServer().use { server ->
+                val requests = listOf(fixture.request(server.url("/movie").toString()), fixture.request(server.url("/episode").toString(), 3))
+                try {
+                    for (request in requests) {
+                        val padding = 8 * 1024 * 1024
+                        val body = Buffer().write(fixture.mp4()).writeInt(padding).writeUtf8("free").write(ByteArray(padding - 8))
+                        server.enqueue(MockResponse().setBody(body).throttleBody(256 * 1024, 250, TimeUnit.MILLISECONDS))
+                        withContext(Dispatchers.Main) { manager.addDownload(request) }
+                    }
+                    withContext(Dispatchers.Main) { manager.resumeDownloads() }
+                    withTimeout(20_000) {
+                        repository.observeDownloads().first { library ->
+                            requests.all { request -> library.rows.any { it.id == request.id && !it.canPlay && !it.videoReady } }
+                        }
+                        for (request in requests) assertNull(repository.playableDownloadId(request.id))
+                        repository.observeDownloads().first { library ->
+                            requests.all { request -> library.rows.any {
+                                it.id == request.id && it.state == Download.STATE_DOWNLOADING && it.canPlay && !it.videoReady && it.bytesPerSecond != null
+                            } }
+                        }
+                        for (request in requests) {
+                            assertEquals(request.id, repository.playableDownloadId(request.id))
+                            val playback = repository.prepareDownload(request.id)
+                            assertEquals(request.id, playback.key.downloadId)
+                            val player = withContext(Dispatchers.Main) { ExoPlayer.Builder(app).build() }
+                            try {
+                                withContext(Dispatchers.Main) {
+                                    player.setMediaSource(playback.createSource())
+                                    player.prepare()
+                                    player.play()
+                                }
+                                while (!withContext(Dispatchers.Main) {
+                                    player.playerError?.let { throw it }
+                                    player.isPlaying && player.currentPosition > 0
+                                }) delay(25)
+                                assertTrue(withContext(Dispatchers.Main) {
+                                    manager.currentDownloads.any { it.request.id == request.id && it.state == Download.STATE_DOWNLOADING }
+                                })
+                            } finally { withContext(Dispatchers.Main) { player.release() } }
+                        }
+                        assertEquals(2, server.requestCount)
+                    }
+                } finally {
+                    withContext(Dispatchers.Main) {
+                        requests.forEach { manager.removeDownload(it.id) }
+                        if (wasPaused) manager.pauseDownloads()
+                    }
+                    withTimeout(10_000) { repository.observeDownloads().first { library ->
+                        library.rows.none { row -> requests.any { it.id == row.id } }
+                    } }
+                }
+            }
+        }
+        Unit
+    }
+
     @Test fun mp4AndLocalSidecarsSurviveCacheReopeningAndFailedTrackRetriesWithoutVideoTransfer() {
         Fixture().use { fixture ->
             MockWebServer().use { server ->

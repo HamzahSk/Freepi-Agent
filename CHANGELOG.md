@@ -22,6 +22,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+## [3.21.2] - 2026-12-13
+
 ### Added
 
 - Tambahkan pengaturan baru pada halaman Tampilan dan Pemutaran: sakelar
@@ -30,6 +32,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 
+- Samakan kartu film dan episode di tab Unduhan. Kartu menampilkan progres dan kecepatan saat tersedia, menyediakan menu tiga titik, dan bisa diketuk untuk memutar video ketika data lokal sudah mencukupi.
 - Satukan kontrol pemutar di atas video pada layar detail. Tombol putar dan lompat waktu berada di tengah, sementara slider, waktu, dan layar penuh muncul di bawah lalu otomatis tersembunyi setelah lima detik.
 - Perbarui UI/UX agar lebih modern pada karosel beranda (efek mengintip kartu
   sebelahnya, indikator kapsul mengambang, dan tombol aksi bergaya pil), bilah
@@ -86,9 +89,6 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
   MoviRo. Ketuk video untuk kembali ke detail judul atau episode yang diputar,
   atau buka layar penuh tanpa memuat ulang stream. Video unduhan kembali ke
   detail pemutaran lokal dan tidak memerlukan koneksi internet.
-- Pada varian debug, sakelar ekstensi 18+ mati secara bawaan. Ekstensi bertanda
-  NSFW di registry disembunyikan dan tidak dimuat saat sakelar mati; pustaka
-  dan unduhan tetap tersimpan. APK publik tidak menyediakan sakelar ini.
 - Lanjutkan pemutaran aktif di latar belakang dengan kontrol media Android, terpisah
   dari Picture-in-Picture. Atur kualitas dan preferensi codec saat streaming dimulai.
 - Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache gambar

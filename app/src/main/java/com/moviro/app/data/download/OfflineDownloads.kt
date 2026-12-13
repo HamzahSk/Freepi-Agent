@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -95,8 +96,10 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
     }
 
     internal fun library() = flow {
+        var previous = emptyList<DownloadSample>()
         while (currentCoroutineContext().isActive) {
             val (entries, paused) = withContext(Dispatchers.Main.immediate) { snapshot() to manager.downloadsPaused }
+            val samples = mutableListOf<DownloadSample>()
             val rows = withContext(Dispatchers.IO) {
                 entries.map { download ->
                     val request = download.request
@@ -104,13 +107,19 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
                     val work = readWork(request.id)
                     val ready = videoReady(download, work)
                     val key = metadata.key
-                    DownloadRow(request.id, key.title, download.state, download.percentDownloaded, download.bytesDownloaded,
+                    val bytes = download.bytesDownloaded
+                    val sample = if (!paused && !ready && download.state == Download.STATE_DOWNLOADING) {
+                        DownloadSample(request.id, download.startTimeMs, bytes, SystemClock.elapsedRealtime()).also(samples::add)
+                    } else null
+                    DownloadRow(request.id, key.title, download.state, download.percentDownloaded, bytes,
                         canPlay(download, metadata, ready), key.poster, metadata.quality, download.contentLength,
                         metadata.episodeTitle ?: metadata.episodeTag, key, metadata.groupId, metadata.seriesTitle,
                         metadata.sourceLabel, ready, work?.takeIf { metadata.scoped }?.summary(metadata.subtitlePlan,
-                            active = download.state == Download.STATE_DOWNLOADING, complete = download.state == Download.STATE_COMPLETED))
+                            active = download.state == Download.STATE_DOWNLOADING, complete = download.state == Download.STATE_COMPLETED),
+                        bytesPerSecond = sample?.bytesPerSecondSince(previous))
                 }
             }
+            previous = samples
             emit(DownloadLibrary(rows, paused, indexFailed.value, removalPending.value, loading = !indexLoaded.value && !indexFailed.value))
             delay(750)
         }

@@ -22,7 +22,17 @@ internal data class DownloadRow(
     val sourceLabel: String? = null,
     val videoReady: Boolean = state == Download.STATE_COMPLETED,
     val subtitles: OfflineSubtitleSummary? = null,
+    val bytesPerSecond: Long? = null,
 )
+
+internal data class DownloadSample(val id: String, val startTimeMs: Long, val bytes: Long, val elapsedMs: Long) {
+    fun bytesPerSecondSince(previous: List<DownloadSample>): Long? {
+        val last = previous.firstOrNull { it.id == id && it.startTimeMs == startTimeMs } ?: return null
+        val interval = elapsedMs - last.elapsedMs
+        if (interval <= 0 || bytes <= last.bytes || last.bytes < 0) return null
+        return ((bytes - last.bytes) * 1000.0 / interval).toLong().takeIf { it > 0 }
+    }
+}
 
 internal data class DownloadLibrary(
     val rows: List<DownloadRow> = emptyList(),
