@@ -175,6 +175,7 @@
     <string name="download_bad_server">Pilih server lain yang mendukung MP4 atau HLS sesuai permintaan.</string>
     <string name="open_app_settings">Buka pengaturan aplikasi</string>
     <string name="download_notification">Mengunduh video</string>
+    <string name="download_notification_speed">Kecepatan unduh: %1$s/dtk</string>
     <string name="details_unavailable">Detail judul tidak tersedia.</string>
     <string name="loading_details">Memuat detail judul</string>
     <string name="loading_synopsis">Memuat sinopsis</string>

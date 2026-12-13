@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -162,7 +163,7 @@ fun SearchScreen(
                 .padding(horizontal = Space.gutter),
             placeholder = { Text(stringResource(R.string.search_hint), color = TextSecondary) },
             singleLine = true,
-            shape = CircleShape,
+            shape = RoundedCornerShape(24.dp),
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Primary) },
             trailingIcon = {
                 AnimatedVisibility(

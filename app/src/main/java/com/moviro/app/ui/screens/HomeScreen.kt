@@ -341,9 +341,20 @@ private fun BrandBar(
     onOpenSettings: (() -> Unit)?,
     settingsEnabled: Boolean,
 ) {
-    Column(Modifier.animateContentSize(Motion.contentTween(Motion.FastMs))) {
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = Space.gutter, vertical = Space.sm)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(Brush.linearGradient(listOf(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            )))
+            .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), MaterialTheme.shapes.extraLarge)
+            .padding(vertical = Space.xs)
+            .animateContentSize(Motion.contentTween(Motion.FastMs)),
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.md, top = Space.sm, bottom = Space.xs),
+            Modifier.fillMaxWidth().padding(start = Space.md, end = Space.sm, top = Space.xs, bottom = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {

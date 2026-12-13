@@ -310,6 +310,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
 @UnstableApi
 class OfflineDownloadService : DownloadService(3101, DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
     "offline", R.string.app_name, 0) {
+    private var lastSpeedSample: Pair<Long, Long>? = null
     private val downloads get() = (application as MovieApp).container.downloads
     override fun getDownloadManager() = downloads.manager
     override fun getScheduler(): Scheduler? = null
@@ -317,7 +318,20 @@ class OfflineDownloadService : DownloadService(3101, DEFAULT_FOREGROUND_NOTIFICA
         val appearance = (application as MovieApp).container.appearance
         val locale = appearance.selectedLanguage(resources.configuration)
         val context = localizedContext(locale)
-        return DownloadNotificationHelper(context, "offline").buildProgressNotification(context, android.R.drawable.stat_sys_download,
+        val notification = DownloadNotificationHelper(context, "offline").buildProgressNotification(context, android.R.drawable.stat_sys_download,
             null, context.getString(R.string.download_notification), downloads, notMetRequirements)
+        val now = SystemClock.elapsedRealtime()
+        val downloaded = downloads.filter { it.state == Download.STATE_DOWNLOADING }.sumOf { it.bytesDownloaded }
+        val previous = lastSpeedSample
+        lastSpeedSample = downloaded to now
+        val elapsed = previous?.let { now - it.second } ?: 0L
+        val speed = if (elapsed > 0 && previous != null && downloaded > previous.first) {
+            ((downloaded - previous.first) * 1000.0 / elapsed).toLong()
+        } else 0L
+        if (speed <= 0L) return notification
+        return Notification.Builder(context, notification)
+            .setContentText(context.getString(R.string.download_notification_speed,
+                android.text.format.Formatter.formatShortFileSize(context, speed)))
+            .build()
     }
 }
