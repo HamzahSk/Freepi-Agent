@@ -15,7 +15,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -97,10 +97,13 @@ import java.util.zip.ZipOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class SourceSettingsHostTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Before fun applyHostTheme() {
-        compose.runOnUiThread { compose.activity.setTheme(R.style.Theme_MoviRo) }
+        compose.runOnUiThread {
+            assertTrue(compose.activity is AppCompatActivity)
+            compose.activity.setTheme(R.style.Theme_MoviRo)
+        }
     }
 
     @Test fun bothDialogShapesOpenAndTheHostObservesReturnWithoutReplacingListeners() = SettingsScenario().use { fixture ->
