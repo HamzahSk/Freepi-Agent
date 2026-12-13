@@ -11,7 +11,7 @@ internal const val DEFAULT_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
 internal const val MAX_USER_AGENT_LENGTH = 512
 
-internal enum class DnsProvider(val endpoint: String? = null) {
+enum class DnsProvider(val endpoint: String? = null) {
     SYSTEM,
     CLOUDFLARE("https://cloudflare-dns.com/dns-query"),
     GOOGLE("https://dns.google/dns-query"),
