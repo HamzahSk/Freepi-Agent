@@ -1,20 +1,44 @@
 Codex recovery result: success
 Attempts used: 1/5
 Resume turns: 0
-Prompt hash: 50efc015c87599ea02f6e6cec5982d65d5690287693175a6f602987b4cfa778c
-Session ID: 01a26c86-c41f-7192-9654-0188f5846ac0
-Resume tag: <codex: 01a26c86-c41f-7192-9654-0188f5846ac0>
+Prompt hash: 4ce7654edf394dda75cc1587c3eb2b4c67c3f768c22b37055e4a0bea7be14f52
+Session ID: 01a26ee7-77ec-75d1-8d6b-1cbe2ea8d873
+Resume tag: <codex: 01a26ee7-77ec-75d1-8d6b-1cbe2ea8d873>
 Last status: completed
 
 Final Codex response:
-Task `prompt.md` telah diimplementasikan:
+Implementasi pembaruan tab Download MoviRo selesai sesuai `prompt.md`.
 
-- Preview opsional tekan-tahan: mute, loop, satu player aktif, fallback thumbnail.
-- Pagination otomatis saat scroll, deduplikasi, retry terkontrol, dan cursor per provider.
-- Tes regresi, kedua locale, serta changelog diperbarui.
+**Perubahan**
+- Film dan episode menggunakan satu `DownloadCard` dengan proporsi thumbnail 25% dan metadata 75%.
+- Kartu menampilkan sumber, kualitas, riwayat tontonan, persentase, kecepatan terukur, serta status unduhan dan subtitle.
+- Menu tiga titik menyediakan jeda, lanjutkan, coba lagi, unduh ulang subtitle, dan hapus dengan konfirmasi.
+- Pembatas `allowGrowingPlayback = seriesId == null` dihapus. Film dan episode kini mengikuti `row.canPlay` dengan validasi cache yang tetap dipertahankan.
 
-Verifikasi: **25 tes terkait lulus**, APK debug dan instrumentation berhasil dibangun. Suite lebih luas masih menemukan dua kegagalan `GlobalSearchTest` dan satu kegagalan intermittent instalasi ekstensi. Tidak ada perangkat untuk menjalankan tes UI.
+**Hasil Verifikasi**
 
-CloudStream 4.8.0 belum menyediakan metadata preview; dukungan host siap, tetapi integrasi provider menunggu kontrak upstream.
+| Pengujian | Hasil |
+|---|---|
+| Unit test unduhan | 30/30 lulus |
+| Instrumentation pada emulator Android 35 | 11/11 lulus |
+| UI layar 320dp dan teks 160% | 4/4 lulus |
+| `assembleDebug` dan `assembleDebugAndroidTest` | Berhasil |
+| Kesamaan 514 key kedua bahasa | Lulus |
+| `git diff --check` | Lulus |
+| Seluruh unit test | 255/257 lulus |
 
-Detail file dan hasil audit: [laporan implementasi](docs/2026-12-12-card-preview-search.md). `prompt.md` dan marker CI tetap utuh; tidak melakukan commit/push.
+Playback film dan episode yang masih diunduh berhasil diuji dengan ExoPlayer hingga posisi video bergerak sebelum unduhan selesai.
+
+**Keterbatasan verifikasi**
+
+Dua kegagalan `GlobalSearchTest` juga terjadi pada kode asli sebelum perubahan. Tes integrasi npm terhambat karena berkas `app/src/test/resources/extensions/REVISION` tidak tersedia. Pengujian playback menggunakan server lokal di emulator.
+
+**Berkas yang diubah**
+
+- `DownloadCard.kt`, `DownloadsScreen.kt`
+- `DownloadLibrary.kt`, `OfflineDownloads.kt`
+- `values/strings.xml`, `values-in/strings.xml`
+- `DownloadSampleTest.kt`, `DownloadNavigationTest.kt`, `OfflineDownloadFilesTest.kt`
+- `CHANGELOG.md`
+
+Marker CI, workflow, versi, dan mekanisme rilis tetap utuh. Tidak ada commit atau push manual.

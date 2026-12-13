@@ -1,48 +1,34 @@
-# Perbarui tampilan tab Download MoviRo
+# Tingkatkan kompatibilitas ekstensi CloudStream di MoviRo
 
-Baca dan patuhi `AGENTS.md` serta `.github/skills/freepi-ci-workflow/SKILL.md`. Implementasikan perubahan sampai selesai. Pertahankan perubahan pengguna yang sudah ada dan lanjutkan pekerjaan rutin dalam cakupan tugas tanpa meminta konfirmasi.
+Baca `AGENTS.md` dan `.github/skills/freepi-ci-workflow/SKILL.md`. Analisis dua masalah berikut, implementasikan perbaikan di MoviRo, lalu uji regresi. Pertahankan perubahan pengguna dan perilaku ekstensi yang sudah berfungsi.
 
-## Tujuan
+Pengguna melaporkan pengaturan beberapa ekstensi tidak terbuka saat diketuk. Ekstensi YouTube di `reference/YouTube/` menjadi contoh. Videonya juga gagal diputar di MoviRo meskipun pengguna berhasil memutarnya di aplikasi CloudStream asli. Selidiki kedua gejala secara terpisah. Jika memungkinkan, bandingkan versi ekstensi, video, pilihan pemutar, perangkat, dan kondisi jaringan yang sama di kedua aplikasi.
 
-Rapikan tab Download agar setiap unduhan film dan setiap episode memakai satu komponen kartu yang sama. Kartu bergaya daftar video YouTube: thumbnail di sisi kiri mengambil kira-kira seperempat lebar kartu, sedangkan metadata mengambil tiga perempat sisanya. Pertahankan navigasi grup series yang sudah ada.
+Gunakan `reference/` hanya untuk membaca kontrak ekstensi. Jika folder ini tidak tersedia di checkout CI, lanjutkan dengan temuan di bawah dan tes yang meniru kontrak tersebut. Laporkan bukti yang masih kurang.
 
-Saat ini daftar episode memakai `DownloadTile`, tetapi izinnya untuk memutar file yang masih tumbuh berbeda dari daftar film (`allowGrowingPlayback = seriesId == null`). Selidiki jalur ini dan penyebab episode yang masih diunduh kadang tidak bisa diputar. Pastikan film dan episode sama-sama bisa mulai diputar saat unduhan berlangsung apabila data lokal yang tersedia memang cukup dan `row.canPlay` mengizinkannya. Pertahankan validasi playback dan perilaku error yang ada.
+## 1. Pengaturan ekstensi
 
-## Tampilan kartu
+- Telusuri `SourceSettingsCoordinator` → `MovieRepository` → `ExtensionCatalog` → `CsPluginRuntime.openSettings`. Periksa Activity yang benar-benar diterima callback.
+- Di `YoutubePlugin.kt`, callback melakukan `ctx as? AppCompatActivity` dan hanya membuka `YoutubeSettingsBottomSheet` lewat `supportFragmentManager` jika cast berhasil. `MainActivity` MoviRo saat ini mewarisi `ComponentActivity` secara langsung. Uji kasus ketika callback selesai tanpa exception tetapi tidak menampilkan apa pun. Periksa juga apakah `session` atau `busy` membuat ketukan berikutnya diabaikan saat fokus tidak pernah berpindah.
+- Sediakan host yang kompatibel secara umum. Periksa tema `Theme.MoviRo`, dependensi runtime AndroidX Preference dan Material Components, serta pemuatan kelas dan resource untuk `BottomSheetDialogFragment` dan `PreferenceFragmentCompat` di `SettingsFragment.kt`. Tambahkan hanya dependensi yang terbukti dibutuhkan. Pertahankan tampilan Compose, navigasi, bahasa, tema dan perilaku tombol Kembali.
+- Pertahankan eksekusi di main thread, pemeriksaan lifecycle, validitas sumber dan token, serta perlindungan dari dialog ganda. Uji buka, ubah preferensi, tutup, buka ulang, rotasi dan pergantian sumber. Perhatikan pemulihan fragment dari DEX yang konstruktornya menerima `SharedPreferences`. Hindari crash dan UI terkunci.
 
-1. Buat satu layout bersama untuk unduhan film dan episode, termasuk episode yang ditampilkan setelah pengguna membuka grup series. Gunakan proporsi horizontal sekitar 1/4 untuk thumbnail dan 3/4 untuk metadata. Sesuaikan lebar dengan ruang kartu yang tersedia, bukan ukuran layar secara keseluruhan.
-2. Tampilkan judul, sumber, dan informasi posisi tontonan terakhir bila tersedia. Untuk episode, pertahankan label series/episode dan metadata kualitas yang relevan tanpa membuat kartu terlalu padat.
-3. Tampilkan status unduhan di bawah metadata, termasuk persentase selesai dan kecepatan unduh saat data kecepatan tersedia. Gunakan formatter/lokal yang sesuai. Jangan menampilkan angka kecepatan yang direka atau menyesatkan ketika data belum tersedia. Periksa apakah model atau API download saat ini menyediakan kecepatan; jika belum, tambahkan cara pengukuran yang kecil, akurat, dan aman terhadap lifecycle hanya bila diperlukan untuk memenuhi kebutuhan ini.
-4. Letakkan tombol menu tiga titik di pojok kanan atas kartu. Pindahkan aksi yang sesuai ke menu, misalnya jeda/lanjutkan, coba lagi, unduh ulang subtitle bila tersedia, dan hapus. Pertahankan dialog konfirmasi penghapusan dan seluruh perilaku aksi yang sudah benar. Pastikan target sentuh minimal 48dp dan menu bisa digunakan dengan TalkBack.
-5. Ketukan pada area isi kartu memulai playback jika item bisa dimainkan. Area menu harus tetap menjalankan aksinya sendiri dan tidak ikut memulai playback. Item yang belum memenuhi syarat playback tidak boleh tampak atau berperilaku seolah bisa diputar.
-6. Pertahankan thumbnail selama unduhan, status gagal/berhenti/selesai, progress tontonan, informasi subtitle, dan keadaan antrean yang relevan. Layout harus tetap terbaca dalam Bahasa Indonesia, ukuran teks besar, dan lebar layar sempit.
+## 2. Video gagal diputar
 
-## Playback unduhan berjalan
-
-- Terapkan syarat playback unduhan parsial secara konsisten pada film dan episode. Periksa `DownloadRow.canPlay`, `videoReady`, status task, `OfflineDownloads` dan resolusi URI/file yang dipakai player. Jangan menganggap semua file parsial aman diputar.
-- Untuk item yang diizinkan diputar saat datanya masih bertambah, ketukan pada kartu atau aksi playback harus membuka player dengan jalur offline yang sudah ada. Pastikan perilaku ini juga bekerja dari halaman detail episode series.
-- Jangan mengubah batas validasi kandidat, dukungan format, fallback player, atau perilaku player lain di luar yang dibutuhkan untuk memperbaiki playback unduhan berjalan. Jangan menyembunyikan kegagalan dengan retry diam-diam.
+- Di `YoutubeProvider.kt`, `newMovieLoadResponse` dapat membawa `videoId` sebagai data. Pastikan payload tetap utuh hingga `loadLinks`, termasuk saat berupa ID biasa. Implementasi `loadLinks` didelegasikan ke `YoutubeProviderPlayback` dari modul `:lib:youtube` yang tidak disertakan dalam contoh lokal. Jangan menebak format stream atau kebutuhan interceptor dari nama kelas maupun request katalog.
+- Temukan tahap pertama yang gagal dari `load` → `loadLinks` → callback `ExtractorLink` → `CsCatalogDataSource.candidates` → `StreamResponseValidator` → `StreamPlaybackMedia` → Media3. Bedakan error ABI atau dependensi, callback kosong, kandidat tersaring, validasi gagal dan error pemutar. Gunakan diagnostik yang sudah ada. Bila perlu catat jumlah kandidat dan alasan penolakan tanpa URL lengkap, token, cookie atau header sensitif.
+- Periksa filter kelas persis `ExtractorLink`, `getVideoInterceptor(link)` dan tipe media. Bandingkan dengan kontrak CloudStream yang relevan. Verifikasi MIME, header, referer, audio terpisah, subtitle serta permintaan manifest dan segmen sesuai bukti. Jika ditemukan fitur yang belum ditangani, dukung secara generik sejauh aman. Jangan menghapus filter secara menyeluruh atau menerapkan interceptor satu sumber ke sumber lain.
+- Pertahankan validasi respons, penolakan DRM, pembatalan coroutine dan fallback terbatas. Jika suatu format belum bisa didukung, berikan kegagalan yang akurat. Jangan menyamarkan kegagalan dengan retry diam-diam. Jika masalah berada di ekstensi, jelaskan buktinya dan batas perbaikan di host.
 
 ## Batas perubahan
 
-- Fokus pada UI tab Download dan jalur playback unduhan yang diperlukan untuk konsistensi film dan episode. Tetap gunakan `MovieRepository` dari UI. Jangan menambahkan implementasi `CatalogDataSource`, provider khusus, dependency berat, atau arsitektur baru.
-- Gunakan token tema yang sudah tersedia untuk warna, jarak, bentuk, dan tipografi. Jangan menambahkan teks UI hardcoded. Setiap string baru harus ditambahkan pada `res/values/strings.xml` dan `res/values-in/strings.xml` dengan key yang sama.
-- Tambahkan catatan singkat tentang perubahan tab Download pada `[Unreleased]` di `CHANGELOG.md`.
-- Jangan mengubah marker kontrol, workflow, versi, tag, atau mekanisme rilis. Jangan commit atau push manual.
+Pertahankan jalur UI melalui `MovieRepository`, identitas `cs1:`, verifikasi integritas ekstensi dan ABI upstream. Jangan menyalin kode provider, membuat cabang berdasarkan nama ekstensi atau domain, menambah scraper, atau mengubah `reference/`. Hindari perubahan di luar cakupan. Tambahkan string UI baru di kedua locale dan catatan perubahan pengguna di `[Unreleased]` pada `CHANGELOG.md`. Jangan mengubah workflow, marker kontrol atau versi. Jangan commit atau push manual.
 
-## Verifikasi
+## Bukti perbaikan
 
-Tambahkan atau sesuaikan tes yang relevan untuk membuktikan bahwa:
-
-- Film dan episode memakai layout kartu yang sama dan aksi menu tidak memicu playback kartu.
-- Persentase, kecepatan yang tersedia, status unduhan, serta riwayat tontonan ditampilkan dengan benar untuk data yang ada dan tidak tersedia.
-- Item yang memenuhi syarat bisa dibuka di player ketika unduhannya masih berjalan, baik dari daftar film maupun daftar episode series. Item yang tidak memenuhi syarat tetap tidak bisa diputar.
-- Aksi hapus tetap meminta konfirmasi dan aksi jeda/lanjutkan/coba lagi tetap bekerja.
-
-Periksa diff, whitespace, dan kesamaan key kedua berkas locale. Gunakan JDK 17 dan Android SDK 36 bila tersedia. Jalankan tes terfokus yang relevan, lalu `testDebugUnitTest assembleDebug assembleDebugAndroidTest` bila lingkungan mendukung. Jika SDK tidak tersedia di lingkungan Termux, laporkan blocker tersebut dengan jelas dan jangan mengklaim build atau tes berhasil. Pengujian build instrumentation tidak berarti tes sudah dijalankan pada perangkat.
-
-Laporkan file yang diubah, perilaku yang diperbaiki, tes/build yang benar-benar dijalankan, dan keterbatasan verifikasi yang ditemukan.
-
-Kriteria selesai adalah kartu film dan episode memakai layout yang sama, menampilkan metadata dan status unduhan yang tersedia, serta playback parsial bekerja konsisten sesuai validasi playback yang sudah ada.
+1. Tambahkan tes regresi yang mereproduksi masalah sebelum perbaikan. Perluas `SourceSettingsHostTest` atau `ExtensionSettingsUiTest` dengan host yang mencerminkan Activity produksi. Pastikan dialog fragment benar-benar terlihat dan dapat dibuka kembali. Uji juga dialog biasa, callback yang tidak menampilkan UI, ekstensi tanpa pengaturan dan permintaan kedaluwarsa.
+2. Gunakan provider uji dan MockWebServer sesuai kebutuhan di `CsStreamTest`, `CsStreamOptionsTest` atau `StreamResponseValidatorTest`. Buktikan payload dan metadata yang diperlukan sampai ke pemutar. Uji kandidat valid bersama kandidat gagal, MP4, HLS, DASH, serta penolakan respons tidak valid dan DRM. Pertahankan ketatnya assertion lama.
+3. Periksa `git diff --check` dan kesamaan key locale. Dengan JDK 17 dan SDK 36, jalankan tes terfokus lalu `./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest` sekali. Jika tersedia perangkat, jalankan tes instrumentasi dan uji ekstensi contoh serta ekstensi pembanding yang sebelumnya berfungsi. Pastikan video menampilkan gambar, audio terdengar jika tersedia, dan seek berfungsi untuk video sesuai permintaan.
+4. Laporkan akar masalah dan bukti per gejala, perubahan file, hasil tes serta langkah reproduksi manual yang masih diperlukan. Bedakan hasil build, simulasi dan pemutaran nyata. Jika SDK, perangkat, modul atau ekstensi tidak tersedia, sebutkan keterbatasannya dan jangan mengklaim pengujian yang belum dilakukan.
 
 <codex>
