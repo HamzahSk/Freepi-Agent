@@ -58,6 +58,7 @@ import com.moviro.app.ui.theme.VideoAspectRatio
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.pressScale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URI
 
@@ -80,6 +81,7 @@ internal fun Modifier.cardPress(
 ): Modifier = composed {
     val click by rememberUpdatedState(onClick)
     val interactions = remember { MutableInteractionSource() }
+    val previewScope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycle, owner) {
@@ -112,6 +114,7 @@ internal fun Modifier.cardPress(
                 interactions.tryEmit(press)
                 var held = false
                 var released = false
+                var keepPreview = false
                 try {
                     // Await up/slop without consuming movement, before and after recognition.
                     suspend fun AwaitPointerEventScope.awaitEnd(): Boolean {
@@ -127,11 +130,17 @@ internal fun Modifier.cardPress(
                         held = true
                         if (resumed && preview?.isUsable() == true) CardPreviewOwner.active = owner
                         released = awaitEnd()
-                        if (released && CardPreviewOwner.active === owner) delay(3_500)
+                        if (released && CardPreviewOwner.active === owner) {
+                            keepPreview = true
+                            previewScope.launch {
+                                delay(3_500)
+                                CardPreviewOwner.release(owner)
+                            }
+                        }
                     } else released = ended
                     if (released && !held) click()
                 } finally {
-                    CardPreviewOwner.release(owner)
+                    if (!keepPreview) CardPreviewOwner.release(owner)
                     interactions.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                 }
             }
