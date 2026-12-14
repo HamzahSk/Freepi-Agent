@@ -33,6 +33,12 @@ internal object MiniPlayerMetrics {
     val controlBackground = Space.xl
 }
 
+internal object PlayerGestureMetrics {
+    val trackWidth = 140.dp
+    val trackHeight = 4.dp
+    val valueWidth = 40.dp
+}
+
 internal val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(12.dp),
@@ -51,5 +57,6 @@ internal val CinemaGlassBorder = Color(0x2EFFFFFF)
 internal val CinemaScrimTop = Color(0xCC0A0F18)
 internal val CinemaScrimBottom = Color(0xFA0A0F18)
 internal val CinemaAccent = Color(0xFFA6CEF8)
+internal val CinemaDanger = Color(0xFFFF6B6B)
 internal const val PosterRatio = 2f / 3f
 internal const val VideoAspectRatio = 16f / 9f

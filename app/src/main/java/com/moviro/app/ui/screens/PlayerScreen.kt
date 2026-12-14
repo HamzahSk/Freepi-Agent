@@ -2,8 +2,10 @@
 
 package com.moviro.app.ui.screens
 
+import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -77,6 +79,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,10 +112,21 @@ import androidx.media3.common.VideoSize
 import com.moviro.app.R
 import com.moviro.app.ui.components.OptionRow
 import com.moviro.app.ui.components.PlayerLoading
+import com.moviro.app.ui.player.MAX_VOLUME_FRACTION
+import com.moviro.app.ui.player.PlayerGestureOverlay
 import com.moviro.app.ui.player.PlayerRotation
+import com.moviro.app.ui.player.SwipeIndicator
+import com.moviro.app.ui.player.SwipeKind
+import com.moviro.app.ui.player.SwipeSide
 import com.moviro.app.ui.player.VideoResizeMode
+import com.moviro.app.ui.player.adjustBrightnessByDrag
+import com.moviro.app.ui.player.adjustVolumeByDrag
+import com.moviro.app.ui.player.brightnessPercent
 import com.moviro.app.ui.player.canEnterPip
+import com.moviro.app.ui.player.canUsePlayerSwipeControls
 import com.moviro.app.ui.player.enterPlayerPip
+import com.moviro.app.ui.player.volumeBoosted
+import com.moviro.app.ui.player.volumePercent
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaAccent
 import com.moviro.app.ui.theme.CinemaGlass
@@ -132,6 +146,10 @@ import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SubtitleOrigin
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
+
+private const val SYSTEM_BRIGHTNESS_MAX = 255f
+private const val DEFAULT_SCREEN_BRIGHTNESS = 0.5f
+private const val GESTURE_INDICATOR_DELAY_MS = 800L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -160,6 +178,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     var showSubtitles by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
     var resizeNotice by remember { mutableStateOf(false) }
+    var brightness by remember(activity) { mutableFloatStateOf(currentScreenBrightness(activity)) }
+    var brightnessOverridden by remember(activity) { mutableStateOf(false) }
+    var swipeKind by remember { mutableStateOf(SwipeKind.Brightness) }
+    var swipeActive by remember { mutableStateOf(false) }
+    var swipeIndicatorVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(swipeActive, swipeIndicatorVisible) {
+        if (!swipeActive && swipeIndicatorVisible) {
+            delay(GESTURE_INDICATOR_DELAY_MS)
+            swipeIndicatorVisible = false
+        }
+    }
     LaunchedEffect(showQuality, state.activeServer, state.findingServers) {
         if (showQuality) viewModel.discoverQualities(state.activeServer)
     }
@@ -203,6 +232,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     DisposableEffect(activity) {
         val previousOrientation = activity?.requestedOrientation
         val window = activity?.window
+        val previousBrightness = window?.attributes?.screenBrightness
         val previousCutout = if (android.os.Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
         if (window != null && Build.VERSION.SDK_INT >= 28 && activity.isInPictureInPictureMode != true) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -221,11 +251,20 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         onDispose {
             window?.decorView?.viewTreeObserver?.removeOnWindowFocusChangeListener(focusListener)
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (window != null && previousBrightness != null) {
+                window.attributes = window.attributes.apply { screenBrightness = previousBrightness }
+            }
             if (activity?.isInPictureInPictureMode != true) {
                 if (window != null && Build.VERSION.SDK_INT >= 28 && previousCutout != null) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = previousCutout }
                 controller?.show(WindowInsetsCompat.Type.systemBars())
                 activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
+        }
+    }
+
+    LaunchedEffect(activity, brightness, brightnessOverridden) {
+        if (brightnessOverridden) activity?.window?.let { window ->
+            window.attributes = window.attributes.apply { screenBrightness = brightness }
         }
     }
 
@@ -247,7 +286,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     val subtitleSearch by viewModel.onlineSubtitleSearch.collectAsStateWithLifecycle()
     LaunchedEffect(inPip) { if (inPip) viewModel.closeSubtitleSearch() }
     DisposableEffect(viewModel) { onDispose { viewModel.closeSubtitleSearch() } }
-    val busy = showSpeed || showQuality || showSubtitles || subtitleSearch != null || showSources || showEpisodes || scrubbing || state.resolving || state.buffering || state.error != null
+    val busy = showSpeed || showQuality || showSubtitles || subtitleSearch != null || showSources || showEpisodes ||
+        scrubbing || state.loadingDetail || state.resolving || state.buffering || state.error != null || state.subtitleNotice != null
+    val swipeEnabled = canUsePlayerSwipeControls(controls.visible, controls.locked, inPip, busy)
+    LaunchedEffect(swipeEnabled) {
+        if (!swipeEnabled) {
+            swipeActive = false
+            swipeIndicatorVisible = false
+        }
+    }
     LaunchedEffect(controls.visible, controls.interaction, controls.locked, state.isPlaying, busy) {
         if (controls.visible) {
             delay(3_500)
@@ -265,15 +312,29 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         if (resizeNotice) Text(resizeLabel(state.resizeMode), color = CinemaText,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(CinemaControl, MaterialTheme.shapes.small).padding(Space.md))
 
-        // Transparent tap layer so controls toggle reliably over the surface.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClickLabel = stringResource(if (controls.visible && !controls.locked) R.string.player_hide_controls else R.string.player_show_controls),
-                ) { controls = controls.touch() }
+        PlayerGestureOverlay(
+            enabled = swipeEnabled,
+            onTap = { controls = controls.touch() },
+            onSwipeStart = { side ->
+                swipeKind = if (side == SwipeSide.Left) SwipeKind.Brightness else SwipeKind.Volume
+                swipeActive = true
+                swipeIndicatorVisible = true
+                if (side == SwipeSide.Left) {
+                    if (!brightnessOverridden) brightness = currentScreenBrightness(activity)
+                    brightnessOverridden = true
+                    brightness
+                } else viewModel.playbackVolume
+            },
+            onSwipe = { side, startValue, dragDeltaPx, trackHeightPx ->
+                when (side) {
+                    SwipeSide.Left -> brightness = adjustBrightnessByDrag(startValue, dragDeltaPx, trackHeightPx)
+                    SwipeSide.Right -> viewModel.setPlaybackVolume(
+                        adjustVolumeByDrag(startValue, dragDeltaPx, trackHeightPx),
+                    )
+                }
+            },
+            onSwipeEnd = { swipeActive = false },
+            modifier = Modifier.fillMaxSize(),
         )
 
         if (state.error == null && (state.resolving || state.buffering || state.loadingDetail)) {
@@ -539,6 +600,19 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         }
         PlayerServerNotice(viewModel, state.switchedServer,
             Modifier.align(Alignment.TopCenter).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(Space.md))
+
+        val swipeValue = if (swipeKind == SwipeKind.Brightness) brightness else state.volume
+        SwipeIndicator(
+            kind = swipeKind,
+            percent = if (swipeKind == SwipeKind.Brightness) brightnessPercent(swipeValue) else volumePercent(swipeValue),
+            fraction = if (swipeKind == SwipeKind.Brightness) swipeValue else swipeValue / MAX_VOLUME_FRACTION,
+            danger = swipeKind == SwipeKind.Volume && volumeBoosted(swipeValue),
+            visible = swipeIndicatorVisible,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(top = Space.md),
+        )
     }
 
     if (inPip) return
@@ -778,6 +852,17 @@ private fun PlaybackDialog(title: String, onDismiss: () -> Unit, content: @Compo
         KeepPlayerDialogImmersive()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.xs)) { content() }
     }, confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.close)) } })
+}
+
+private fun currentScreenBrightness(activity: Activity?): Float {
+    val windowBrightness = activity?.window?.attributes?.screenBrightness
+    if (windowBrightness != null && windowBrightness >= 0f) return windowBrightness.coerceAtMost(1f)
+    val systemBrightness = activity?.let {
+        runCatching {
+            Settings.System.getInt(it.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        }.getOrNull()
+    } ?: return DEFAULT_SCREEN_BRIGHTNESS
+    return (systemBrightness / SYSTEM_BRIGHTNESS_MAX).coerceIn(0f, 1f)
 }
 
 @Composable

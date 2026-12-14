@@ -62,6 +62,7 @@ import com.moviro.app.ui.player.playbackMediaItem
 import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
 import com.moviro.app.ui.player.PlaybackAttempts
+import com.moviro.app.ui.player.PlaybackVolumeController
 import com.moviro.app.ui.player.QualityTarget
 import com.moviro.app.ui.player.StreamAttempt
 import com.moviro.app.ui.components.VideoOutput
@@ -114,6 +115,7 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val speed: Float = 1f,
     val seekIncrementSeconds: Int = 15,
+    val volume: Float = 1f,
     val servers: List<String> = emptyList(),
     val findingServers: Boolean = false,
     val activeServer: String? = null,
@@ -162,6 +164,9 @@ class PlayerViewModel(
         .setWakeMode(if (initialDefaults.backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         .build()
 
+    private val volumeController = PlaybackVolumeController(player)
+    val playbackVolume: Float get() = volumeController.volume
+
     internal val videoOutput = VideoOutput(player)
     private val backgroundSession = BackgroundPlaybackConnection(appContext, player, ::stopFromSession)
     private val playbackVisible = MutableStateFlow(true)
@@ -187,6 +192,7 @@ class PlayerViewModel(
             speed = initialDefaults.defaultSpeed,
             resizeMode = initialDefaults.defaultResizeMode.toVideoResizeMode(),
             seekIncrementSeconds = initialDefaults.seekIncrementSeconds,
+            volume = playbackVolume,
         ),
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -412,6 +418,13 @@ class PlayerViewModel(
 
     fun cycleResizeMode() {
         _state.value = _state.value.copy(resizeMode = _state.value.resizeMode.next())
+    }
+
+    fun setPlaybackVolume(volume: Float) {
+        volumeController.setVolume(volume)
+        if (_state.value.volume != volumeController.volume) {
+            _state.value = _state.value.copy(volume = volumeController.volume)
+        }
     }
 
     private fun load(index: Int, episodeSlug: String = currentSlug, forceRefresh: Boolean = false) {
@@ -1198,6 +1211,7 @@ class PlayerViewModel(
             speed = _state.value.speed,
             resizeMode = _state.value.resizeMode,
             seekIncrementSeconds = _state.value.seekIncrementSeconds,
+            volume = playbackVolume,
             contentId = episodeSlug,
         )
         load(0, episodeSlug)
@@ -1215,6 +1229,7 @@ class PlayerViewModel(
         subtitleSearch.close()
         backgroundSession.release()
         videoOutput.close()
+        volumeController.close()
         player.removeListener(listener)
         player.removeAnalyticsListener(loadListener)
         player.release()
