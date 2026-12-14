@@ -237,6 +237,11 @@
     <string name="player_mini_controls">Kontrol pemutar mini</string>
     <string name="player_rotation">Rotasi: %1$s</string>
     <string name="player_pip">Picture-in-picture sistem</string>
+    <string name="player_gesture_area">Gestur pemutaran</string>
+    <string name="player_toggle_controls">Tampilkan atau sembunyikan kontrol pemutaran</string>
+    <string name="player_brightness">Kecerahan %1$d%%</string>
+    <string name="player_volume">Volume %1$d%%</string>
+    <string name="player_percentage">%1$d%%</string>
     <string name="rotation_landscape">Lanskap</string>
     <string name="rotation_portrait">Potret</string>
     <string name="resize_fit">Sesuaikan</string>

@@ -62,6 +62,7 @@ import com.moviro.app.ui.player.playbackMediaItem
 import com.moviro.app.ui.player.playbackMessage
 import com.moviro.app.ui.player.BackgroundPlaybackConnection
 import com.moviro.app.ui.player.PlaybackAttempts
+import com.moviro.app.ui.player.PlaybackVolumeController
 import com.moviro.app.ui.player.QualityTarget
 import com.moviro.app.ui.player.StreamAttempt
 import com.moviro.app.ui.components.VideoOutput
@@ -114,6 +115,8 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val speed: Float = 1f,
     val seekIncrementSeconds: Int = 15,
+    val volume: Float = 1f,
+    val deviceVolumeRevision: Long = 0L,
     val servers: List<String> = emptyList(),
     val findingServers: Boolean = false,
     val activeServer: String? = null,
@@ -156,11 +159,15 @@ class PlayerViewModel(
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
         .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setDeviceVolumeControlEnabled(true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(initialDefaults.seekIncrementSeconds * 1000L)
         .setSeekForwardIncrementMs(initialDefaults.seekIncrementSeconds * 1000L)
         .setWakeMode(if (initialDefaults.backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         .build()
+
+    private val volumeController = PlaybackVolumeController(appContext, player)
+    val playbackVolume: Float get() = volumeController.volume
 
     internal val videoOutput = VideoOutput(player)
     private val backgroundSession = BackgroundPlaybackConnection(appContext, player, ::stopFromSession)
@@ -187,6 +194,7 @@ class PlayerViewModel(
             speed = initialDefaults.defaultSpeed,
             resizeMode = initialDefaults.defaultResizeMode.toVideoResizeMode(),
             seekIncrementSeconds = initialDefaults.seekIncrementSeconds,
+            volume = playbackVolume,
         ),
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -331,6 +339,13 @@ class PlayerViewModel(
     }
 
     init {
+        volumeController.onDeviceVolumeChanged = { volume ->
+            val current = _state.value
+            _state.value = current.copy(
+                volume = volume,
+                deviceVolumeRevision = current.deviceVolumeRevision + 1,
+            )
+        }
         player.setPlaybackSpeed(initialDefaults.defaultSpeed)
         player.addListener(listener)
         player.addAnalyticsListener(loadListener)
@@ -412,6 +427,18 @@ class PlayerViewModel(
 
     fun cycleResizeMode() {
         _state.value = _state.value.copy(resizeMode = _state.value.resizeMode.next())
+    }
+
+    fun setPlaybackVolume(volume: Float) {
+        val applied = volumeController.setVolume(volume)
+        if (_state.value.volume != applied) {
+            _state.value = _state.value.copy(volume = applied)
+        }
+    }
+
+    fun notifyDeviceVolumeKeyPressed() {
+        val current = _state.value
+        _state.value = current.copy(deviceVolumeRevision = current.deviceVolumeRevision + 1)
     }
 
     private fun load(index: Int, episodeSlug: String = currentSlug, forceRefresh: Boolean = false) {
@@ -1198,6 +1225,8 @@ class PlayerViewModel(
             speed = _state.value.speed,
             resizeMode = _state.value.resizeMode,
             seekIncrementSeconds = _state.value.seekIncrementSeconds,
+            volume = playbackVolume,
+            deviceVolumeRevision = _state.value.deviceVolumeRevision,
             contentId = episodeSlug,
         )
         load(0, episodeSlug)
@@ -1215,6 +1244,7 @@ class PlayerViewModel(
         subtitleSearch.close()
         backgroundSession.release()
         videoOutput.close()
+        volumeController.close()
         player.removeListener(listener)
         player.removeAnalyticsListener(loadListener)
         player.release()

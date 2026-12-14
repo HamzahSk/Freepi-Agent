@@ -23,6 +23,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 ## [Unreleased]
 
 ### Added
+- Tambahkan gestur vertikal saat kontrol pemutar tersembunyi: sisi kiri mengatur kecerahan dan sisi kanan mengatur volume, termasuk boost hingga 150% dengan indikator merah di atas 100%.
 - Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
 - Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
 
@@ -32,6 +33,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
 
 ### Fixed
+- Sinkronkan gestur volume pemutar dengan volume media perangkat dan tampilkan indikator pemutar setiap kali tombol volume perangkat ditekan.
 - Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
 - Package AndroidX Preference and Material Components used by extension settings fragments.
 
