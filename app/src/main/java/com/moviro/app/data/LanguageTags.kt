@@ -28,9 +28,20 @@ internal object LanguageTags {
     )
     private val countries by lazy { Locale.getISOCountries().toSet() }
     private val tagPattern = Regex("[a-z]{2,8}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*", RegexOption.IGNORE_CASE)
-    private val unambiguousFlags = mapOf(
-        "cs" to "CZ", "fil" to "PH", "hu" to "HU", "id" to "ID", "is" to "IS", "ja" to "JP",
-        "km" to "KH", "lo" to "LA", "my" to "MM", "pl" to "PL", "sk" to "SK", "th" to "TH", "uk" to "UA", "vi" to "VN",
+    // Region-qualified tags always use their own region; bare language tags use these familiar defaults.
+    private val defaultFlagRegions = mapOf(
+        "af" to "ZA", "am" to "ET", "ar" to "SA", "az" to "AZ", "be" to "BY", "bg" to "BG",
+        "bn" to "BD", "bs" to "BA", "ca" to "ES", "cs" to "CZ", "da" to "DK", "de" to "DE",
+        "el" to "GR", "en" to "US", "es" to "ES", "et" to "EE", "eu" to "ES", "fa" to "IR",
+        "fi" to "FI", "fil" to "PH", "fr" to "FR", "ga" to "IE", "gl" to "ES", "he" to "IL",
+        "hi" to "IN", "hr" to "HR", "hu" to "HU", "id" to "ID", "is" to "IS", "it" to "IT",
+        "ja" to "JP", "jv" to "ID", "ka" to "GE", "km" to "KH", "ko" to "KR", "lo" to "LA",
+        "lt" to "LT", "lv" to "LV", "mk" to "MK", "mr" to "IN", "ms" to "MY", "mt" to "MT",
+        "my" to "MM", "ne" to "NP", "nl" to "NL", "no" to "NO", "pa" to "IN", "pl" to "PL",
+        "pt" to "BR", "ro" to "RO", "ru" to "RU", "si" to "LK", "sk" to "SK", "sl" to "SI",
+        "sq" to "AL", "sr" to "RS", "su" to "ID", "sv" to "SE", "ta" to "IN", "te" to "IN",
+        "th" to "TH", "tr" to "TR", "uk" to "UA", "ur" to "PK", "vi" to "VN",
+        "zh" to "CN", "zh-Hans" to "CN", "zh-Hant" to "TW",
     )
 
     fun normalize(value: String?): String? {
@@ -74,7 +85,9 @@ internal object LanguageTags {
     fun flag(tag: String): String? {
         if (tag in special) return null
         val locale = Locale.forLanguageTag(tag)
-        val region = locale.country.takeIf { it in countries } ?: unambiguousFlags[tag.substringBefore('-')]
+        val region = locale.country.takeIf { it in countries }
+            ?: defaultFlagRegions[tag]
+            ?: defaultFlagRegions[tag.substringBefore('-')]
         return region?.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }?.joinToString("")
     }
 

@@ -69,6 +69,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moviro.app.R
+import com.moviro.app.data.PreferencesSearchHistoryStore
 import com.moviro.app.data.local.WatchAction
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.data.local.titleSlug
@@ -215,7 +216,7 @@ fun AppRoot() {
         composable(Routes.SEARCH) { entry ->
             val vm: SearchViewModel = viewModel(
                 factory = savedStateViewModelFactory {
-                    initializer { SearchViewModel(container.repository, createSavedStateHandle()) }
+                    initializer { SearchViewModel(container.repository, createSavedStateHandle(), PreferencesSearchHistoryStore(appContext)) }
                 },
             )
             val currentEntry by navController.currentBackStackEntryAsState()
@@ -237,6 +238,7 @@ fun AppRoot() {
                 onLoadMore = vm::loadMore,
                 onRetryMore = vm::retryMore,
                 onGlobalSearchChange = vm::onGlobalSearchChange,
+                onClearHistory = vm::clearHistory,
             )
         }
 

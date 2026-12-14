@@ -74,6 +74,10 @@
     <string name="search_animation">Animation</string>
     <string name="search_none_title">No matches</string>
     <string name="search_none_body">No results for “%1$s”. Try a different keyword.</string>
+    <string name="search_history">Recent searches</string>
+    <string name="search_history_clear">Clear search history</string>
+    <string name="preview_video">Video preview</string>
+    <string name="preview_video_hint">Preview is muted and closes automatically.</string>
     <string name="search_global">Global Search</string>
     <string name="search_global_scope">Home language filter: %1$s. Shows up to %2$d sources that return matches first.</string>
     <string name="search_global_loading">Searching eligible sources…</string>

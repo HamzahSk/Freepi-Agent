@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
@@ -53,16 +52,11 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                 animationSpec = Motion.contentTween(Motion.FastMs),
                 label = "Source chip container",
             )
-            val borderColor by animateColorAsState(
-                targetValue = if (selected) colors.primary.copy(alpha = 0.6f) else colors.outlineVariant.copy(alpha = 0.65f),
-                animationSpec = Motion.contentTween(Motion.FastMs),
-                label = "Source chip border",
-            )
             FilterChip(
                 selected = selected,
                 onClick = { if (!selected) onSelect(id) },
                 interactionSource = interactions,
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (selected) {
                     { Icon(Icons.Filled.Check, null, modifier = Modifier.size(Space.gutter)) }
@@ -73,9 +67,10 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                     selectedLabelColor = colors.onPrimaryContainer,
                     selectedLeadingIconColor = colors.onPrimaryContainer,
                 ),
-                border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = borderColor),
+                border = null,
                 modifier = Modifier
-                    .heightIn(min = Space.target)
+                    // FilterChip's built-in interaction minimum keeps the 48dp touch target.
+                    .heightIn(min = Space.chipHeight)
                     .widthIn(max = 220.dp)
                     .pressScale(interactions, targetScale = 0.96f)
                     .animateContentSize(Motion.contentTween(Motion.FastMs)),

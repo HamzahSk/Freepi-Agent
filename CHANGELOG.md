@@ -22,6 +22,15 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Added
+- Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
+- Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
+
+### Changed
+- Ringkas header Beranda, kurangi radius dan tinggi visual chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.
+- Isi fallback bendera untuk kode bahasa umum tanpa region, sambil tetap memakai region eksplisit saat tersedia.
+- Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
+
 ### Fixed
 - Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
 - Package AndroidX Preference and Material Components used by extension settings fragments.

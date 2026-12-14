@@ -3,14 +3,32 @@ package com.moviro.app.ui.components
 import android.view.TextureView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.ripple
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
@@ -33,10 +51,14 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.moviro.app.R
 import com.moviro.app.data.model.VideoPreview
+import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.VideoAspectRatio
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.pressScale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URI
 
@@ -59,6 +81,7 @@ internal fun Modifier.cardPress(
 ): Modifier = composed {
     val click by rememberUpdatedState(onClick)
     val interactions = remember { MutableInteractionSource() }
+    val previewScope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycle, owner) {
@@ -91,6 +114,7 @@ internal fun Modifier.cardPress(
                 interactions.tryEmit(press)
                 var held = false
                 var released = false
+                var keepPreview = false
                 try {
                     // Await up/slop without consuming movement, before and after recognition.
                     suspend fun AwaitPointerEventScope.awaitEnd(): Boolean {
@@ -106,20 +130,27 @@ internal fun Modifier.cardPress(
                         held = true
                         if (resumed && preview?.isUsable() == true) CardPreviewOwner.active = owner
                         released = awaitEnd()
+                        if (released && CardPreviewOwner.active === owner) {
+                            keepPreview = true
+                            previewScope.launch {
+                                delay(3_500)
+                                CardPreviewOwner.release(owner)
+                            }
+                        }
                     } else released = ended
                     if (released && !held) click()
                 } finally {
-                    CardPreviewOwner.release(owner)
+                    if (!keepPreview) CardPreviewOwner.release(owner)
                     interactions.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                 }
             }
         }
 }
 
-/** Kept over the poster; transparent until the first decoded frame and on every failure. */
+/** Presents an isolated, muted preview dialog while the owning card is actively previewed. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, modifier: Modifier = Modifier) {
+internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, title: String) {
     if (CardPreviewOwner.active !== owner || preview?.isUsable() != true) return
     val context = LocalContext.current
     var failed by remember(owner, preview) { mutableStateOf(false) }
@@ -160,10 +191,55 @@ internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, modifier: Modi
         animationSpec = Motion.contentTween(Motion.FastMs),
         label = "Preview frame alpha",
     )
-    AndroidView(
-        factory = { TextureView(it).apply { player.setVideoTextureView(this) } },
-        modifier = modifier.testTag(if (firstFrame) "card-preview-frame" else "card-preview-preparing")
-            .graphicsLayer { alpha = visibleAlpha },
-        onRelease = { player.clearVideoTextureView(it) },
-    )
+    Dialog(
+        onDismissRequest = { CardPreviewOwner.release(owner) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = Space.previewMaxWidth),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = Space.md,
+        ) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.xs),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = Space.sm)) {
+                        Text(
+                            stringResource(R.string.preview_video),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    IconButton(onClick = { CardPreviewOwner.release(owner) }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
+                    }
+                }
+                AndroidView(
+                    factory = { TextureView(it).apply { player.setVideoTextureView(this) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(VideoAspectRatio)
+                        .testTag(if (firstFrame) "card-preview-frame" else "card-preview-preparing")
+                        .graphicsLayer { alpha = visibleAlpha },
+                    onRelease = { player.clearVideoTextureView(it) },
+                )
+                Text(
+                    stringResource(R.string.preview_video_hint),
+                    modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.md),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

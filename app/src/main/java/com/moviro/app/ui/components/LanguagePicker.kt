@@ -16,11 +16,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -40,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import com.moviro.app.R
 import com.moviro.app.data.SourceLanguage
 import com.moviro.app.data.subtitle.SubtitleLanguage
@@ -78,9 +80,18 @@ internal fun SourceLanguageMenu(
         collator.compare(left.second.substringAfter(' '), right.second.substringAfter(' ')).takeUnless { it == 0 }
             ?: left.first.compareTo(right.first)
     }
-    FilterMenu(listOf(null to all) + options, selectedKey, description, onSelect,
-        compactIcon = if (compact) selectedLanguage?.flag ?: "🌐" else null,
-        compactCode = selectedLanguage?.code?.takeIf { it.isNotEmpty() })
+    FilterMenu(
+        options = listOf(null to all) + options,
+        selectedValue = selectedKey,
+        description = description,
+        onSelect = onSelect,
+        compactIcon = when {
+            !compact || selectedKey == null -> null
+            selectedLanguage?.key == "mul" -> "🌐"
+            else -> selectedLanguage?.flag ?: "🌐"
+        },
+        compactVector = if (compact && selectedKey == null) Icons.Filled.Translate else null,
+    )
 }
 
 @Composable
@@ -90,18 +101,25 @@ internal fun <T> FilterMenu(
     description: String,
     onSelect: (T) -> Unit,
     compactIcon: String? = null,
-    compactCode: String? = null,
+    compactVector: ImageVector? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(if (compactIcon == null) Modifier.fillMaxWidth() else Modifier) {
-        if (compactIcon != null) {
-            IconButton(onClick = { expanded = true }, modifier = Modifier.size(Space.target).semantics { contentDescription = description }) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(compactIcon, style = MaterialTheme.typography.bodyLarge)
-                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(Space.gutter))
-                    }
-                    if (compactCode != null) Text(compactCode, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val compact = compactIcon != null || compactVector != null
+    Box(if (compact) Modifier else Modifier.fillMaxWidth()) {
+        if (compact) {
+            FilledTonalIconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(Space.target).semantics { contentDescription = description },
+                shape = MaterialTheme.shapes.small,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                    compactIcon?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                    compactVector?.let { Icon(it, contentDescription = null, modifier = Modifier.size(Space.icon)) }
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(Space.gutter))
                 }
             }
         } else {

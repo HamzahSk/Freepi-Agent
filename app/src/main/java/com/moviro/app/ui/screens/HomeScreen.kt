@@ -87,7 +87,6 @@ import com.moviro.app.ui.components.QualityBadge
 import com.moviro.app.ui.components.RatingBadge
 import com.moviro.app.ui.components.SectionHeader
 import com.moviro.app.ui.components.SourceLanguageMenu
-import com.moviro.app.ui.components.label
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaGlass
 import com.moviro.app.ui.theme.CinemaGlassBorder
@@ -343,7 +342,7 @@ private fun BrandBar(
 ) {
     Column(Modifier.animateContentSize(Motion.contentTween(Motion.FastMs))) {
         Row(
-            Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.md, top = Space.sm, bottom = Space.xs),
+            Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -356,6 +355,7 @@ private fun BrandBar(
                 onClick = onRefresh,
                 enabled = !refreshing,
                 modifier = Modifier.size(Space.target),
+                shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = TextSecondary,
@@ -380,8 +380,8 @@ private fun BrandBar(
                 interactionSource = searchInteractions,
                 modifier = Modifier
                     .size(Space.target)
-                    .pressScale(searchInteractions)
-                    .border(Stroke.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape),
+                    .pressScale(searchInteractions),
+                shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -389,12 +389,6 @@ private fun BrandBar(
             ) {
                 Icon(Icons.Filled.Search, stringResource(R.string.search), modifier = Modifier.size(Space.icon))
             }
-        }
-        languageFilter?.let { key ->
-            val language = sourceLanguages.firstOrNull { it.key == key } ?: SourceLanguage.fromKey(key)
-            Text(stringResource(R.string.filter_value, stringResource(R.string.source_language_filter), language.label()),
-                Modifier.padding(horizontal = Space.gutter, vertical = Space.xs),
-                style = MaterialTheme.typography.labelMedium, color = TextSecondary)
         }
         com.moviro.app.ui.components.SourceSelector(sourceId, sourceOptions, onSourceSelect)
     }
@@ -415,7 +409,7 @@ private fun HeroBanner(movie: MovieCard, focusFraction: Float = 1f, modifier: Mo
                 .cardPress(movie.videoPreview, previewOwner, onClick),
         ) {
             PosterImage(movie.poster, Modifier.matchParentSize(), headers = movie.posterHeaders, shape = shape, cropAlignment = Alignment.TopCenter)
-            com.moviro.app.ui.components.CardVideoPreview(movie.videoPreview, previewOwner, Modifier.matchParentSize())
+            com.moviro.app.ui.components.CardVideoPreview(movie.videoPreview, previewOwner, movie.title)
             Box(
                 Modifier.fillMaxWidth().height(56.dp).align(Alignment.TopCenter)
                     .background(Brush.verticalGradient(listOf(CinemaInk.copy(alpha = 0.42f), Color.Transparent))),
