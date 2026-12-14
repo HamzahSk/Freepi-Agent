@@ -91,7 +91,19 @@ jobs:
 
       - name: Build release APK
         run: |
-          ./gradlew --no-daemon --stacktrace :app:assembleRelease -Pabis="$ABI"
+          set +e
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease -Pabis="$ABI" 2>&1 | tee gradle-build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E '(^e: |error: |FAILURE:|What went wrong:|Unresolved reference)' gradle-build.log | tail -40 | while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              line=${line//$'\n'/'%0A'}
+              echo "::error title=Gradle diagnostic::$line"
+            done || true
+          fi
+          exit "$status"
 
       - name: Unit tests
         # Informational only: the release build already succeeded, so a network
