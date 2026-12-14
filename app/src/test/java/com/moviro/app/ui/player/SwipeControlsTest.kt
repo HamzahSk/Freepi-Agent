@@ -1,5 +1,6 @@
 package com.moviro.app.ui.player
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +34,14 @@ class SwipeControlsTest {
         assertEquals(1.5f, adjustVolumeByDrag(1f, -20f, 100f), 0.0001f)
         assertEquals(0f, adjustVolumeByDrag(1f, 90f, 100f), 0.0001f)
         assertEquals(150, volumePercent(MAX_VOLUME_FRACTION))
+    }
+
+    @Test
+    fun hardwareVolumeKeysAreRecognizedWithoutTakingOverOtherKeys() {
+        assertTrue(isDeviceVolumeKey(KeyEvent.KEYCODE_VOLUME_UP))
+        assertTrue(isDeviceVolumeKey(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertTrue(isDeviceVolumeKey(KeyEvent.KEYCODE_VOLUME_MUTE))
+        assertFalse(isDeviceVolumeKey(KeyEvent.KEYCODE_BACK))
     }
 
     @Test

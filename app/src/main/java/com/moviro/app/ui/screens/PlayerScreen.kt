@@ -112,6 +112,7 @@ import androidx.media3.common.VideoSize
 import com.moviro.app.R
 import com.moviro.app.ui.components.OptionRow
 import com.moviro.app.ui.components.PlayerLoading
+import com.moviro.app.ui.player.DeviceVolumeKeyHost
 import com.moviro.app.ui.player.MAX_VOLUME_FRACTION
 import com.moviro.app.ui.player.PlayerGestureOverlay
 import com.moviro.app.ui.player.PlayerRotation
@@ -157,6 +158,12 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val volumeKeyHost = activity as? DeviceVolumeKeyHost
+    DisposableEffect(volumeKeyHost, viewModel) {
+        val listener = viewModel::notifyDeviceVolumeKeyPressed
+        volumeKeyHost?.addDeviceVolumeKeyListener(listener)
+        onDispose { volumeKeyHost?.removeDeviceVolumeKeyListener(listener) }
+    }
     val configuration = LocalConfiguration.current
     val entryStatusBarHeight = remember(activity) {
         activity?.window?.decorView?.let(ViewCompat::getRootWindowInsets)

@@ -436,6 +436,11 @@ class PlayerViewModel(
         }
     }
 
+    fun notifyDeviceVolumeKeyPressed() {
+        val current = _state.value
+        _state.value = current.copy(deviceVolumeRevision = current.deviceVolumeRevision + 1)
+    }
+
     private fun load(index: Int, episodeSlug: String = currentSlug, forceRefresh: Boolean = false) {
         subtitleSearch.close()
         loadJob?.cancel()
