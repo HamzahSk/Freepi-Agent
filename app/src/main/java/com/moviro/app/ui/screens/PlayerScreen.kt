@@ -3,6 +3,7 @@
 package com.moviro.app.ui.screens
 
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -11,11 +12,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.safeDrawing
@@ -54,6 +58,12 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Forward
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -78,6 +88,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,6 +97,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -116,15 +130,14 @@ import com.moviro.app.ui.player.enterPlayerPip
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaAccent
 import com.moviro.app.ui.theme.CinemaGlass
-import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaScrimBottom
 import com.moviro.app.ui.theme.CinemaScrimTop
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Primary
+import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
-import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.util.formatMediaTime
@@ -132,6 +145,7 @@ import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SubtitleOrigin
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -174,7 +188,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
             onBack()
         }
     }
-    BackHandler(onBack = exitPlayer)
+    BackHandler(onBack = { if (showEpisodes) showEpisodes = false else exitPlayer() })
 
     val pipActivity = activity as? ComponentActivity
     if (pipAvailable && pipActivity != null) DisposableEffect(pipActivity, viewModel) {
@@ -261,9 +275,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
             .background(Color.Black)
     ) {
         com.moviro.app.ui.components.VideoSurface(viewModel, Modifier.fillMaxSize(), state.resizeMode.value)
+        AmbientLightOverlay(state.ambientLight, Modifier.fillMaxSize())
         if (inPip) return@Box
         if (resizeNotice) Text(resizeLabel(state.resizeMode), color = CinemaText,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).background(CinemaControl, MaterialTheme.shapes.small).padding(Space.md))
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = Space.xl * 2).background(CinemaControl, MaterialTheme.shapes.small).padding(Space.md))
 
         // Transparent tap layer so controls toggle reliably over the surface.
         Box(
@@ -274,6 +289,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                     indication = null,
                     onClickLabel = stringResource(if (controls.visible && !controls.locked) R.string.player_hide_controls else R.string.player_show_controls),
                 ) { controls = controls.touch() }
+        )
+        PlayerGestureOverlay(
+            modifier = Modifier.fillMaxSize(),
+            enabled = !controls.locked && !inPip && !showEpisodes,
+            window = activity?.window,
         )
 
         if (state.error == null && (state.resolving || state.buffering || state.loadingDetail)) {
@@ -363,7 +383,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                 ) {
                     IconButton(
                         onClick = exitPlayer,
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -397,13 +417,13 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                     }
                     if (onMinimize != null) IconButton(
                         onClick = onMinimize,
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         Icon(Icons.Filled.VerticalAlignBottom, stringResource(R.string.player_minimize), tint = CinemaText)
                     }
                     IconButton(
                         onClick = { controls = controls.rotate() },
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         val mode = when (controls.rotation) {
                             PlayerRotation.Landscape -> R.string.rotation_landscape
@@ -414,7 +434,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                     }
                     if (pipAvailable && pipActivity != null) IconButton(
                         onClick = { enterPlayerPip(pipActivity, viewModel.player.videoSize) },
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip), tint = CinemaText)
                     }
@@ -428,15 +448,22 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         onClick = { controls = controls.lock() },
                         modifier = Modifier.align(Alignment.CenterStart)
                             .padding(Space.sm)
-                            .background(CinemaGlass, CircleShape)
-                            .border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                            .background(CinemaGlass, CircleShape),
                     ) {
                         Icon(Icons.Filled.Lock, stringResource(R.string.player_lock), tint = CinemaText)
+                    }
+                    if (!state.detail?.series?.seasons.isNullOrEmpty()) IconButton(
+                        onClick = { showEpisodes = true; controls = controls.interact() },
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .padding(Space.sm)
+                            .background(CinemaGlass, CircleShape),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.player_episode_list), tint = CinemaText)
                     }
                     // Transport controls appear only once playback is ready for interaction.
                     if (state.resolved != null && !state.resolving && !state.buffering && state.error == null) Row(
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(Space.lg),
+                        horizontalArrangement = Arrangement.spacedBy(Space.xl),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SeekRoundButton(backward = true, seconds = state.seekIncrementSeconds) {
@@ -445,7 +472,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         LargeRoundButton(
                             if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             stringResource(if (state.isPlaying) R.string.pause else R.string.play),
-                            size = 66.dp,
+                            size = Space.xl * 2,
                             background = Primary,
                         ) { controls = controls.interact(); viewModel.togglePlay() }
                         SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) {
@@ -488,15 +515,19 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                             activeTrackColor = Primary,
                             inactiveTrackColor = Color(0x55FFFFFF),
                         ),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+                        modifier = Modifier.fillMaxWidth().height(Space.target).semantics { contentDescription = seekLabel },
                     )
                     Text(
                         stringResource(R.string.watch_progress, formatMediaTime(sliderValue), formatMediaTime(state.durationMs)),
                         color = CinemaMuted,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                     PlayerBottomActions(onExit = exitPlayer) {
-                        if (!state.detail?.series?.seasons.isNullOrEmpty()) ControlIcon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes)) { showEpisodes = true }
+                        ControlIcon(
+                            icon = Icons.Filled.LightMode,
+                            label = stringResource(R.string.player_ambient_light),
+                            active = state.ambientLight,
+                        ) { viewModel.toggleAmbientLight(); controls = controls.interact() }
                         val resize = resizeLabel(state.resizeMode)
                         ControlIcon(icon = Icons.Filled.AspectRatio, label = stringResource(R.string.player_resize, resize), value = resize, enabled = state.resolved != null) {
                             viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
@@ -532,7 +563,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
             .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm)) {
             IconButton(
                 onClick = { controls = controls.unlock() },
-                modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                modifier = Modifier.background(CinemaGlass, CircleShape),
             ) {
                 Icon(Icons.Filled.LockOpen, stringResource(R.string.player_unlock), tint = CinemaText)
             }
@@ -543,18 +574,24 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
 
     if (inPip) return
 
-    if (showEpisodes) {
-        val detail = state.detail
-        val options = detail?.series?.seasons.orEmpty().flatMap { season ->
-            season.episodes.map { episode -> Triple(episode.slug, season.number, episode) }
-        }.map { (slug, season, episode) ->
-            val position = watchEpisodeLabel(season, episode.number)
-            slug to listOf(position, episode.title).filter(String::isNotBlank).joinToString(" · ")
-        }
-        OptionDialog(stringResource(R.string.episodes), options, detail?.slug.orEmpty(), onSelect = {
-            viewModel.openEpisode(it); showEpisodes = false; controls = controls.interact()
-        }, onDismiss = { showEpisodes = false })
+    val episodeOptions = state.detail?.series?.seasons.orEmpty().flatMap { season ->
+        season.episodes.map { episode -> Triple(episode.slug, season.number, episode) }
+    }.map { (slug, season, episode) ->
+        val position = watchEpisodeLabel(season, episode.number)
+        slug to listOf(position, episode.title).filter(String::isNotBlank).joinToString(" · ")
     }
+    EpisodeSidePanel(
+        visible = showEpisodes,
+        title = stringResource(R.string.episodes),
+        options = episodeOptions,
+        selected = state.detail?.slug.orEmpty(),
+        onSelect = {
+            viewModel.openEpisode(it)
+            showEpisodes = false
+            controls = controls.interact()
+        },
+        onDismiss = { showEpisodes = false },
+    )
 
     if (showSpeed) OptionDialog(
         stringResource(R.string.player_speed),
@@ -675,10 +712,18 @@ internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -
         modifier = Modifier.size(Space.target).pressScale(interactions).semantics { contentDescription = description },
     ) {
         Box(
-            Modifier.size(44.dp).background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+            Modifier.size(Space.xl + Space.md).background(CinemaGlass, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (backward) "−$seconds" else "+$seconds", color = CinemaText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Icon(
+                    if (backward) Icons.Filled.Replay else Icons.Filled.Forward,
+                    contentDescription = null,
+                    tint = CinemaText,
+                    modifier = Modifier.size(Space.icon),
+                )
+                Text(stringResource(R.string.player_seconds_short, seconds), color = CinemaText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -698,8 +743,7 @@ private fun LargeRoundButton(
         modifier = Modifier
             .size(size)
             .pressScale(interactions)
-            .background(background, CircleShape)
-            .border(Stroke.border, CinemaGlassBorder, CircleShape),
+            .background(background, CircleShape),
     ) {
         Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.5f))
     }
@@ -710,14 +754,14 @@ internal fun PlayerBottomActions(onExit: () -> Unit, actions: @Composable () -> 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState(), reverseScrolling = true),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
             verticalAlignment = Alignment.CenterVertically,
             content = { actions() },
         )
         Spacer(Modifier.width(Space.sm))
         IconButton(
             onClick = onExit,
-            modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+            modifier = Modifier.background(CinemaGlass, CircleShape),
         ) {
             Icon(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), tint = CinemaText)
         }
@@ -735,17 +779,15 @@ private fun ControlIcon(
 ) {
     val tint = if (active) CinemaAccent else CinemaText.copy(alpha = if (enabled) 1f else 0.46f)
     val interactions = remember { MutableInteractionSource() }
-    val bg = if (active) CinemaAccent.copy(alpha = 0.16f) else CinemaGlass.copy(alpha = 0.45f)
-    val borderColor = if (active) CinemaAccent.copy(alpha = 0.45f) else CinemaGlassBorder.copy(alpha = 0.5f)
+    val bg = if (active) CinemaAccent.copy(alpha = 0.24f) else CinemaGlass.copy(alpha = 0.58f)
     Column(
         Modifier.widthIn(min = Space.target).heightIn(min = Space.target)
             .pressScale(interactions, enabled = enabled)
             .clip(MaterialTheme.shapes.small)
             .background(bg, MaterialTheme.shapes.small)
-            .border(Stroke.hairline, borderColor, MaterialTheme.shapes.small)
             .clickable(enabled = enabled, interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.sm, vertical = Space.xs),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(Space.icon))
         if (value != null) Text(value, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -760,6 +802,185 @@ private fun ActionPill(text: String, icon: androidx.compose.ui.graphics.vector.I
         Text(text)
     }
 }
+
+@Composable
+private fun EpisodeSidePanel(
+    visible: Boolean,
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + slideInHorizontally(animationSpec = Motion.contentTween(Motion.MediumMs)) { it },
+        exit = fadeOut() + slideOutHorizontally(animationSpec = Motion.contentTween(Motion.FastMs)) { it },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(Modifier.fillMaxSize().background(CinemaInk.copy(alpha = 0.68f)).clickable(onClick = onDismiss)) {
+            var dragDistance by remember { mutableStateOf(0f) }
+            Column(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.88f)
+                    .widthIn(max = Space.previewMaxWidth)
+                    .fillMaxSize()
+                    .background(CinemaInk)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .pointerInput(Unit) {
+                        val dismissThreshold = Space.xl.toPx()
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragDistance = 0f },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                dragDistance += amount
+                            },
+                            onDragEnd = {
+                                if (dragDistance > dismissThreshold) onDismiss()
+                                dragDistance = 0f
+                            },
+                            onDragCancel = { dragDistance = 0f },
+                        )
+                    },
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = CinemaText)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.close), tint = CinemaText)
+                    }
+                }
+                LazyColumn(
+                    Modifier.fillMaxSize().selectableGroup(),
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)),
+                ) {
+                    items(options, key = { it.first }) { (slug, label) ->
+                        OptionRow(label, slug == selected, { onSelect(slug) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AmbientLightOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
+    if (!enabled) return
+    Box(modifier) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    listOf(CinemaAccent.copy(alpha = 0.28f), Color.Transparent, Color.Transparent, Primary.copy(alpha = 0.24f)),
+                ),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Transparent, CinemaAccent.copy(alpha = 0.12f))),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun PlayerGestureOverlay(modifier: Modifier, enabled: Boolean, window: android.view.Window?) {
+    val context = LocalContext.current
+    val audio = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
+    var brightness by remember(window) {
+        mutableStateOf(window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f)
+    }
+    var level by remember { mutableFloatStateOf(0f) }
+    var activeSide by remember { mutableStateOf<GestureSide?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragStartLevel by remember { mutableFloatStateOf(0f) }
+    var maxVolume by remember { mutableIntStateOf(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)) }
+    DisposableEffect(window) {
+        val originalBrightness = window?.attributes?.screenBrightness
+        onDispose {
+            if (window != null && originalBrightness != null) {
+                window.attributes = window.attributes.apply { screenBrightness = originalBrightness }
+            }
+        }
+    }
+    LaunchedEffect(activeSide, dragging, level) {
+        if (activeSide != null && !dragging) {
+            delay(1_000)
+            activeSide = null
+        }
+    }
+    Box(
+        modifier.pointerInput(enabled, window, maxVolume) {
+            if (!enabled) return@pointerInput
+            detectVerticalDragGestures(
+                onDragStart = { start ->
+                    val isLeft = start.x < size.width / 2f
+                    activeSide = if (isLeft) GestureSide.Brightness else GestureSide.Volume
+                    dragging = true
+                    if (isLeft) dragStartLevel = brightness
+                    else {
+                        maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        dragStartLevel = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                    }
+                    level = dragStartLevel
+                },
+                onVerticalDrag = { change, dragAmount ->
+                    change.consume()
+                    val next = (dragStartLevel - dragAmount / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    level = next
+                    when (activeSide) {
+                        GestureSide.Brightness -> {
+                            brightness = next
+                            window?.attributes = window.attributes.apply { screenBrightness = next }
+                        }
+                        GestureSide.Volume -> {
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (next * maxVolume).roundToInt().coerceIn(0, maxVolume), 0)
+                        }
+                        null -> Unit
+                    }
+                    dragStartLevel = next
+                },
+                onDragEnd = { dragging = false },
+                onDragCancel = { dragging = false },
+            )
+        },
+    ) {
+        val side = activeSide
+        if (side != null) {
+            val percent = (level * 100).roundToInt()
+            Column(
+                Modifier
+                    .align(if (side == GestureSide.Brightness) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(Space.md)
+                    .background(CinemaGlass, MaterialTheme.shapes.medium)
+                    .padding(horizontal = Space.md, vertical = Space.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                Icon(
+                    if (side == GestureSide.Brightness) Icons.Filled.Brightness6 else Icons.Filled.VolumeUp,
+                    contentDescription = stringResource(if (side == GestureSide.Brightness) R.string.player_brightness else R.string.player_volume),
+                    tint = CinemaText,
+                )
+                LinearProgressIndicator(progress = { level }, modifier = Modifier.width(Space.xl * 2))
+                Text(
+                    stringResource(if (side == GestureSide.Brightness) R.string.player_brightness_value else R.string.player_volume_value, percent),
+                    color = CinemaText,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+    }
+}
+
+private enum class GestureSide { Brightness, Volume }
 
 @Composable
 private fun <T> OptionDialog(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, onDismiss: () -> Unit) {

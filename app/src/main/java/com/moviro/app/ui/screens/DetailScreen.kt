@@ -453,7 +453,6 @@ internal fun InlinePlayerSurface(
                                     .pressScale(playBadgeInteractions)
                                     .clip(CircleShape)
                                     .background(CinemaGlass)
-                                    .border(Stroke.border, CinemaGlassBorder, CircleShape)
                                     .clickable(interactionSource = playBadgeInteractions, indication = ripple()) {
                                         if (viewModel == null) onInlinePlay() else viewModel.start()
                                     },
@@ -465,6 +464,7 @@ internal fun InlinePlayerSurface(
                     }
                 }
             }
+            AmbientLightOverlay(state.ambientLight, Modifier.fillMaxSize())
             if (state.started && state.error == null && (state.loadingDetail || state.resolving || state.buffering)) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
@@ -486,11 +486,21 @@ internal fun InlinePlayerSurface(
             }
             if (viewModel != null) PlayerServerNotice(viewModel, state.switchedServer, Modifier.align(Alignment.TopCenter).padding(Space.sm))
             if (!state.started && (viewModel != null || canStart)) {
-                IconButton(
-                    onClick = onFullscreen,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs).size(Space.target),
+                Row(
+                    Modifier.align(Alignment.BottomEnd).padding(Space.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
+                    if (viewModel != null) IconButton(
+                        onClick = viewModel::toggleAmbientLight,
+                        modifier = Modifier.size(Space.target).background(CinemaGlass, CircleShape),
+                    ) {
+                        Icon(Icons.Filled.LightMode, stringResource(R.string.player_ambient_light),
+                            tint = if (state.ambientLight) MaterialTheme.colorScheme.primary else CinemaText)
+                    }
+                    IconButton(onClick = onFullscreen, modifier = Modifier.size(Space.target)) {
+                        Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
+                    }
                 }
             }
             if (viewModel != null && state.started && state.error == null) {
@@ -543,8 +553,7 @@ internal fun InlinePlayerSurface(
                                     interactionSource = playInteractions,
                                     modifier = Modifier
                                         .size(Space.target)
-                                        .background(CinemaGlass, CircleShape)
-                                        .border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                                        .background(CinemaGlass, CircleShape),
                                 ) {
                                     Icon(
                                         if (state.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -587,6 +596,13 @@ internal fun InlinePlayerSurface(
                                         style = MaterialTheme.typography.labelMedium,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    if (viewModel != null) IconButton(
+                                        onClick = { interact(); viewModel.toggleAmbientLight() },
+                                        modifier = Modifier.size(Space.target),
+                                    ) {
+                                        Icon(Icons.Filled.LightMode, stringResource(R.string.player_ambient_light),
+                                            tint = if (state.ambientLight) MaterialTheme.colorScheme.primary else CinemaText)
+                                    }
                                     IconButton(
                                         onClick = { interact(); onFullscreen() },
                                         modifier = Modifier.size(Space.target),

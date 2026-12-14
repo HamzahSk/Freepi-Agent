@@ -223,6 +223,13 @@
     <string name="player_validation">Video diputar setelah sumber tervalidasi</string>
     <string name="player_native">Pemutar video</string>
     <string name="player_seek">Posisi pemutaran</string>
+    <string name="player_ambient_light">Cahaya ambient</string>
+    <string name="player_brightness">Kecerahan</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_brightness_value">Kecerahan %1$d persen</string>
+    <string name="player_volume_value">Volume %1$d persen</string>
+    <string name="player_episode_list">Daftar episode</string>
+    <string name="player_seconds_short">%1$d dtk</string>
     <string name="player_back_seconds">Mundur 15 detik</string>
     <string name="player_forward_seconds">Maju 15 detik</string>
     <string name="player_lock">Kunci layar</string>

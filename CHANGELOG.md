@@ -27,6 +27,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
 
 ### Changed
+- Poles pemutar layar penuh dengan daftar episode geser dari kanan, kontrol tanpa garis tepi, tombol lompat bergambar putar, gesture kecerahan/volume, dan cahaya ambient yang juga tersedia pada pemutar inline di halaman detail.
 - Ringkas header Beranda, kurangi radius dan tinggi visual chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.
 - Isi fallback bendera untuk kode bahasa umum tanpa region, sambil tetap memakai region eksplisit saat tersedia.
 - Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.

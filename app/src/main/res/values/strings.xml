@@ -223,6 +223,13 @@
     <string name="player_validation">Playback starts after a source is validated</string>
     <string name="player_native">Video player</string>
     <string name="player_seek">Playback position</string>
+    <string name="player_ambient_light">Ambient light</string>
+    <string name="player_brightness">Brightness</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_brightness_value">Brightness %1$d percent</string>
+    <string name="player_volume_value">Volume %1$d percent</string>
+    <string name="player_episode_list">Episode list</string>
+    <string name="player_seconds_short">%1$ds</string>
     <string name="player_back_seconds">Back 15 seconds</string>
     <string name="player_forward_seconds">Forward 15 seconds</string>
     <string name="player_lock">Lock screen</string>

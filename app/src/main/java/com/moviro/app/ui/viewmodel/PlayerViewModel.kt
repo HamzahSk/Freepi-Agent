@@ -114,6 +114,7 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val speed: Float = 1f,
     val seekIncrementSeconds: Int = 15,
+    val ambientLight: Boolean = false,
     val servers: List<String> = emptyList(),
     val findingServers: Boolean = false,
     val activeServer: String? = null,
@@ -976,6 +977,10 @@ class PlayerViewModel(
         _state.value = _state.value.copy(speed = speed)
     }
 
+    fun toggleAmbientLight() {
+        _state.value = _state.value.copy(ambientLight = !_state.value.ambientLight)
+    }
+
     fun selectSource(index: Int) {
         if (!_state.value.started) {
             _state.value = _state.value.copy(sourceIndex = index)
@@ -1198,6 +1203,7 @@ class PlayerViewModel(
             speed = _state.value.speed,
             resizeMode = _state.value.resizeMode,
             seekIncrementSeconds = _state.value.seekIncrementSeconds,
+            ambientLight = _state.value.ambientLight,
             contentId = episodeSlug,
         )
         load(0, episodeSlug)
