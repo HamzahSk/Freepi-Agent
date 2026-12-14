@@ -98,7 +98,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -938,7 +937,9 @@ private fun PlayerGestureOverlay(modifier: Modifier, enabled: Boolean, window: a
                     when (activeSide) {
                         GestureSide.Brightness -> {
                             brightness = next
-                            window?.attributes = window.attributes.apply { screenBrightness = next }
+                            window?.let { targetWindow ->
+                                targetWindow.attributes = targetWindow.attributes.apply { screenBrightness = next }
+                            }
                         }
                         GestureSide.Volume -> {
                             audio.setStreamVolume(AudioManager.STREAM_MUSIC, (next * maxVolume).roundToInt().coerceIn(0, maxVolume), 0)
