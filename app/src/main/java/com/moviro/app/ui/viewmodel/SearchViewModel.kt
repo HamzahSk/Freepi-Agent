@@ -11,6 +11,7 @@ import com.moviro.app.data.GlobalSearchPhase
 import com.moviro.app.data.GlobalSearchProgress
 import com.moviro.app.data.GlobalSearchScope
 import com.moviro.app.data.MovieRepository
+import com.moviro.app.data.SearchHistoryStore
 import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieCard
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,7 @@ data class SearchUiState(
     val hasMore: Boolean = false,
     @field:StringRes val error: Int? = null,
     val global: GlobalSearchUiState? = null,
+    val history: List<String> = emptyList(),
 )
 
 class SearchViewModel internal constructor(
@@ -53,8 +55,9 @@ class SearchViewModel internal constructor(
         { _, _, _, _ -> error("Global search requires a catalog") },
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val retryListCatalog: suspend (String) -> ListPage = listCatalog,
+    private val searchHistory: SearchHistoryStore? = null,
 ) : ViewModel() {
-    constructor(repository: MovieRepository, savedState: SavedStateHandle) : this(
+    internal constructor(repository: MovieRepository, savedState: SavedStateHandle, searchHistory: SearchHistoryStore? = null) : this(
         searchCatalog = { repository.search(it) },
         listCatalog = { repository.list(it) },
         retryListCatalog = { repository.list(it, forceRefresh = true) },
@@ -62,6 +65,7 @@ class SearchViewModel internal constructor(
         catalog = repository.extensionCatalog,
         searchGlobal = repository::searchGlobally,
         savedState = savedState,
+        searchHistory = searchHistory,
     )
 
     private data class SearchContext(
@@ -73,6 +77,7 @@ class SearchViewModel internal constructor(
     private val _state = MutableStateFlow(SearchUiState(
         query = savedState.get<String>(QUERY_KEY).orEmpty(),
         global = if (savedState.get<Boolean>(GLOBAL_MODE_KEY) == true) GlobalSearchUiState(catalog.value.languageFilter) else null,
+        history = searchHistory?.read().orEmpty(),
     ))
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
@@ -105,7 +110,7 @@ class SearchViewModel internal constructor(
         if (current.loading || current.global?.progress?.phase == GlobalSearchPhase.SEARCHING) {
             requestContext = null
             nextUrl = null
-            _state.value = SearchUiState(query = current.query, global = current.global?.let { GlobalSearchUiState(it.languageFilter) })
+            _state.value = SearchUiState(query = current.query, global = current.global?.let { GlobalSearchUiState(it.languageFilter) }, history = current.history)
         } else if (current.loadingMore) {
             _state.value = current.copy(loadingMore = false)
         }
@@ -117,6 +122,11 @@ class SearchViewModel internal constructor(
         restart(query = query, debounce = true)
     }
 
+    fun clearHistory() {
+        searchHistory?.write(emptyList())
+        _state.value = _state.value.copy(history = emptyList())
+    }
+
     fun onGlobalSearchChange(enabled: Boolean) {
         if (enabled == (_state.value.global != null)) return
         savedState[GLOBAL_MODE_KEY] = enabled
@@ -125,6 +135,12 @@ class SearchViewModel internal constructor(
 
     fun submit() {
         val current = _state.value
+        val query = current.query.trim()
+        if (query.length >= SEARCH_MIN_QUERY_LENGTH) {
+            val updatedHistory = (listOf(query) + current.history.filterNot { it.equals(query, ignoreCase = true) }).take(8)
+            searchHistory?.write(updatedHistory)
+            _state.value = current.copy(history = updatedHistory)
+        }
         val progress = current.global?.progress
         restart(
             forceRefresh = current.error != null || (progress?.failedSources ?: 0) > 0 || progress?.phase == GlobalSearchPhase.DEADLINE,
@@ -164,6 +180,7 @@ class SearchViewModel internal constructor(
         consumedCursors.clear()
         val scope = context.globalScope
         val searching = visible && query.trim().length >= SEARCH_MIN_QUERY_LENGTH
+        val history = _state.value.history
         _state.value = SearchUiState(
             query = query,
             items = if (searching) retainedItems else emptyList(),
@@ -173,6 +190,7 @@ class SearchViewModel internal constructor(
                 val phase = if (searching) GlobalSearchPhase.SEARCHING else GlobalSearchPhase.IDLE
                 GlobalSearchUiState(it.languageFilter, GlobalSearchProgress(phase))
             },
+            history = history,
         )
         if (!searching) return
         searchJob = viewModelScope.launch {

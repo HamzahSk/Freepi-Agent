@@ -203,7 +203,7 @@ fun MoviePosterCard(
                 modifier = Modifier.fillMaxSize(),
                 headers = movie.posterHeaders,
             )
-            CardVideoPreview(movie.videoPreview, previewOwner, Modifier.fillMaxSize())
+            CardVideoPreview(movie.videoPreview, previewOwner, movie.title)
             Box(
                 Modifier
                     .fillMaxWidth()

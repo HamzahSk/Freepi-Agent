@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.Assert.*
 import com.moviro.app.data.ExtensionCatalogState
+import com.moviro.app.data.SearchHistoryStore
 import com.moviro.app.data.model.ListPage
 import com.moviro.app.data.model.MovieCard
 import com.moviro.app.data.remote.NetworkUnavailableException
@@ -159,6 +160,36 @@ class SearchSourceTest {
         assertFalse(vm.state.value.hasMore)
         assertFalse(vm.state.value.loadingMore)
         assertNull(vm.state.value.error)
+        vm.leaveScreen()
+    }
+
+    @Test fun submittedQueriesAreKeptInRecentHistoryAndCanBeCleared() = runTest(dispatcher) {
+        var stored = emptyList<String>()
+        val historyStore = object : SearchHistoryStore {
+            override fun read() = stored
+            override fun write(queries: List<String>) { stored = queries }
+        }
+        val vm = SearchViewModel(
+            searchCatalog = { page(it) },
+            listCatalog = { error("No continuation expected") },
+            searchHistory = historyStore,
+        )
+        vm.enterScreen()
+        vm.onQueryChange("Arrival")
+        advanceUntilIdle()
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("Arrival"), stored)
+
+        vm.onQueryChange("arrival")
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("arrival"), vm.state.value.history)
+        assertEquals(stored, vm.state.value.history)
+
+        vm.clearHistory()
+        assertTrue(stored.isEmpty())
+        assertTrue(vm.state.value.history.isEmpty())
         vm.leaveScreen()
     }
 

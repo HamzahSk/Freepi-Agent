@@ -380,8 +380,7 @@ private fun BrandBar(
                 interactionSource = searchInteractions,
                 modifier = Modifier
                     .size(Space.target)
-                    .pressScale(searchInteractions)
-                    .border(Stroke.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape),
+                    .pressScale(searchInteractions),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -415,7 +414,7 @@ private fun HeroBanner(movie: MovieCard, focusFraction: Float = 1f, modifier: Mo
                 .cardPress(movie.videoPreview, previewOwner, onClick),
         ) {
             PosterImage(movie.poster, Modifier.matchParentSize(), headers = movie.posterHeaders, shape = shape, cropAlignment = Alignment.TopCenter)
-            com.moviro.app.ui.components.CardVideoPreview(movie.videoPreview, previewOwner, Modifier.matchParentSize())
+            com.moviro.app.ui.components.CardVideoPreview(movie.videoPreview, previewOwner, movie.title)
             Box(
                 Modifier.fillMaxWidth().height(56.dp).align(Alignment.TopCenter)
                     .background(Brush.verticalGradient(listOf(CinemaInk.copy(alpha = 0.42f), Color.Transparent))),

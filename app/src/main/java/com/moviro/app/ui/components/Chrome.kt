@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.moviro.app.R
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
-import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.pressScale
 
 @Composable
@@ -77,8 +75,7 @@ fun IconWell(
     Box(
         modifier
             .size(42.dp)
-            .background(containerColor, MaterialTheme.shapes.small)
-            .border(Stroke.hairline, contentColor.copy(alpha = 0.16f), MaterialTheme.shapes.small),
+            .background(containerColor, MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(Space.icon))

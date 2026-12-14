@@ -74,6 +74,10 @@
     <string name="search_animation">Animasi</string>
     <string name="search_none_title">Tidak ada hasil</string>
     <string name="search_none_body">Tidak ada hasil untuk “%1$s”. Coba kata kunci lain.</string>
+    <string name="search_history">Pencarian terbaru</string>
+    <string name="search_history_clear">Hapus riwayat pencarian</string>
+    <string name="preview_video">Pratinjau video</string>
+    <string name="preview_video_hint">Pratinjau tanpa suara dan tertutup otomatis.</string>
     <string name="search_global">Pencarian Global</string>
     <string name="search_global_scope">Filter bahasa Beranda: %1$s. Menampilkan hingga %2$d sumber yang paling dahulu memberi hasil.</string>
     <string name="search_global_loading">Mencari di sumber yang sesuai…</string>

@@ -22,6 +22,13 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Added
+- Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
+- Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
+
+### Changed
+- Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
+
 ### Fixed
 - Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
 - Package AndroidX Preference and Material Components used by extension settings fragments.

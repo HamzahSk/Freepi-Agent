@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,11 +52,6 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                 animationSpec = Motion.contentTween(Motion.FastMs),
                 label = "Source chip container",
             )
-            val borderColor by animateColorAsState(
-                targetValue = if (selected) colors.primary.copy(alpha = 0.6f) else colors.outlineVariant.copy(alpha = 0.65f),
-                animationSpec = Motion.contentTween(Motion.FastMs),
-                label = "Source chip border",
-            )
             FilterChip(
                 selected = selected,
                 onClick = { if (!selected) onSelect(id) },
@@ -73,7 +67,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                     selectedLabelColor = colors.onPrimaryContainer,
                     selectedLeadingIconColor = colors.onPrimaryContainer,
                 ),
-                border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = borderColor),
+                border = null,
                 modifier = Modifier
                     .heightIn(min = Space.target)
                     .widthIn(max = 220.dp)

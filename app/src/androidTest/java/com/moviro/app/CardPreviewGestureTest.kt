@@ -43,7 +43,9 @@ class CardPreviewGestureTest {
         card.performTouchInput { down(center); advanceEventTime(650) }
         compose.runOnIdle { assertNotNull(CardPreviewOwner.active); assertEquals(0, clicks) }
         card.performTouchInput { up() }
-        compose.runOnIdle { assertNull(CardPreviewOwner.active); assertEquals(0, clicks) }
+        compose.runOnIdle { assertNotNull(CardPreviewOwner.active); assertEquals(0, clicks) }
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.runOnIdle { assertNull(CardPreviewOwner.active) }
         card.performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, clicks) }
         card.performTouchInput { down(center); advanceEventTime(650); moveBy(Offset(0f, -200f)); up() }
@@ -74,6 +76,8 @@ class CardPreviewGestureTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             card.performTouchInput { up() }
+            compose.onNodeWithTag("card-preview-frame", useUnmergedTree = true).assertExists()
+            compose.onNodeWithContentDescription("Close").performClick()
             compose.onNodeWithTag("card-preview-frame", useUnmergedTree = true).assertDoesNotExist()
             compose.runOnIdle { assertNull(CardPreviewOwner.active) }
             server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(404))
@@ -107,7 +111,7 @@ class CardPreviewGestureTest {
             card.performTouchInput { down(center); advanceEventTime(650) }
             compose.runOnIdle { assertNotNull(CardPreviewOwner.active) }
             card.performTouchInput { up() }
-            compose.mainClock.advanceTimeBy(3_000)
+            compose.mainClock.advanceTimeBy(4_000)
             compose.onNodeWithTag("card-preview-frame", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("card-preview-preparing", useUnmergedTree = true).assertDoesNotExist()
             compose.runOnIdle { assertNull(CardPreviewOwner.active) }
