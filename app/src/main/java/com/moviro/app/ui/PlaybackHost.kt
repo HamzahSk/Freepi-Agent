@@ -42,11 +42,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.navArgument
 import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.DiagnosticScreen
 import com.moviro.app.ui.components.PlaybackLifecycle
@@ -55,7 +53,6 @@ import com.moviro.app.ui.components.LocalVideoOutputEnabled
 import com.moviro.app.ui.player.MiniPlayerPopup
 import com.moviro.app.ui.player.PlaybackPage
 import com.moviro.app.ui.player.PlaybackPresentation
-import com.moviro.app.ui.screens.OfflineScreen
 import com.moviro.app.ui.screens.PlayerScreen
 import com.moviro.app.ui.theme.Background
 import com.moviro.app.ui.theme.Motion
@@ -267,19 +264,6 @@ internal fun PlaybackHost(
                         if (player != null) key(player) {
                             PlayerScreen(player, onBack = { navController.popBackStack() }, onMinimize = navigation::minimize)
                         }
-                    }
-                    composable(Routes.OFFLINE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-                        val page = PlaybackPage.Download(entry.arguments?.getString("id").orEmpty())
-                        val player = inlinePlayer(entry.id)
-                        OfflineScreen(
-                            player,
-                            onBack = { navController.popBackStack() },
-                            onPlay = { navigation.playInline(entry.id, page, resumePaused = true) },
-                            onFullscreen = {
-                                if (player == null) navigation.playInline(entry.id, page)
-                                navigation.fullscreen()
-                            },
-                        )
                     }
                 }
             }

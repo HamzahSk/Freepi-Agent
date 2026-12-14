@@ -162,7 +162,7 @@
     <string name="download_running">Mengunduh</string>
     <string name="download_queued">Dalam antrean</string>
     <string name="downloaded_title">Judul unduhan</string>
-    <string name="download_play">Putar offline</string>
+    <string name="download_open_details">Buka detail judul unduhan</string>
     <string name="download_missing">Data video hilang atau belum siap. Periksa unduhan sebelum mencoba lagi.</string>
     <string name="download_delete_title">Hapus unduhan?</string>
     <string name="download_delete_body">%1$s akan dihapus dari perangkat ini.</string>

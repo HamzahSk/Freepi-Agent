@@ -79,6 +79,7 @@ internal class DownloadNotificationFactory(private val channelId: String) {
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(details)
+            .setContentIntent(DownloadNavigation.pendingDetails(context, primary.request.id))
             .setSubText(context.getString(R.string.download_notification))
             .setStyle(
                 NotificationCompat.BigTextStyle()

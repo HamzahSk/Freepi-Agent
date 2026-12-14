@@ -62,11 +62,11 @@ class DownloadNavigationTest {
         compose.onNodeWithText(second.title).performClick()
         compose.onNodeWithText(foreign.title).assertDoesNotExist()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(tenth.title))
-        compose.onNodeWithText(tenth.title).assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithText(tenth.title).assertIsDisplayed().assertHasClickAction().performClick()
         menu(tenth.title).performClick()
         compose.onNodeWithText("Resume").performClick()
         compose.runOnIdle {
-            assertEquals(listOf(movie.id, second.id), played)
+            assertEquals(listOf(movie.id, second.id, tenth.id), played)
             assertEquals(listOf(tenth.id), resumed)
             rows = listOf(movie, tenth.copy(state = Download.STATE_COMPLETED, videoReady = true, canPlay = true), second, foreign)
         }
@@ -105,10 +105,10 @@ class DownloadNavigationTest {
             compose.onNodeWithText(row.title).performTouchInput { click() }
         }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(waiting.title))
-        compose.onNodeWithText(waiting.title).assertHasNoClickAction().performTouchInput { click() }
+        compose.onNodeWithText(waiting.title).assertHasClickAction().performTouchInput { click() }
         compose.runOnIdle {
-            assertEquals(listOf(movie.id, active.id), played)
-            assertEquals(played, paused)
+            assertEquals(listOf(movie.id, active.id, waiting.id), played)
+            assertEquals(listOf(movie.id, active.id), paused)
         }
     }
 
@@ -156,8 +156,8 @@ class DownloadNavigationTest {
             row = row.copy(state = Download.STATE_COMPLETED, videoReady = true, canPlay = true,
                 subtitles = OfflineSubtitleSummary(OfflineSubtitleStatus.PARTIAL, true))
         }
-        compose.onNodeWithText("Ready offline").assertIsDisplayed()
-        compose.onNodeWithText("100%").assertIsDisplayed()
+        compose.onNodeWithText("Ready offline").assertDoesNotExist()
+        compose.onNodeWithText("100%").assertDoesNotExist()
         menu(row.title).performClick()
         compose.onNodeWithText("Retry subtitles").performClick()
         for (choice in listOf("Cancel", "Delete")) {

@@ -1,5 +1,6 @@
 package com.moviro.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
@@ -10,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.moviro.app.data.download.DownloadNavigation
 import com.moviro.app.ui.AppRoot
 import com.moviro.app.ui.components.LocalImageCacheRevision
 import com.moviro.app.ui.player.DeviceVolumeKeyHost
@@ -17,9 +19,13 @@ import com.moviro.app.ui.player.isDeviceVolumeKey
 import com.moviro.app.ui.theme.AppLocale
 import com.moviro.app.ui.theme.LocalMotionEnabled
 import com.moviro.app.ui.theme.MoviRoTheme
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 class MainActivity : AppCompatActivity(), DeviceVolumeKeyHost {
     private val deviceVolumeKeyListeners = linkedSetOf<() -> Unit>()
+    private val downloadDetailRequests = Channel<String>(Channel.BUFFERED)
+    private val downloadDetailFlow = downloadDetailRequests.receiveAsFlow()
 
     override fun addDeviceVolumeKeyListener(listener: () -> Unit) {
         deviceVolumeKeyListeners += listener
@@ -45,8 +51,19 @@ class MainActivity : AppCompatActivity(), DeviceVolumeKeyHost {
         if (com.lagradost.cloudstream3.CommonActivity.activity === this) com.lagradost.cloudstream3.CommonActivity.setActivityInstance(null)
         super.onStop()
     }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        queueDownloadDetails(intent)
+    }
+
+    private fun queueDownloadDetails(intent: Intent?) {
+        DownloadNavigation.detailsId(intent)?.let { downloadDetailRequests.trySend(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        queueDownloadDetails(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -63,7 +80,7 @@ class MainActivity : AppCompatActivity(), DeviceVolumeKeyHost {
                     CompositionLocalProvider(
                         LocalImageCacheRevision provides imageCacheRevision,
                         LocalMotionEnabled provides animationsEnabled,
-                    ) { AppRoot() }
+                    ) { AppRoot(downloadDetailFlow) }
                 }
             }
         }

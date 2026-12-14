@@ -88,6 +88,7 @@ fun DetailScreen(
     downloading: Boolean = false,
     onWatchDownload: ((String) -> Unit)? = null,
     downloadAvailable: Boolean = false,
+    availableEpisodeSlugs: Set<String>? = null,
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val playback by inlinePlayer?.state?.collectAsStateWithLifecycle()
@@ -108,6 +109,7 @@ fun DetailScreen(
             val playbackDetail = playback.detail ?: detail
             val target = state.target
             val targetSlug = target?.slug
+            val targetAvailable = targetSlug != null && (availableEpisodeSlugs == null || targetSlug in availableEpisodeSlugs)
             val activeSlug = playback.contentId.takeIf { playback.started && it.isNotBlank() }
             val downloadSlug = playback.detail?.slug ?: targetSlug
             var expanded by rememberSaveable(detail.slug) { mutableStateOf(false) }
@@ -161,7 +163,7 @@ fun DetailScreen(
                                 if (activeSlug != null && onExpandPlayer != null) onExpandPlayer()
                                 else (activeSlug ?: targetSlug)?.let { onPlay(it, playback.sourceIndex) }
                             },
-                            canStart = targetSlug != null,
+                            canStart = targetAvailable,
                         )
                     }
                 }
@@ -214,17 +216,18 @@ fun DetailScreen(
                         }
                         val playInteractions = remember { MutableInteractionSource() }
                         Button(
-                            onClick = { targetSlug?.let { onPlay(it, if (it == activeSlug) playback.sourceIndex else 0) } },
-                            enabled = targetSlug != null,
+                            onClick = { targetSlug?.takeIf { targetAvailable }?.let { onPlay(it, if (it == activeSlug) playback.sourceIndex else 0) } },
+                            enabled = targetAvailable,
                             interactionSource = playInteractions,
                             shape = CircleShape,
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
                             contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.md),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).pressScale(playInteractions, enabled = targetSlug != null),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).pressScale(playInteractions, enabled = targetAvailable),
                         ) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp))
                             Text(stringResource(playLabel), Modifier.padding(start = Space.sm), fontWeight = FontWeight.SemiBold)
                         }
+                        val downloadAction = onDownload
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             val favoriteAction = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add)
                             val favInteractions = remember { MutableInteractionSource() }
@@ -253,8 +256,8 @@ fun DetailScreen(
                                 interactionSource = favInteractions,
                                 shape = CircleShape,
                                 border = BorderStroke(Stroke.hairline, favBorder),
-                                modifier = Modifier.weight(1f).heightIn(min = Space.target)
-                                    .pressScale(favInteractions)
+                                modifier = (if (downloadAction == null) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                                    .heightIn(min = Space.target).pressScale(favInteractions)
                                     .semantics { selected = isFavorite; contentDescription = favoriteAction },
                                 contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                                 colors = ButtonDefaults.filledTonalButtonColors(
@@ -269,24 +272,26 @@ fun DetailScreen(
                                 )
                                 Text(stringResource(if (isFavorite) R.string.saved else R.string.favorite), Modifier.padding(start = Space.xs), fontWeight = FontWeight.Medium)
                             }
-                            val dlInteractions = remember { MutableInteractionSource() }
-                            val dlEnabled = onDownload != null && !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
-                                downloadSlug != null && (playbackDetail.sources.isNotEmpty() || playbackDetail.watchSeriesSlug != null)
-                            FilledTonalButton(
-                                onClick = { downloadSlug?.let { onDownload?.invoke(playbackDetail, it) } },
-                                enabled = dlEnabled,
-                                interactionSource = dlInteractions,
-                                shape = CircleShape,
-                                border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                modifier = Modifier.weight(1f).heightIn(min = Space.target).pressScale(dlInteractions, enabled = dlEnabled),
-                                contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            ) {
-                                Icon(Icons.Filled.Download, null, Modifier.size(Space.icon))
-                                Text(stringResource(R.string.download), Modifier.padding(start = Space.xs), fontWeight = FontWeight.Medium)
+                            if (downloadAction != null) {
+                                val dlInteractions = remember { MutableInteractionSource() }
+                                val dlEnabled = !downloading && playbackDetail.downloadSupported && playbackDetail.contentType != "Live" &&
+                                    downloadSlug != null && (playbackDetail.sources.isNotEmpty() || playbackDetail.watchSeriesSlug != null)
+                                FilledTonalButton(
+                                    onClick = { downloadSlug?.let { downloadAction(playbackDetail, it) } },
+                                    enabled = dlEnabled,
+                                    interactionSource = dlInteractions,
+                                    shape = CircleShape,
+                                    border = BorderStroke(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    modifier = Modifier.weight(1f).heightIn(min = Space.target).pressScale(dlInteractions, enabled = dlEnabled),
+                                    contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    Icon(Icons.Filled.Download, null, Modifier.size(Space.icon))
+                                    Text(stringResource(R.string.download), Modifier.padding(start = Space.xs), fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
                         if (downloadAvailable && onWatchDownload != null && downloadSlug != null) {
@@ -354,7 +359,7 @@ fun DetailScreen(
                     }
                 }
                 if (!detail.series?.seasons.isNullOrEmpty()) item(key = "episodes") {
-                    EpisodePicker(detail, activeSlug, state.progress?.id, playback.isPlaying, onOpenEpisode)
+                    EpisodePicker(detail, activeSlug, state.progress?.id, playback.isPlaying, availableEpisodeSlugs, onOpenEpisode)
                 }
                 if (playbackDetail.sources.isNotEmpty()) item(key = "providers") {
                     Column {
@@ -608,7 +613,14 @@ internal fun InlinePlayerSurface(
 }
 
 @Composable
-private fun EpisodePicker(detail: MovieDetail, activeSlug: String?, lastSlug: String?, playing: Boolean, onOpenEpisode: (String) -> Unit) {
+private fun EpisodePicker(
+    detail: MovieDetail,
+    activeSlug: String?,
+    lastSlug: String?,
+    playing: Boolean,
+    availableEpisodeSlugs: Set<String>?,
+    onOpenEpisode: (String) -> Unit,
+) {
     val series = detail.series ?: return
     val firstSeason = series.seasons.firstOrNull() ?: return
     val preferredSlug = activeSlug ?: lastSlug ?: detail.slug
@@ -633,6 +645,8 @@ private fun EpisodePicker(detail: MovieDetail, activeSlug: String?, lastSlug: St
                 val active = episode.slug == activeSlug
                 val last = episode.slug == lastSlug
                 val current = active || last || episode.slug == detail.slug
+                val available = availableEpisodeSlugs == null || episode.slug in availableEpisodeSlugs
+                val enabled = available && (!active || !playing)
                 val label = stringResource(R.string.episode_number, episode.number)
                 val interactions = remember { MutableInteractionSource() }
                 val cardColor by animateColorAsState(
@@ -648,12 +662,13 @@ private fun EpisodePicker(detail: MovieDetail, activeSlug: String?, lastSlug: St
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = cardColor,
-                    contentColor = if (current) colors.onPrimaryContainer else colors.onSurface,
+                    contentColor = (if (current) colors.onPrimaryContainer else colors.onSurface)
+                        .copy(alpha = if (available) 1f else 0.45f),
                     border = BorderStroke(Stroke.hairline, cardBorder),
                     modifier = Modifier.width(166.dp)
-                        .pressScale(interactions, enabled = !active || !playing)
+                        .pressScale(interactions, enabled = enabled)
                         .clip(MaterialTheme.shapes.medium)
-                        .selectable(current, interactionSource = interactions, indication = ripple(), enabled = !active || !playing, role = Role.Tab, onClick = { onOpenEpisode(episode.slug) }),
+                        .selectable(current, interactionSource = interactions, indication = ripple(), enabled = enabled, role = Role.Tab, onClick = { onOpenEpisode(episode.slug) }),
                 ) {
                     Column(Modifier.heightIn(min = 88.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text(label, style = MaterialTheme.typography.labelLarge)

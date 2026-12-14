@@ -162,7 +162,7 @@
     <string name="download_running">Downloading</string>
     <string name="download_queued">Queued</string>
     <string name="downloaded_title">Downloaded title</string>
-    <string name="download_play">Play offline</string>
+    <string name="download_open_details">Open downloaded title details</string>
     <string name="download_missing">Video data is missing or not ready. Check the download before trying again.</string>
     <string name="download_delete_title">Delete download?</string>
     <string name="download_delete_body">%1$s will be removed from this device.</string>

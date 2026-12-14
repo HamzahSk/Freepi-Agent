@@ -48,7 +48,7 @@ import com.moviro.app.ui.theme.pressScale
 @Composable
 internal fun DownloadsScreen(
     repository: MovieRepository,
-    onPlay: (String) -> Unit,
+    onOpenDetails: (String) -> Unit,
     seriesId: String? = null,
     onOpenSeries: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
@@ -85,7 +85,7 @@ internal fun DownloadsScreen(
     DownloadList(library.rows, library.paused,
         onToggleQueue = { if (library.paused) access.request("queue") else changeQueue { repository.setDownloadQueuePaused(true) } },
         onPause = { id -> changeQueue { repository.setDownloadPaused(id, true) } }, onResume = { access.request("resume:$it") },
-        onRemove = { access.request("remove:$it") }, onRetry = { access.request("retry:$it") }, onPlay = onPlay,
+        onRemove = { access.request("remove:$it") }, onRetry = { access.request("retry:$it") }, onOpenDetails = onOpenDetails,
         repository = repository, seriesId = seriesId, onOpenSeries = onOpenSeries, onBack = onBack,
         onRetrySubtitles = { access.request("subtitles:$it") },
         loading = library.loading,
@@ -117,7 +117,7 @@ internal fun DownloadList(
     onResume: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRetry: (String) -> Unit,
-    onPlay: (String) -> Unit,
+    onOpenDetails: (String) -> Unit,
     repository: MovieRepository? = null,
     status: @Composable () -> Unit = {},
     seriesId: String? = null,
@@ -142,7 +142,7 @@ internal fun DownloadList(
             }.collectAsStateWithLifecycle(initialValue = null to false).value
         } else null to false
         DownloadCard(row, paused, progress, progressUnavailable, onPause = { onPause(row.id) }, onResume = { onResume(row.id) },
-            onDelete = { removeId = row.id }, onRetry = { onRetry(row.id) }, onPlay = { onPlay(row.id) },
+            onDelete = { removeId = row.id }, onRetry = { onRetry(row.id) }, onOpenDetails = { onOpenDetails(row.id) },
             onRetrySubtitles = { onRetrySubtitles(row.id) })
     }
     Column(Modifier.fillMaxSize()) {

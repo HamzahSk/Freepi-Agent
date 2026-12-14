@@ -116,13 +116,17 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
                         metadata.episodeTitle ?: metadata.episodeTag, key, metadata.groupId, metadata.seriesTitle,
                         metadata.sourceLabel, ready, work?.takeIf { metadata.scoped }?.summary(metadata.subtitlePlan,
                             active = download.state == Download.STATE_DOWNLOADING, complete = download.state == Download.STATE_COMPLETED),
-                        bytesPerSecond = sample?.bytesPerSecondSince(previous))
+                        bytesPerSecond = sample?.bytesPerSecondSince(previous), detailSnapshot = metadata.detailSnapshot)
                 }
             }
             previous = samples
             emit(DownloadLibrary(rows, paused, indexFailed.value, removalPending.value, loading = !indexLoaded.value && !indexFailed.value))
             delay(750)
         }
+    }.distinctUntilChanged()
+
+    internal fun observeTitle(id: String) = library().map { library ->
+        OfflineTitleLibrary(offlineTitle(library.rows, id), library.loading, library.indexFailed)
     }.distinctUntilChanged()
 
     internal fun observeAvailability(slug: String) = downloads.map { entries ->

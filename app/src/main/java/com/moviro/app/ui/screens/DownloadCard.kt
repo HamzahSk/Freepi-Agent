@@ -10,8 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,24 +51,24 @@ internal fun downloadLabel(row: DownloadRow): String =
 internal fun DownloadCard(
     row: DownloadRow, queuePaused: Boolean, progress: WatchProgressEntity?, progressUnavailable: Boolean,
     onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit,
-    onPlay: () -> Unit, onRetrySubtitles: () -> Unit,
+    onOpenDetails: () -> Unit, onRetrySubtitles: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val play = if (row.canPlay) Modifier.clickable(
+    val openDetails = Modifier.clickable(
         role = Role.Button,
-        onClickLabel = stringResource(if (row.videoReady) R.string.download_play else R.string.play),
-        onClick = onPlay,
-    ) else Modifier
+        onClickLabel = stringResource(R.string.download_open_details),
+        onClick = onOpenDetails,
+    )
     Surface(
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainer,
         border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Box {
-            Row(Modifier.fillMaxWidth().then(play).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            Row(Modifier.fillMaxWidth().then(openDetails).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                 Box(Modifier.weight(1f).aspectRatio(PosterRatio), contentAlignment = Alignment.Center) {
                     PosterImage(row.poster, Modifier.fillMaxSize())
-                    if (row.canPlay) Icon(Icons.Filled.PlayArrow, null,
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                         Modifier.background(CinemaControl, CircleShape).padding(Space.xs).size(Space.lg), tint = CinemaText)
                 }
                 Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
