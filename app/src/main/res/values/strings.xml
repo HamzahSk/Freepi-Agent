@@ -179,6 +179,8 @@
     <string name="download_bad_server">Choose another server that supports MP4 or on-demand HLS.</string>
     <string name="open_app_settings">Open app settings</string>
     <string name="download_notification">Downloading video</string>
+    <string name="download_notification_title">%1$s · %2$s</string>
+    <string name="download_notification_details">%1$s · %2$s</string>
     <string name="details_unavailable">Title details are unavailable.</string>
     <string name="loading_details">Loading title details</string>
     <string name="loading_synopsis">Loading synopsis</string>

@@ -311,13 +311,13 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
 class OfflineDownloadService : DownloadService(3101, DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
     "offline", R.string.app_name, 0) {
     private val downloads get() = (application as MovieApp).container.downloads
+    private val notificationFactory = DownloadNotificationFactory("offline")
     override fun getDownloadManager() = downloads.manager
     override fun getScheduler(): Scheduler? = null
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
         val appearance = (application as MovieApp).container.appearance
         val locale = appearance.selectedLanguage(resources.configuration)
         val context = localizedContext(locale)
-        return DownloadNotificationHelper(context, "offline").buildProgressNotification(context, android.R.drawable.stat_sys_download,
-            null, context.getString(R.string.download_notification), downloads, notMetRequirements)
+        return notificationFactory.build(context, downloads, notMetRequirements)
     }
 }
