@@ -69,7 +69,8 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                 ),
                 border = null,
                 modifier = Modifier
-                    .heightIn(min = Space.target)
+                    // FilterChip's built-in interaction minimum keeps the 48dp touch target.
+                    .heightIn(min = Space.chipHeight)
                     .widthIn(max = 220.dp)
                     .pressScale(interactions, targetScale = 0.96f)
                     .animateContentSize(Motion.contentTween(Motion.FastMs)),

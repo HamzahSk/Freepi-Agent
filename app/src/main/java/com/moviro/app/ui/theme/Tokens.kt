@@ -13,6 +13,7 @@ object Space {
     val lg = 24.dp
     val xl = 32.dp
     val target = 48.dp
+    val chipHeight = 40.dp
     val icon = 20.dp
     val pickerHeight = 288.dp
     val downloadPickerHeight = 440.dp
