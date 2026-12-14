@@ -36,6 +36,14 @@ class SwipeControlsTest {
     }
 
     @Test
+    fun deviceVolumeStepsAndFractionsStaySynchronized() {
+        assertEquals(8, deviceVolumeStep(0.5f, maxVolume = 15))
+        assertEquals(8f / 15f, deviceVolumeFraction(8, maxVolume = 15), 0.0001f)
+        assertEquals(0f, deviceVolumeFraction(8, maxVolume = 15, muted = true), 0.0001f)
+        assertEquals(15, deviceVolumeStep(1.5f, maxVolume = 15))
+    }
+
+    @Test
     fun onlyVolumeAboveUnityIsMarkedAsBoosted() {
         assertFalse(volumeBoosted(1f))
         assertTrue(volumeBoosted(1.01f))

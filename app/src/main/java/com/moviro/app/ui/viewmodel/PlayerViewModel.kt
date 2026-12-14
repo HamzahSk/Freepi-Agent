@@ -116,6 +116,7 @@ data class PlayerUiState(
     val speed: Float = 1f,
     val seekIncrementSeconds: Int = 15,
     val volume: Float = 1f,
+    val deviceVolumeRevision: Long = 0L,
     val servers: List<String> = emptyList(),
     val findingServers: Boolean = false,
     val activeServer: String? = null,
@@ -158,13 +159,14 @@ class PlayerViewModel(
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
         .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setDeviceVolumeControlEnabled(true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(initialDefaults.seekIncrementSeconds * 1000L)
         .setSeekForwardIncrementMs(initialDefaults.seekIncrementSeconds * 1000L)
         .setWakeMode(if (initialDefaults.backgroundPlayback) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         .build()
 
-    private val volumeController = PlaybackVolumeController(player)
+    private val volumeController = PlaybackVolumeController(appContext, player)
     val playbackVolume: Float get() = volumeController.volume
 
     internal val videoOutput = VideoOutput(player)
@@ -337,6 +339,13 @@ class PlayerViewModel(
     }
 
     init {
+        volumeController.onDeviceVolumeChanged = { volume ->
+            val current = _state.value
+            _state.value = current.copy(
+                volume = volume,
+                deviceVolumeRevision = current.deviceVolumeRevision + 1,
+            )
+        }
         player.setPlaybackSpeed(initialDefaults.defaultSpeed)
         player.addListener(listener)
         player.addAnalyticsListener(loadListener)
@@ -421,9 +430,9 @@ class PlayerViewModel(
     }
 
     fun setPlaybackVolume(volume: Float) {
-        volumeController.setVolume(volume)
-        if (_state.value.volume != volumeController.volume) {
-            _state.value = _state.value.copy(volume = volumeController.volume)
+        val applied = volumeController.setVolume(volume)
+        if (_state.value.volume != applied) {
+            _state.value = _state.value.copy(volume = applied)
         }
     }
 
@@ -1212,6 +1221,7 @@ class PlayerViewModel(
             resizeMode = _state.value.resizeMode,
             seekIncrementSeconds = _state.value.seekIncrementSeconds,
             volume = playbackVolume,
+            deviceVolumeRevision = _state.value.deviceVolumeRevision,
             contentId = episodeSlug,
         )
         load(0, episodeSlug)

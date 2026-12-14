@@ -183,7 +183,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     var swipeKind by remember { mutableStateOf(SwipeKind.Brightness) }
     var swipeActive by remember { mutableStateOf(false) }
     var swipeIndicatorVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(swipeActive, swipeIndicatorVisible) {
+    var swipeIndicatorRevision by remember { mutableLongStateOf(0L) }
+    var handledDeviceVolumeRevision by remember(viewModel) { mutableLongStateOf(state.deviceVolumeRevision) }
+    LaunchedEffect(swipeActive, swipeIndicatorVisible, swipeIndicatorRevision) {
         if (!swipeActive && swipeIndicatorVisible) {
             delay(GESTURE_INDICATOR_DELAY_MS)
             swipeIndicatorVisible = false
@@ -195,6 +197,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     LaunchedEffect(state.progressError) { if (state.progressError != null) controls = controls.interact() }
     val pipAvailable = remember(activity) { canEnterPip(activity) }
     var inPip by remember(activity) { mutableStateOf(activity?.isInPictureInPictureMode == true) }
+    LaunchedEffect(state.deviceVolumeRevision, inPip) {
+        if (state.deviceVolumeRevision != handledDeviceVolumeRevision) {
+            handledDeviceVolumeRevision = state.deviceVolumeRevision
+            if (!inPip) {
+                swipeKind = SwipeKind.Volume
+                swipeActive = false
+                swipeIndicatorVisible = true
+                swipeIndicatorRevision++
+            }
+        }
+    }
     LaunchedEffect(state.resizeMode, resizeNotice) { if (resizeNotice) { delay(1500); resizeNotice = false } }
 
     val exitPlayer: () -> Unit = {
@@ -290,7 +303,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         scrubbing || state.loadingDetail || state.resolving || state.buffering || state.error != null || state.subtitleNotice != null
     val swipeEnabled = canUsePlayerSwipeControls(controls.visible, controls.locked, inPip, busy)
     LaunchedEffect(swipeEnabled) {
-        if (!swipeEnabled) {
+        if (!swipeEnabled && swipeActive) {
             swipeActive = false
             swipeIndicatorVisible = false
         }
@@ -319,6 +332,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                 swipeKind = if (side == SwipeSide.Left) SwipeKind.Brightness else SwipeKind.Volume
                 swipeActive = true
                 swipeIndicatorVisible = true
+                swipeIndicatorRevision++
                 if (side == SwipeSide.Left) {
                     if (!brightnessOverridden) brightness = currentScreenBrightness(activity)
                     brightnessOverridden = true

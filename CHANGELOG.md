@@ -33,6 +33,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
 
 ### Fixed
+- Sinkronkan gestur volume pemutar dengan volume media perangkat dan tampilkan indikator pemutar saat tombol volume perangkat mengubah volumenya.
 - Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
 - Package AndroidX Preference and Material Components used by extension settings fragments.
 
