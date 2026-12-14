@@ -24,7 +24,7 @@ internal fun volumeBoostGainMillibels(volume: Float): Int {
  */
 internal class PlaybackVolumeController(private val player: Player) : AutoCloseable {
     private var enhancer: LoudnessEnhancer? = null
-    private var audioSessionId = player.audioSessionId
+    private var audioSessionId = C.AUDIO_SESSION_ID_UNSET
     private var failedSessionId = C.AUDIO_SESSION_ID_UNSET
 
     var volume: Float = player.volume.coerceIn(0f, STANDARD_VOLUME_FRACTION)
