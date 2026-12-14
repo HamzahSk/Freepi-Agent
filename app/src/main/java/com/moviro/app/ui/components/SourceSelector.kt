@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
@@ -57,7 +56,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                 selected = selected,
                 onClick = { if (!selected) onSelect(id) },
                 interactionSource = interactions,
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (selected) {
                     { Icon(Icons.Filled.Check, null, modifier = Modifier.size(Space.gutter)) }

@@ -22,6 +22,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Changed
+- Ringkas header Beranda, kurangi radius chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.
+
 ### Added
 - Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
 - Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
