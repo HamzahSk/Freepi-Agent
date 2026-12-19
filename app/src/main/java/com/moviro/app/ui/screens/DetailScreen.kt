@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -624,20 +625,49 @@ private fun EpisodePicker(
     val series = detail.series ?: return
     val firstSeason = series.seasons.firstOrNull() ?: return
     val preferredSlug = activeSlug ?: lastSlug ?: detail.slug
-    val preferred = series.seasons.firstOrNull { season -> season.episodes.any { it.slug == preferredSlug } } ?: firstSeason
+    val preferredSeasonIndex = series.seasons.indexOfFirst { season -> season.episodes.any { it.slug == preferredSlug } }
+    val preferred = series.seasons.getOrNull(preferredSeasonIndex) ?: firstSeason
     var seasonNumber by rememberSaveable(detail.slug, preferredSlug) { mutableStateOf(preferred.number) }
     val season = series.seasons.firstOrNull { it.number == seasonNumber } ?: firstSeason
+    // Land on the last watched (or currently playing) episode instead of
+    // episode 1, so reopening a series needs no sideways scrolling through
+    // the row. Watch progress arrives asynchronously after the detail, so
+    // the initial indexes only cover the already-loaded case; the effects
+    // below reposition the rows whenever the preferred episode or season
+    // becomes known or changes. Manual scrolling and manual season picks
+    // do not retrigger them (their inputs are unchanged).
+    val seasonsListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = preferredSeasonIndex.coerceAtLeast(0),
+    )
+    val preferredEpisodeIndex = season.episodes.indexOfFirst { it.slug == preferredSlug }
+    val episodesListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = preferredEpisodeIndex.coerceAtLeast(0),
+    )
+    LaunchedEffect(preferredSeasonIndex) {
+        seasonsListState.scrollToItem(preferredSeasonIndex.coerceAtLeast(0))
+    }
+    LaunchedEffect(preferredSlug, season.number) {
+        if (season.episodes.isNotEmpty()) {
+            val index = season.episodes.indexOfFirst { it.slug == preferredSlug }.coerceAtLeast(0)
+            episodesListState.scrollToItem(index)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         SectionHeader(stringResource(R.string.episodes))
-        LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        LazyRow(
+            state = seasonsListState,
+            contentPadding = PaddingValues(horizontal = Space.gutter),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
             items(series.seasons, key = { it.number ?: -1 }) { option ->
                 val label = option.number?.let { stringResource(R.string.season_number, it) } ?: stringResource(R.string.season_unknown)
                 ChipLabel(label, selected = option.number == season.number, onClick = { seasonNumber = option.number })
             }
         }
         LazyRow(
-            Modifier.selectableGroup().animateContentSize(Motion.contentTween(Motion.FastMs)),
+            state = episodesListState,
+            modifier = Modifier.selectableGroup().animateContentSize(Motion.contentTween(Motion.FastMs)),
             contentPadding = PaddingValues(horizontal = Space.gutter),
             horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {

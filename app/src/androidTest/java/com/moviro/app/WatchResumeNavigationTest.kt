@@ -40,7 +40,6 @@ import com.moviro.app.ui.viewModelFactory
 import com.moviro.app.ui.viewmodel.DetailViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,7 +85,7 @@ class WatchResumeNavigationTest {
                             val state by vm.state.collectAsStateWithLifecycle()
                             SideEffect { if (!state.loading && !state.loadingProgress) loaded.set(slug) }
                             PlayOnDetailEntry(current?.id == entry.id, entry.arguments?.getBoolean("resume") == true,
-                                vm.state, allowAutoPlay = { true }, onPlay = { played = it })
+                                vm.state, allowAutoPlay = { true }, onPlay = { slug, _ -> played = slug })
                             DetailScreen(state, false, { nav.popBackStack() }, { target, _ -> played = target },
                                 {}, { played = it }, {}, {}, {}, onInlinePlay = { played = it })
                         }
@@ -99,7 +98,10 @@ class WatchResumeNavigationTest {
                 compose.onNodeWithText(source).performClick()
                 compose.waitUntil(5_000) { loaded.get() == WatchFixture.hub.slug }
                 details.performScrollToNode(hasText("Continue watching"))
-                compose.runOnIdle { assertNull(played) }
+                // Auto-play is allowed here, so opening the hub starts the
+                // last watched episode (Season 2 Episode 5), the same
+                // target the Continue watching button uses below.
+                compose.runOnIdle { assertEquals(fifthKey.id, played); played = null }
                 compose.onNodeWithText("Continue watching").performClick()
                 compose.runOnIdle { assertEquals(fifthKey.id, played); played = null }
                 details.performScrollToNode(hasText("12:34", substring = true))
@@ -115,6 +117,9 @@ class WatchResumeNavigationTest {
             compose.onNodeWithText("Episode history").performClick()
             compose.waitUntil(5_000) { loaded.get() == secondKey.id }
             details.performScrollToNode(hasText("Continue watching"))
+            // An explicit episode page keeps its own target: auto-play
+            // starts that episode, not the series' last watched one.
+            compose.runOnIdle { assertEquals(secondKey.id, played); played = null }
             compose.onNodeWithText("Continue watching").performClick()
             compose.runOnIdle { assertEquals(secondKey.id, played); played = null }
             details.performScrollToIndex(0)
