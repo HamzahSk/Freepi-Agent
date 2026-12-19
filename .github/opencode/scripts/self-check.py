@@ -215,6 +215,16 @@ def consistency() -> None:
     check({"ci-plan", "ci-apply"} <= agents, f"agent ci-plan & ci-apply ada (dapat {sorted(agents)})")
     check(config.get("default_agent") == "ci-plan", "default_agent = ci-plan (aman: read-only)")
 
+    # api.xingchiapi.com menonaktifkan /v1/chat/completions; hanya /v1/responses yang
+    # dilayani, jadi provider wajib memakai SDK OpenAI (Responses), bukan
+    # openai-compatible (chat/completions).
+    provider_id = (config.get("model") or "/").split("/")[0]
+    provider = (config.get("provider") or {}).get(provider_id) or {}
+    check(
+        provider.get("npm") == "@ai-sdk/openai",
+        f"provider '{provider_id}' memakai Responses API (@ai-sdk/openai), dapat: {provider.get('npm')}",
+    )
+
     for label, text in (("opencode.yml", interactive_text), ("opencode-run.yml", batch_text)):
         for used in sorted(set(re.findall(r"--agent\s+(\S+)", text))):
             check(used in agents, f"{label}: agent '{used}' ada di config")

@@ -117,8 +117,8 @@
   },
   "provider": {
     "agentrouter": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "AgentRouter (OpenAI compatible)",
+      "npm": "@ai-sdk/openai",
+      "name": "AgentRouter (Responses API)",
       "options": {
         "baseURL": "{env:OPENCODE_BASE_URL}",
         "apiKey": "{env:OPENCODE_API_KEY}"
