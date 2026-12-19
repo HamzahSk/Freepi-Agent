@@ -87,3 +87,30 @@ jobs:
             done < <(tail -40 /tmp/test.log)
             exit 1
           fi
+
+      - name: Annotate failing test details
+        if: always()
+        run: |
+          shopt -s nullglob
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            python3 - "$f" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          try:
+              root = ET.parse(path).getroot()
+          except Exception as exc:
+              print(f"::warning title=report::{path}: {exc}")
+              raise SystemExit(0)
+          for case in root.iter('testcase'):
+              failure = case.find('failure')
+              if failure is None:
+                  failure = case.find('error')
+              if failure is None:
+                  continue
+              name = (case.get('classname', '') + '.' + case.get('name', '')).lstrip('.')
+              text = ((failure.get('message') or '') + ' ' + (failure.text or '')).strip()
+              text = ' '.join(text.split())[:900]
+              text = text.replace('%', '%25').replace('\r', ' ').replace('\n', ' ')
+              print(f"::error title=test::{name} :: {text}")
+          PY
+          done
