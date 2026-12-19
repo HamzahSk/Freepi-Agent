@@ -9,9 +9,12 @@ Workflow-nya ada di:
 | `.github/workflows/opencode.yml` | **interaktif** — kamu menulis komentar `/oc ...` di issue/PR |
 | `.github/workflows/opencode-run.yml` | **batch/headless** — dipicu `prompt.md`, atau manual dari tab Actions |
 | `.github/opencode/opencode.json` | config: model, provider, permission, agent, MCP GitHub |
+| `.github/opencode/AGENTS.md` | **kontrak agent**: aturan git, commit, dan pull request (wajib dibaca agent) |
 | `.github/opencode/prompts/*.md` | prompt per peran (`ci-plan`, `ci-apply`) + instruksi ambient |
 | `.github/opencode/scripts/render-config.mjs` | merender config per-run (model, MCP, rencana) |
 | `.github/opencode/scripts/collect-changes.sh` | mengumpulkan file berubah → patch + ringkasan |
+| `.github/opencode/scripts/report-failure.sh` | mengubah kegagalan jadi annotation yang terbaca di halaman run |
+| `.github/opencode/scripts/self-check.py` | pemeriksa mandiri workflow + config (99 pemeriksaan) |
 | `.github/opencode/prompt-template.md` | contoh isi `prompt.md` untuk channel batch |
 
 ---
@@ -210,6 +213,30 @@ uji dulu `node .github/opencode/scripts/render-config.mjs` + `opencode agent lis
 supaya format config-nya masih cocok.
 
 ---
+
+## 6. Memverifikasi workflow tanpa memanggil model
+
+```bash
+python3 .github/opencode/scripts/self-check.py        # ringkas
+python3 .github/opencode/scripts/self-check.py -v     # detail per pemeriksaan
+```
+
+Yang diperiksa:
+
+| lapis | isi |
+| --- | --- |
+| struktur | YAML/JSON valid, job & step yang diharapkan ada, semua `run:` lulus `bash -n`, file prompt/instruksi ada |
+| konsistensi | agent yang dipanggil workflow benar-benar ada di config, versi opencode npm = ref action, env penting diteruskan, guardrail (`edit`/`bash` deny, MCP read-only) utuh, `AGENTS.md` termuat di `instructions` |
+| perilaku | routing `/oc` → mode+agent, deteksi tag `<opencode>`/`<opencode: apply>`/`<codex>`, ekstraksi rencana dari event JSON + fallback, pemilihan komentar rencana terakhir, `render-config.mjs` (model override, MCP on/off, suntik rencana), `report-failure.sh` (annotation + tidak membocorkan token) |
+
+Uji cepat bahwa pemeriksanya benar-benar bekerja: ubah sementara satu aturan
+(mis. `"git push*": "allow"`), jalankan lagi, dan pastikan keluar dengan
+`GAGAL: ...`. Kalau tidak, pemeriksanya yang bermasalah.
+
+Kegagalan di GitHub Actions juga bisa dibaca tanpa log: setiap kegagalan opencode
+mencetak annotation (`::error::`) berisi exit code, model/base URL, status ada
+tidaknya API key & token MCP, 5 baris terakhir output, dan potongan log internal
+opencode — tidak pernah nilai tokennya.
 
 ## 6. Troubleshooting
 

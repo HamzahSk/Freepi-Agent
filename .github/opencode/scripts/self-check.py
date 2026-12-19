@@ -230,7 +230,11 @@ def consistency() -> None:
     # Kegagalan harus terlihat sebagai annotation, bukan cuma di log mentah.
     for label, script in (("rencana", plan_run), ("implementasi", apply_run)):
         check("2>&1 | tee" in script, f"fase {label}: stderr ikut terekam di log")
-        check("::error::" in script, f"fase {label}: kegagalan dilaporkan sebagai annotation")
+        check("set +e" in script, f"fase {label}: `set +e` dipasang sebelum perintah opencode")
+        check(
+            "report-failure.sh" in script,
+            f"fase {label}: kegagalan dilaporkan lewat report-failure.sh",
+        )
 
     npm_version = re.search(r'OPENCODE_VERSION: "([\d.]+)"', batch_text)
     action_version = re.search(r"anomalyco/opencode/github@v([\d.]+)", interactive_text)
@@ -398,7 +402,30 @@ def behavior(
         check(plan_path.exists() and "rencana v2" in plan_path.read_text(), "komentar rencana terbaru terpilih")
         check("OPENCODE_PLAN_FILE=" in env_file.read_text(), "OPENCODE_PLAN_FILE diekspor")
 
-    # 3e. render-config.mjs
+    # 3e. report-failure.sh mengeluarkan annotation tanpa membocorkan token.
+    with tempfile.TemporaryDirectory() as tmp:
+        tmpdir = Path(tmp)
+        log = tmpdir / "run.log"
+        log.write_text("baris biasa\n\nProviderModelNotFoundError: model tidak dikenal\n")
+        result = run_bash(
+            f'bash "{REPO}/.github/opencode/scripts/report-failure.sh" 1 "{log}" "opencode (plan)"',
+            {
+                "HOME": str(tmpdir),
+                "OPENCODE_MODEL": "agentrouter/gpt-6.3-astra",
+                "OPENCODE_BASE_URL": "https://api.example.test/v1",
+                "OPENCODE_API_KEY": "rahasia-jangan-bocor",
+                "GITHUB_MCP_TOKEN": "",
+            },
+            tmpdir,
+        )
+        output = result.stdout
+        check(result.returncode == 0, "report-failure.sh keluar dengan 0")
+        check("::error::opencode (plan) gagal (exit 1)" in output, "report-failure: judul annotation benar")
+        check("ProviderModelNotFoundError" in output, "report-failure: baris error terakhir ikut dilaporkan")
+        check("api-key=ada" in output and "mcp-token=kosong" in output, "report-failure: status kredensial (ada/kosong)")
+        check("rahasia-jangan-bocor" not in output, "report-failure: nilai token tidak bocor")
+
+    # 3f. render-config.mjs
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
         plan_file = tmpdir / "plan.md"
