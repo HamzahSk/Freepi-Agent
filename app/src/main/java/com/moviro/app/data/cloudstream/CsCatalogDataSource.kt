@@ -26,6 +26,7 @@ import com.moviro.app.data.remote.cancellationCause
 import com.moviro.app.data.remote.error
 import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.scrape.CatalogDataSource
+import com.moviro.app.data.scrape.PlaybackInterceptors
 import com.moviro.app.data.scrape.StreamProvider
 import com.moviro.app.data.scrape.StreamResponseValidator
 import com.moviro.app.data.scrape.preferStreamQuality
@@ -472,14 +473,19 @@ class CsCatalogDataSource(
         val hasDrm = snapshot.any { it is DrmExtractorLink && it.url !in source.excludedUrls }
         snapshot.sortedByDescending { it.quality }.mapNotNull { link ->
             if (link.url.isBlank() || link.url in source.excludedUrls) return@mapNotNull null
-            if (link.javaClass != ExtractorLink::class.java) return@mapNotNull null
-            if (runCatching { api.getVideoInterceptor(link) }.getOrNull() != null) return@mapNotNull null
+            if (link is DrmExtractorLink) return@mapNotNull null
             val mime = when (link.type) {
                 ExtractorLinkType.VIDEO -> "video/mp4"
                 ExtractorLinkType.M3U8 -> PlayerMetadata.HLS
                 ExtractorLinkType.DASH -> PlayerMetadata.DASH
                 else -> return@mapNotNull null
             }
+            // CloudStream asks the extension for an interceptor when the media only
+            // answers with the provider session attached (per-segment tokens,
+            // cookies, user agent). Keep the link and leave the interceptor with the
+            // host so the probe and Media3 send it on every request of the stream.
+            runCatching { api.getVideoInterceptor(link) }.getOrNull()
+                ?.let { PlaybackInterceptors.register(link.url, it) }
             StreamCandidate(link.source.ifBlank { api.name }, link.name, link.url, extensionQuality(link.quality, link.name), mime,
                 link.getAllHeaders().filterValues { it.isNotBlank() },
                 link.audioTracks.orEmpty().map { AudioTrack(it.url, it.headers.orEmpty()) },

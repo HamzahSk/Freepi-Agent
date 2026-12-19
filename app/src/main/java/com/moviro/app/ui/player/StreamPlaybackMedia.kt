@@ -12,6 +12,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.MetadataRetriever
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.moviro.app.data.model.ResolvedStream
+import com.moviro.app.data.network.withInterceptor
+import com.moviro.app.data.scrape.PlaybackInterceptors
 import com.moviro.app.data.scrape.StreamRequestHeaders
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -40,9 +42,17 @@ internal fun playbackDataSourceFactory(
     },
 )
 
+/**
+ * Client for one resolved stream: the shared media client plus the extension
+ * interceptor registered for that URL (`MainAPI.getVideoInterceptor`).
+ * Streams without one use the shared client unchanged.
+ */
+internal fun mediaClient(base: Call.Factory, url: String?): Call.Factory =
+    PlaybackInterceptors.find(url)?.let { base.withInterceptor(it) } ?: base
+
 internal suspend fun retrieveVideoHeights(context: Context, client: Call.Factory, stream: ResolvedStream): Set<Int> {
     val item = stream.playbackMediaItem("", emptyList())
-    val factory = DefaultMediaSourceFactory(playbackDataSourceFactory(context, client, stream.headers))
+    val factory = DefaultMediaSourceFactory(playbackDataSourceFactory(context, mediaClient(client, stream.url), stream.headers))
     return MetadataRetriever.Builder(context, item).setMediaSourceFactory(factory).build().use { retriever ->
         val future = retriever.retrieveTrackGroups()
         suspendCancellableCoroutine { continuation ->

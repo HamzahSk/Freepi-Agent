@@ -75,8 +75,12 @@ class StreamResponseValidator(
         withContext(Dispatchers.IO) {
             firstUsableStream(candidates.distinct()) { candidate ->
                 val url = requireMediaUrl(candidate.url)
+                // A provider whose media needs a per-request session (CloudStream
+                // `getVideoInterceptor`) only answers when that interceptor runs on
+                // the probe as well; the player receives the same interceptor.
+                val client = clientFor(candidate.url)
                 val headers = StreamRequestHeaders.merge(candidate.headers)
-                val mime = validate(url, headers, candidate.mimeType)
+                val mime = validate(client, url, headers, candidate.mimeType)
                 val audio = mutableListOf<AudioTrack>()
                 val audioFailures = mutableListOf<SourceException>()
                 for (track in candidate.audioTracks.distinct().take(MAX_AUDIO_TRACKS)) {
@@ -86,7 +90,7 @@ class StreamResponseValidator(
                         val inherited = if (audioUrl.scheme == url.scheme && audioUrl.host == url.host &&
                             audioUrl.port == url.port) headers else emptyMap()
                         val audioHeaders = StreamRequestHeaders.merge(inherited, track.headers)
-                        val audioMime = validate(audioUrl, audioHeaders, track.mimeType, audio = true)
+                        val audioMime = validate(clientFor(track.url), audioUrl, audioHeaders, track.mimeType, audio = true)
                         audio += AudioTrack(audioUrl.toString(), audioHeaders, audioMime)
                     } catch (failure: SourceException) {
                         audioFailures += failure
@@ -108,12 +112,22 @@ class StreamResponseValidator(
             }
         }
 
-    private suspend fun validate(url: HttpUrl, headers: Map<String, String>, mimeHint: String?, audio: Boolean = false): String {
-        val ranged = attempt(url, headers, mimeHint, audio, ranged = true)
+    /** The shared probe client plus the extension interceptor registered for [url], if any. */
+    private fun clientFor(url: String): OkHttpClient =
+        PlaybackInterceptors.find(url)?.let { http.newBuilder().addInterceptor(it).build() } ?: http
+
+    private suspend fun validate(
+        client: OkHttpClient,
+        url: HttpUrl,
+        headers: Map<String, String>,
+        mimeHint: String?,
+        audio: Boolean = false,
+    ): String {
+        val ranged = attempt(client, url, headers, mimeHint, audio, ranged = true)
         val retry = ranged.status in rangeRejectedStatus || ranged.partialManifest
         val result = when {
-            retry -> attempt(url, headers, mimeHint, audio, ranged = false)
-            ranged.mp4Continuation != null -> continueMp4(url, headers, ranged.mp4Continuation)
+            retry -> attempt(client, url, headers, mimeHint, audio, ranged = false)
+            ranged.mp4Continuation != null -> continueMp4(client, url, headers, ranged.mp4Continuation)
             else -> ranged
         }
         result.mime?.let { return it }
@@ -122,8 +136,15 @@ class StreamResponseValidator(
         else mediaHttpFailure(result.status, response)
     }
 
-    private suspend fun attempt(url: HttpUrl, headers: Map<String, String>, mimeHint: String?, audio: Boolean, ranged: Boolean): Attempt =
-        readProbe(url, headers, if (ranged) "bytes=0-${PROBE_BYTES - 1}" else null) { response, attempt ->
+    private suspend fun attempt(
+        client: OkHttpClient,
+        url: HttpUrl,
+        headers: Map<String, String>,
+        mimeHint: String?,
+        audio: Boolean,
+        ranged: Boolean,
+    ): Attempt =
+        readProbe(client, url, headers, if (ranged) "bytes=0-${PROBE_BYTES - 1}" else null) { response, attempt ->
             val range = if (response.code == 206) {
                 val partial = parseRange(response)
                 if (partial == null || partial.start != 0L || (ranged && partial.end >= PROBE_BYTES)) {
@@ -171,9 +192,14 @@ class StreamResponseValidator(
             attempt.copy(mime = mime)
         }
 
-    private suspend fun continueMp4(url: HttpUrl, headers: Map<String, String>, continuation: Mp4Continuation): Attempt {
+    private suspend fun continueMp4(
+        client: OkHttpClient,
+        url: HttpUrl,
+        headers: Map<String, String>,
+        continuation: Mp4Continuation,
+    ): Attempt {
         val (range, boxOffset, mime) = continuation
-        return readProbe(url, headers, "bytes=${range.start}-${range.end}") { response, attempt ->
+        return readProbe(client, url, headers, "bytes=${range.start}-${range.end}") { response, attempt ->
             if (response.code != 206 || parseRange(response) != range) {
                 return@readProbe attempt.copy(check = MediaCheck.CONTENT_RANGE)
             }
@@ -188,7 +214,11 @@ class StreamResponseValidator(
     }
 
     private suspend fun readProbe(
-        url: HttpUrl, headers: Map<String, String>, range: String?, read: (Response, Attempt) -> Attempt,
+        client: OkHttpClient,
+        url: HttpUrl,
+        headers: Map<String, String>,
+        range: String?,
+        read: (Response, Attempt) -> Attempt,
     ): Attempt = try {
         val request = Request.Builder().url(url).apply {
             headers.forEach { (name, value) -> header(name, value) }
@@ -197,7 +227,7 @@ class StreamResponseValidator(
                 header("Accept-Encoding", "identity")
             }
         }.build()
-        http.readResponse(request) { response ->
+        client.readResponse(request) { response ->
             val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
             val attempt = Attempt(response.code, type)
             if (!response.isSuccessful) return@readResponse attempt
