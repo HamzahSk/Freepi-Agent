@@ -227,6 +227,11 @@ def consistency() -> None:
     check("--auto" in apply_run, "fase implementasi memakai --auto (approval lewat environment)")
     check("--auto" not in plan_run, "fase rencana tidak memakai --auto")
 
+    # Kegagalan harus terlihat sebagai annotation, bukan cuma di log mentah.
+    for label, script in (("rencana", plan_run), ("implementasi", apply_run)):
+        check("2>&1 | tee" in script, f"fase {label}: stderr ikut terekam di log")
+        check("::error::" in script, f"fase {label}: kegagalan dilaporkan sebagai annotation")
+
     npm_version = re.search(r'OPENCODE_VERSION: "([\d.]+)"', batch_text)
     action_version = re.search(r"anomalyco/opencode/github@v([\d.]+)", interactive_text)
     check(npm_version is not None, "workflow batch mem-pin versi opencode (npm)")
