@@ -201,6 +201,32 @@ def structure() -> tuple[dict[str, list[dict[str, str]]], dict[str, list[dict[st
 
 
 # --------------------------------------------------------------------------- #
+# 1b. Dokumen kontrak agent
+# --------------------------------------------------------------------------- #
+def docs() -> None:
+    section("Dokumen kontrak agent")
+
+    root = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    arena_path = REPO / ".github/arena/AGENTS.md"
+    opencode_path = REPO / ".github/opencode/AGENTS.md"
+
+    check(opencode_path.is_file(), ".github/opencode/AGENTS.md ada (kontrak agent CI)")
+    check(arena_path.is_file(), ".github/arena/AGENTS.md ada (kontrak agent Arena)")
+    if arena_path.is_file():
+        arena = arena_path.read_text(encoding="utf-8")
+        for phrase, label in (
+            ("gh pr merge", "perintah merge eksplisit"),
+            ("--auto", "larangan --auto"),
+            ("Ringkasan", "format body PR"),
+            ("git push origin", "aturan push per branch sesi"),
+        ):
+            check(phrase in arena, f"kontrak Arena memuat {label}")
+
+    check(".github/arena/AGENTS.md" in root, "AGENTS.md root merujuk kontrak Arena")
+    check(".github/opencode/AGENTS.md" in root, "AGENTS.md root merujuk kontrak opencode")
+
+
+# --------------------------------------------------------------------------- #
 # 2. Konsistensi
 # --------------------------------------------------------------------------- #
 def consistency() -> None:
@@ -532,6 +558,7 @@ def main() -> int:
     interactive, batch = structure()
     BATCH_JOBS.update(batch)
     consistency()
+    docs()
     behavior(interactive, batch)
 
     print()

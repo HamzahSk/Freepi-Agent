@@ -29,6 +29,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Ikon auto-play di pemutar fullscreen untuk lanjut ke episode berikutnya secara otomatis saat video selesai (tersimpan sebagai preferensi, hanya untuk series).
 - Tombol kapsul "Ep. Sebelumnya" dan "Ep. Selanjutnya" di kiri bawah pemutar fullscreen untuk berpindah episode; keduanya hanya tampil pada series yang punya daftar episode.
 
+- Tetapkan kontrak kerja agent di repo: `.github/arena/AGENTS.md` untuk agent Arena (satu branch per sesi, aturan merge/buka PR, verifikasi wajib) dan `.github/opencode/AGENTS.md` untuk agent CI opencode, plus pemeriksa mandiri `scripts/self-check.py` yang memvalidasi workflow opencode tanpa memanggil model.
+
 ### Changed
 - Buka detail offline saat kartu atau notifikasi unduhan diketuk, simpan snapshot metadata judul bersama unduhan, dan izinkan perpindahan ke episode lain yang tersedia secara lokal.
 - Perjelas notifikasi unduhan dengan judul, ukuran, dan kecepatan transfer; ringkas kartu unduhan selesai dengan menghapus status offline, persentase 100%, dan informasi subtitle yang berulang.
