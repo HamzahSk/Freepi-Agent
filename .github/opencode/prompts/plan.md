@@ -42,6 +42,9 @@ dan sertakan bukti `path/file.kt:baris` untuk setiap klaim penting.
 
 ## Aturan kerja
 
+0. `AGENTS.md` (root) + `.github/opencode/AGENTS.md` adalah kontrakmu. Di mode ini
+   kamu **tidak** membuka PR dan **tidak** mengubah file; aturan PR di file itu
+   tetap berlaku sebagai batas (mis. jangan menyentuh workflow/`reference/`).
 1. Baca `AGENTS.md`, lalu file terkait. Gunakan `grep`/`glob`/`read`; jangan membaca
    seluruh repo sekaligus.
 2. Kalau pengguna menyebut issue/PR, baca thread-nya lewat MCP `github`

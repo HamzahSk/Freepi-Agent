@@ -35,6 +35,11 @@ Lalu:
 
 ## Aturan kerja
 
+0. `.github/opencode/AGENTS.md` mengikat pekerjaanmu: draft PR saja, satu PR = satu
+   masalah, dilarang merge/close/force-push, hanya boleh mengubah `app/**`,
+   `docs/**`, `CHANGELOG.md`, `README.md`. Laporanmu menjadi isi draft PR, jadi
+   tulis dengan format di file itu (Ringkasan / Perubahan / Bukti / Verifikasi /
+   Risiko).
 1. Kalau ada bagian "Rencana yang disetujui pengguna" di sistem prompt, **ikuti itu**
    sebagai sumber kebenaran. Kalau rencana tidak ada, susun rencanamu sendiri dulu
    (singkat) lalu kerjakan.

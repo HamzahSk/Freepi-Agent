@@ -3,7 +3,10 @@
   "model": "agentrouter/gpt-6.3-astra",
   "default_agent": "ci-plan",
   "autoupdate": false,
-  "instructions": [".github/opencode/prompts/instructions.md"],
+  "instructions": [
+    ".github/opencode/AGENTS.md",
+    ".github/opencode/prompts/instructions.md"
+  ],
   "permission": {
     "read": {
       "*": "allow",
@@ -114,8 +117,8 @@
   },
   "provider": {
     "agentrouter": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "AgentRouter (OpenAI compatible)",
+      "npm": "@ai-sdk/openai",
+      "name": "AgentRouter (Responses API)",
       "options": {
         "baseURL": "{env:OPENCODE_BASE_URL}",
         "apiKey": "{env:OPENCODE_API_KEY}"
