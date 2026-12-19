@@ -115,6 +115,12 @@ class WatchResumeNavigationTest {
                 compose.onNodeWithContentDescription("Close").assertIsDisplayed()
                 compose.runOnIdle { assertNull(played) }
                 compose.onNodeWithContentDescription("Close").performClick()
+                // Reopening in the same destination must show the sheet
+                // again (not an invisible restored layer) and dismissing
+                // it again must leave the detail screen tappable below.
+                compose.onNodeWithText("Episode details").performClick()
+                compose.onNodeWithContentDescription("Close").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Close").performClick()
                 compose.onNodeWithText("Season 1").performClick()
                 compose.onNodeWithText("Episode 2").performClick()
                 compose.runOnIdle { assertEquals(secondKey.id, played); played = null }

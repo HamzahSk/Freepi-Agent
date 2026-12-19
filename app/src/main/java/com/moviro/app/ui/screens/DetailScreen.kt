@@ -626,7 +626,12 @@ private fun EpisodePicker(
 ) {
     val series = detail.series ?: return
     val firstSeason = series.seasons.firstOrNull() ?: return
-    var showEpisodesSheet by rememberSaveable(detail.slug) { mutableStateOf(false) }
+    // Deliberately NOT saveable: a restored "open" flag combined with the
+    // sheet state's saved Hidden value (see EpisodesBottomSheet) leaves an
+    // invisible modal layer that swallows every touch. Plain remember
+    // means leaving this composition always closes the sheet.
+    var showEpisodesSheet by remember(detail.slug) { mutableStateOf(false) }
+    var episodesSheetSession by remember(detail.slug) { mutableIntStateOf(0) }
     val preferredSlug = activeSlug ?: lastSlug ?: detail.slug
     val preferredSeasonIndex = series.seasons.indexOfFirst { season -> season.episodes.any { it.slug == preferredSlug } }
     val preferred = series.seasons.getOrNull(preferredSeasonIndex) ?: firstSeason
@@ -659,7 +664,10 @@ private fun EpisodePicker(
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         SectionHeader(
             stringResource(R.string.episodes),
-            onClickSeeAll = { showEpisodesSheet = true },
+            onClickSeeAll = {
+                episodesSheetSession++
+                showEpisodesSheet = true
+            },
             seeAllLabel = stringResource(R.string.episode_details_button),
         )
         LazyRow(
@@ -722,17 +730,23 @@ private fun EpisodePicker(
         }
     }
     if (showEpisodesSheet) {
-        EpisodesBottomSheet(
-            detail = detail,
-            seasonNumber = season.number,
-            preferredSlug = preferredSlug,
-            activeSlug = activeSlug,
-            lastSlug = lastSlug,
-            playing = playing,
-            availableEpisodeSlugs = availableEpisodeSlugs,
-            onDismiss = { showEpisodesSheet = false },
-            onOpenEpisode = onOpenEpisode,
-        )
+        // A fresh key per opening gives the sheet a fresh (never restored)
+        // SheetState starting at PartiallyExpanded. Without it, reopening
+        // in the same destination restores the previous session's saved
+        // Hidden state: an invisible sheet whose scrim blocks all input.
+        key(episodesSheetSession) {
+            EpisodesBottomSheet(
+                detail = detail,
+                seasonNumber = season.number,
+                preferredSlug = preferredSlug,
+                activeSlug = activeSlug,
+                lastSlug = lastSlug,
+                playing = playing,
+                availableEpisodeSlugs = availableEpisodeSlugs,
+                onDismiss = { showEpisodesSheet = false },
+                onOpenEpisode = onOpenEpisode,
+            )
+        }
     }
 }
 
@@ -742,6 +756,10 @@ private fun EpisodePicker(
  * lands on the last watched/current episode. Dismiss it with the close
  * (X) button, by dragging the header/handle down, or by tapping an
  * episode (which closes the sheet and plays that episode).
+ *
+ * The caller must compose this under a fresh `key(...)` per opening so the
+ * saveable `SheetState`/`LazyListState`s inside start clean instead of
+ * restoring a dismissed session's Hidden state.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -761,7 +779,7 @@ private fun EpisodesBottomSheet(
     if (seasons.isEmpty()) return
     val preferredSeason = seasons.firstOrNull { option -> option.episodes.any { it.slug == preferredSlug } }
         ?: seasons.first()
-    var sheetSeasonNumber by rememberSaveable(detail.slug, preferredSlug) {
+    var sheetSeasonNumber by remember(detail.slug, preferredSlug) {
         mutableStateOf(seasonNumber ?: preferredSeason.number)
     }
     val sheetSeason = seasons.firstOrNull { it.number == sheetSeasonNumber } ?: preferredSeason
