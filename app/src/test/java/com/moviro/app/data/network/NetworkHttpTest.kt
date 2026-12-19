@@ -20,6 +20,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Dns
 import okhttp3.EventListener
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -409,5 +410,21 @@ class NetworkHttpTest {
         network.settingsChanged()
         assertNull(network.dnsFailure.value)
         assertEquals(Dns.SYSTEM.lookup("localhost"), network.client.newBuilder().build().dns.lookup("localhost"))
+    }
+
+    @Test fun `extension interceptor applies to media transfer and keeps the diagnostic tag`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("stream"))
+            val request = Request.Builder().url(server.url("/stream")).build()
+            val transfer = OkHttpClient().forMediaTransfer(DiagnosticArea.PLAYBACK)
+            val session = Interceptor { chain ->
+                chain.proceed(chain.request().newBuilder().header("X-Playback-Session", "token").build())
+            }
+            val withSession = transfer.withInterceptor(session)
+            withSession.newCall(request).execute().use { assertEquals("stream", it.body.string()) }
+            assertEquals("token", server.takeRequest().getHeader("X-Playback-Session"))
+            // The media area tag survives, so playback failures stay diagnosable.
+            assertEquals(DiagnosticArea.PLAYBACK, withSession.newCall(request).request().tag(DiagnosticArea::class.java))
+        }
     }
 }

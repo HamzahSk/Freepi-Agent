@@ -1,0 +1,116 @@
+name: debug compile
+
+# TEMPORARY: surfaces Kotlin compile errors as check-run annotations so the
+# exact failure can be read from the API. Removed before the PR is finalized.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use a JDK that exists on the runner
+        run: |
+          PIN="/usr/lib/jvm/temurin-17-jdk-amd64"
+          if [ ! -d "$PIN" ]; then
+            sed -i '/org\.gradle\.java\.home/d' gradle.properties
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36"
+
+      - name: Compile debug Kotlin and annotate every error
+        run: |
+          set +e
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:compileDebugKotlin > /tmp/build.log 2>&1
+          status=$?
+          echo "gradle exit: $status"
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              line="${line//$'\r'/}"
+              echo "::error title=compile::${line}"
+            done < <(grep -aE "^(e|w): |error:|Unresolved|FAILURE|Caused by|> Task|What went wrong" /tmp/build.log | head -45)
+            echo "--- tail ---"
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              line="${line//$'\r'/}"
+              echo "::warning title=tail::${line}"
+            done < <(tail -40 /tmp/build.log)
+            exit 1
+          fi
+
+      - name: Run focused unit tests and annotate results
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest \
+            --tests 'com.moviro.app.data.cloudstream.*' \
+            --tests 'com.moviro.app.data.scrape.*' \
+            --tests 'com.moviro.app.ui.player.*' > /tmp/test.log 2>&1
+          status=$?
+          echo "test exit: $status"
+          while IFS= read -r line; do
+            line="${line//'%'/'%25'}"
+            line="${line//$'\r'/}"
+            echo "::notice title=tests::${line}"
+          done < <(grep -aE "tests completed|BUILD SUCCESSFUL|BUILD FAILED" /tmp/test.log | head -5)
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              line="${line//$'\r'/}"
+              echo "::error title=test::${line}"
+            done < <(grep -aE "^(e|w): |FAILED|Unresolved|error:|Caused by" /tmp/test.log | head -40)
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              line="${line//$'\r'/}"
+              echo "::warning title=testtail::${line}"
+            done < <(tail -40 /tmp/test.log)
+            exit 1
+          fi
+
+      - name: Annotate failing test details
+        if: always()
+        run: |
+          shopt -s nullglob
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            python3 - "$f" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          try:
+              root = ET.parse(path).getroot()
+          except Exception as exc:
+              print(f"::warning title=report::{path}: {exc}")
+              raise SystemExit(0)
+          for case in root.iter('testcase'):
+              failure = case.find('failure')
+              if failure is None:
+                  failure = case.find('error')
+              if failure is None:
+                  continue
+              name = (case.get('classname', '') + '.' + case.get('name', '')).lstrip('.')
+              text = ((failure.get('message') or '') + ' ' + (failure.text or '')).strip()
+              text = ' '.join(text.split())[:900]
+              text = text.replace('%', '%25').replace('\r', ' ').replace('\n', ' ')
+              print(f"::error title=test::{name} :: {text}")
+          PY
+          done

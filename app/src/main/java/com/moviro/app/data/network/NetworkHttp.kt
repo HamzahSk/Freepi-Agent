@@ -189,11 +189,41 @@ internal fun OkHttpClient.withNetworkOptions(configure: OkHttpClient.Builder.() 
     }
 }
 
+/**
+ * Media client that stays an [OkHttpClient] so the playback layer can add an
+ * extension interceptor (CloudStream `getVideoInterceptor`) while every call
+ * still carries its diagnostic area tag.
+ */
+private class MediaTransferClient(
+    private val delegate: OkHttpClient,
+    private val area: DiagnosticArea,
+) : OkHttpClient() {
+    override fun newCall(request: Request): Call = delegate.newCall(request.newBuilder().diagnosticArea(area).build())
+
+    override fun newBuilder(): OkHttpClient.Builder = delegate.newBuilder()
+
+    override fun newWebSocket(request: Request, listener: WebSocketListener) = delegate.newWebSocket(request, listener)
+
+    fun adding(interceptor: Interceptor): MediaTransferClient =
+        MediaTransferClient(delegate.newBuilder().addInterceptor(interceptor).build(), area)
+}
+
 internal fun OkHttpClient.forMediaTransfer(area: DiagnosticArea): Call.Factory {
     val client = withNetworkOptions {
         callTimeout(0, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
     }
-    return Call.Factory { request -> client.newCall(request.newBuilder().diagnosticArea(area).build()) }
+    return MediaTransferClient(client, area)
+}
+
+/**
+ * Adds an interceptor in front of a media client. Extension interceptors are
+ * only meaningful on a real OkHttp chain, so any other [Call.Factory] is
+ * returned unchanged and the caller keeps working without it.
+ */
+internal fun Call.Factory.withInterceptor(interceptor: Interceptor): Call.Factory = when (this) {
+    is MediaTransferClient -> adding(interceptor)
+    is OkHttpClient -> newBuilder().addInterceptor(interceptor).build()
+    else -> this
 }
 
 internal fun Request.Builder.diagnosticArea(area: DiagnosticArea): Request.Builder = tag(DiagnosticArea::class.java, area)

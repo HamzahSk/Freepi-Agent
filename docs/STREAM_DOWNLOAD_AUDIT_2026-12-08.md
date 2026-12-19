@@ -15,7 +15,8 @@ Kini setiap callback dideskripsikan oleh `StreamCandidate`: source/server, nama,
 quality, jenis VIDEO/M3U8/DASH, seluruh header termasuk Referer, subtitle, dan audio.
 Hanya callback identik yang dideduplikasi. Kandidat tetap harus lolos validator
 HTTP/container ketika dipilih. Link DRM/subclass khusus dan interceptor yang
-belum didukung host tetap dikecualikan.
+belum didukung host tetap dikecualikan. (Sejak 19 Desember 2026 host mendukung
+interceptor `getVideoInterceptor`; lihat `STREAM_INTERCEPTOR_2026-12-19.md`.)
 
 Pemeriksaan ABI CloudStream 4.8.0 (`javap`) mengonfirmasi `source`, `name`,
 `referer`, `getAllHeaders`, `type`, `audioTracks`, dan integer `quality`.
