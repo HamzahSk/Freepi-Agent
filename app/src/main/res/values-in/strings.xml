@@ -162,7 +162,7 @@
     <string name="download_running">Mengunduh</string>
     <string name="download_queued">Dalam antrean</string>
     <string name="downloaded_title">Judul unduhan</string>
-    <string name="download_play">Putar offline</string>
+    <string name="download_open_details">Buka detail judul unduhan</string>
     <string name="download_missing">Data video hilang atau belum siap. Periksa unduhan sebelum mencoba lagi.</string>
     <string name="download_delete_title">Hapus unduhan?</string>
     <string name="download_delete_body">%1$s akan dihapus dari perangkat ini.</string>
@@ -179,6 +179,8 @@
     <string name="download_bad_server">Pilih server lain yang mendukung MP4 atau HLS sesuai permintaan.</string>
     <string name="open_app_settings">Buka pengaturan aplikasi</string>
     <string name="download_notification">Mengunduh video</string>
+    <string name="download_notification_title">%1$s · %2$s</string>
+    <string name="download_notification_details">%1$s · %2$s</string>
     <string name="details_unavailable">Detail judul tidak tersedia.</string>
     <string name="loading_details">Memuat detail judul</string>
     <string name="loading_synopsis">Memuat sinopsis</string>

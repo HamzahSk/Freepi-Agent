@@ -10,8 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.media3.exoplayer.offline.Download
 import com.moviro.app.R
 import com.moviro.app.data.download.DownloadRow
-import com.moviro.app.data.download.OfflineSubtitleStatus
 import com.moviro.app.data.local.WatchProgressEntity
 import com.moviro.app.ui.components.PosterImage
 import com.moviro.app.ui.theme.CinemaControl
@@ -52,24 +51,24 @@ internal fun downloadLabel(row: DownloadRow): String =
 internal fun DownloadCard(
     row: DownloadRow, queuePaused: Boolean, progress: WatchProgressEntity?, progressUnavailable: Boolean,
     onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit,
-    onPlay: () -> Unit, onRetrySubtitles: () -> Unit,
+    onOpenDetails: () -> Unit, onRetrySubtitles: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val play = if (row.canPlay) Modifier.clickable(
+    val openDetails = Modifier.clickable(
         role = Role.Button,
-        onClickLabel = stringResource(if (row.videoReady) R.string.download_play else R.string.play),
-        onClick = onPlay,
-    ) else Modifier
+        onClickLabel = stringResource(R.string.download_open_details),
+        onClick = onOpenDetails,
+    )
     Surface(
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainer,
         border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Box {
-            Row(Modifier.fillMaxWidth().then(play).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            Row(Modifier.fillMaxWidth().then(openDetails).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                 Box(Modifier.weight(1f).aspectRatio(PosterRatio), contentAlignment = Alignment.Center) {
                     PosterImage(row.poster, Modifier.fillMaxSize())
-                    if (row.canPlay) Icon(Icons.Filled.PlayArrow, null,
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                         Modifier.background(CinemaControl, CircleShape).padding(Space.xs).size(Space.lg), tint = CinemaText)
                 }
                 Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -143,17 +142,18 @@ private fun DownloadStatus(row: DownloadRow, queuePaused: Boolean) {
     val downloaded = Formatter.formatShortFileSize(formatContext, row.bytes)
     val size = if (row.length > 0) stringResource(R.string.watch_progress, downloaded, Formatter.formatShortFileSize(formatContext, row.length)) else downloaded
     val percent = when {
-        status == R.string.download_completed -> 100f
-        row.videoReady || row.state == Download.STATE_REMOVING -> null
+        status == R.string.download_completed || row.videoReady || row.state == Download.STATE_REMOVING -> null
         else -> row.percent.takeIf { it.isFinite() && it >= 0 }?.coerceAtMost(100f)
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(status), color = color, style = MaterialTheme.typography.labelLarge)
-        if (percent != null) Text(stringResource(R.string.download_percent, percent.toInt()), color = color,
-            style = MaterialTheme.typography.labelLarge)
-        if (status == R.string.download_running) row.bytesPerSecond?.takeIf { it > 0 }?.let { speed ->
-            Text(stringResource(R.string.download_speed, Formatter.formatShortFileSize(formatContext, speed)),
-                color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+    if (status != R.string.download_completed) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(status), color = color, style = MaterialTheme.typography.labelLarge)
+            if (percent != null) Text(stringResource(R.string.download_percent, percent.toInt()), color = color,
+                style = MaterialTheme.typography.labelLarge)
+            if (status == R.string.download_running) row.bytesPerSecond?.takeIf { it > 0 }?.let { speed ->
+                Text(stringResource(R.string.download_speed, Formatter.formatShortFileSize(formatContext, speed)),
+                    color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
     if (!row.videoReady && row.state != Download.STATE_REMOVING && row.state != Download.STATE_FAILED) {
@@ -163,15 +163,4 @@ private fun DownloadStatus(row: DownloadRow, queuePaused: Boolean) {
     Text(size, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
     if (status == R.string.download_failed) Text(stringResource(R.string.download_failed_hint),
         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    row.subtitles?.let { subtitles ->
-        val message = when (subtitles.status) {
-            OfflineSubtitleStatus.NONE -> R.string.download_subtitle_none
-            OfflineSubtitleStatus.WAITING -> R.string.download_subtitle_waiting
-            OfflineSubtitleStatus.TRANSFERRING -> R.string.download_subtitle_running
-            OfflineSubtitleStatus.SAVED -> R.string.download_subtitle_saved
-            OfflineSubtitleStatus.PARTIAL -> R.string.download_subtitle_partial
-        }
-        Text(stringResource(message), color = if (subtitles.status == OfflineSubtitleStatus.PARTIAL) colors.error else TextSecondary,
-            style = MaterialTheme.typography.labelMedium)
-    }
 }

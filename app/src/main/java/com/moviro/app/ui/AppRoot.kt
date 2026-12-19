@@ -81,6 +81,7 @@ import com.moviro.app.ui.screens.DetailScreen
 import com.moviro.app.ui.screens.HomeScreen
 import com.moviro.app.ui.screens.LibraryScreen
 import com.moviro.app.ui.screens.NetworkSettingsScreen
+import com.moviro.app.ui.screens.OfflineScreen
 import com.moviro.app.ui.screens.PlaybackSettingsScreen
 import com.moviro.app.ui.screens.SearchScreen
 import com.moviro.app.ui.screens.SettingsScreen
@@ -96,12 +97,15 @@ import com.moviro.app.ui.viewmodel.DetailViewModel
 import com.moviro.app.ui.viewmodel.ExtensionsViewModel
 import com.moviro.app.ui.viewmodel.HomeViewModel
 import com.moviro.app.ui.viewmodel.LibraryViewModel
+import com.moviro.app.ui.viewmodel.OfflineDetailViewModel
 import com.moviro.app.ui.viewmodel.PlaybackSessionViewModel
 import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SearchViewModel
 import com.moviro.app.ui.viewmodel.StorageSettingsViewModel
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal object Routes {
@@ -125,12 +129,21 @@ internal object Routes {
     const val BROWSE = "browse?path={path}&title={title}"
     const val PLAYER = "player"
     const val OFFLINE = "offline/{id}"
+    fun offline(id: String) = "offline/${Uri.encode(id)}"
 }
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-fun AppRoot() {
+fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
     val navController = rememberNavController()
+    LaunchedEffect(navController, downloadDetailRequests) {
+        downloadDetailRequests.collect { id ->
+            val route = Routes.offline(id)
+            if (!navController.popBackStack(route, inclusive = false)) {
+                navController.navigate(route) { launchSingleTop = true }
+            }
+        }
+    }
     val container = rememberContainer()
     val appContext = LocalContext.current.applicationContext
     val sessions: PlaybackSessionViewModel = viewModel(factory = viewModelFactory {
@@ -265,14 +278,49 @@ fun AppRoot() {
 
         composable(Routes.DOWNLOADS) {
             com.moviro.app.ui.screens.DownloadsScreen(
-                container.repository, onPlay = playbackNavigation::openDownload,
+                container.repository,
+                onOpenDetails = { navController.navigate(Routes.offline(it)) { launchSingleTop = true } },
                 onOpenSeries = { navController.navigate(Routes.downloadSeries(it)) { launchSingleTop = true } },
             )
         }
         composable(Routes.DOWNLOAD_SERIES) { entry ->
             com.moviro.app.ui.screens.DownloadsScreen(
-                container.repository, onPlay = playbackNavigation::openDownload,
-                seriesId = requireNotNull(entry.arguments?.getString("groupId")), onBack = { navController.popBackStack() },
+                container.repository,
+                onOpenDetails = { navController.navigate(Routes.offline(it)) { launchSingleTop = true } },
+                seriesId = requireNotNull(entry.arguments?.getString("groupId")),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.OFFLINE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            val vm: OfflineDetailViewModel = viewModel(
+                key = "offline:$id",
+                factory = viewModelFactory { OfflineDetailViewModel(container.repository, id) },
+            )
+            val state by vm.state.collectAsStateWithLifecycleCompat()
+            val favorite by vm.isFavorite.collectAsStateWithLifecycleCompat()
+            val player = inlinePlayer(entry.id)
+            val openDownload: (String, Boolean) -> Unit = { slug, fullscreen ->
+                state.title?.playableDownloadId(slug)?.let { downloadId ->
+                    playbackNavigation.playInline(
+                        entry.id,
+                        PlaybackPage.Download(downloadId),
+                        resumePaused = true,
+                    )
+                    if (fullscreen) playbackNavigation.fullscreen()
+                }
+            }
+            OfflineScreen(
+                state = state,
+                isFavorite = favorite,
+                player = player,
+                onBack = { navController.popBackStack() },
+                onPlay = { openDownload(it, false) },
+                onPlayFullscreen = { openDownload(it, true) },
+                onExpandPlayer = playbackNavigation::fullscreen,
+                onToggleFavorite = vm::toggleFavorite,
+                onRetry = vm::refresh,
+                onRemoveHistory = vm::removeFromHistory,
             )
         }
         composable(Routes.SETTINGS) {

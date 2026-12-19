@@ -22,6 +22,7 @@ import com.moviro.app.data.download.DownloadCandidate
 import com.moviro.app.data.download.DownloadChoice
 import com.moviro.app.data.download.DownloadLibrary
 import com.moviro.app.data.download.OfflineDownloads
+import com.moviro.app.data.download.OfflineTitleLibrary
 import com.moviro.app.data.local.AppDatabase
 import com.moviro.app.data.local.FavoriteEntity
 import com.moviro.app.data.local.WatchKey
@@ -186,6 +187,9 @@ class MovieRepository(
     internal suspend fun queueDownload(detail: MovieDetail, choice: DownloadChoice) = downloads().enqueue(detail, choice)
 
     internal fun observeDownloads(): Flow<DownloadLibrary> = downloadStore()?.library() ?: flowOf(DownloadLibrary())
+
+    internal fun observeOfflineTitle(id: String): Flow<OfflineTitleLibrary> =
+        downloadStore()?.observeTitle(id) ?: flowOf(OfflineTitleLibrary())
 
     internal fun observeDownloadAvailability(slug: String?) = slug?.let { downloadStore()?.observeAvailability(it) } ?: flowOf(false)
 

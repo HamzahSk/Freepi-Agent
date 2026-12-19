@@ -27,6 +27,7 @@ internal class DownloadMetadata(val json: JSONObject, val requestId: String) {
     }
     val folderId = groupId ?: downloadHash("title\u0000${sourceId.orEmpty()}\u0000${key.seriesSlug ?: key.id}")
     val subtitlePlan = OfflineSubtitlePlan.read(json.optJSONObject("subtitles"))
+    val detailSnapshot = OfflineDetailMetadata.read(json.optJSONObject("detail"))
 
     companion object {
         fun read(data: ByteArray, id: String): DownloadMetadata = DownloadMetadata(
@@ -40,13 +41,14 @@ internal class DownloadMetadata(val json: JSONObject, val requestId: String) {
             val sourceId = identity?.let { downloadHash("${it.plugin}\u0000${it.provider}") } ?: source?.sourceId
             val sourceLabel = identity?.provider ?: source?.externalId ?: source?.provider
             val episodeTitle = detail.series?.episodes?.firstOrNull { it.slug == key.id }?.title
-            val json = JSONObject().put("offlineVersion", 1).put("slug", key.id)
+            val json = JSONObject().put("offlineVersion", 2).put("slug", key.id)
                 .put("title", key.title).put("poster", key.poster).put("year", detail.year)
                 .put("sourceId", sourceId).put("sourceLabel", sourceLabel).put("seriesSlug", key.seriesSlug)
                 .put("seriesTitle", detail.series?.seriesTitle).put("episodeTitle", episodeTitle)
                 .put("season", key.season).put("episodeNumber", key.episode)
                 .put("headers", JSONObject(choice.stream.headers)).put("quality", choice.stream.label)
                 .put("subtitles", OfflineSubtitlePlan.build(choice.stream.subtitles, choice.manifestSubtitles).toJson())
+                .put("detail", OfflineDetailMetadata.write(detail))
             return DownloadMetadata(json, key.id)
         }
     }

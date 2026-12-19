@@ -400,7 +400,8 @@ class PlayerViewModel(
                     subtitleAttachment = SubtitleAttachment(null, manualSubtitle, save = false)
                     onlineSubtitle = saved
                 }
-                _state.value = _state.value.copy(title = key.title, offlineKey = key, loadingDetail = false, error = null,
+                _state.value = _state.value.copy(title = key.title, contentId = key.id, offlineKey = key,
+                    loadingDetail = false, error = null,
                     resolved = ResolvedStream("Offline", download.item.localConfiguration?.uri.toString(),
                         download.item.localConfiguration?.mimeType, emptyMap(), emptyList(), "Offline"))
                 resetSourceTracks()
