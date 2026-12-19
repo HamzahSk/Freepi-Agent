@@ -62,8 +62,9 @@ env:
   NO_COLOR: "1"
   CI: "true"
   OPENCODE_BASE_URL: ${{ vars.OPENCODE_BASE_URL || 'https://api.xingchiapi.com/v1' }}
-  OPENCODE_API_KEY: ${{ secrets.XINGCHIAPI_API_KEY || secrets.AGENTROUTER_API_KEY }}
+  OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY || secrets.XINGCHIAPI_API_KEY || secrets.AGENTROUTER_API_KEY }}
   OPENCODE_MODEL: ${{ inputs.model || vars.OPENCODE_MODEL || 'agentrouter/gpt-6.3-astra' }}
+  OPENCODE_PROVIDER_NPM: ${{ vars.OPENCODE_PROVIDER_NPM }}
   GITHUB_MCP_TOKEN: ${{ secrets.OPENCODE_MCP_PAT }}
   GH_TOKEN: ${{ secrets.OPENCODE_PAT || github.token }}
 

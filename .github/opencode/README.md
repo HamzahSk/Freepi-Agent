@@ -250,6 +250,45 @@ opencode — tidak pernah nilai tokennya.
 | Job `apply` tidak pernah jalan | menunggu approval environment | Actions → run → Review deployments → Approve |
 | Draft PR tidak memicu CI | PR dibuat dengan `GITHUB_TOKEN` | isi secret `OPENCODE_PAT` (PAT) |
 | `prompt.md` push tidak memicu apa pun | tidak ada tag `<opencode>` | tambahkan tag; tag `<codex>`/`<freepi>` bukan untuk opencode |
+| 400 `本站已停用 /v1/chat/completions 接口，请改用 /v1/responses` | provider hanya melayani Responses API | `vars.OPENCODE_PROVIDER_NPM=@ai-sdk/openai` (sudah jadi default di `opencode.json`) |
+| 403 `本站 OpenAI 模型仅支持最新官方交互式编程客户端使用` | proxy hanya melayani Codex CLI resmi, bukan klien API umum | arahkan opencode ke provider lain — lihat di bawah |
+
+### Kalau provider menolak opencode
+
+`api.xingchiapi.com` (proxy yang dipakai workflow Codex) memblokir klien selain
+Codex CLI resmi, jadi permintaan dari opencode dijawab **403**:
+
+```
+本站 OpenAI 模型仅支持最新官方交互式编程客户端使用，请升级客户端至最新版本后重试
+```
+
+Itu keputusan provider, **bukan** bug workflow — dan jangan "diakali" dengan
+memalsukan header klien. Solusi yang sah: pakai kredensial provider yang
+mengizinkan klien API untuk opencode, tanpa mengganggu workflow Codex.
+
+1. Buat API key di provider yang mengizinkan klien API (OpenRouter, Anthropic,
+   OpenAI, dsb.).
+2. Simpan sebagai secret `OPENCODE_API_KEY` (kalau kosong, workflow memakai
+   `XINGCHIAPI_API_KEY`, lalu `AGENTROUTER_API_KEY`).
+3. Set variable:
+
+   | variable | contoh | catatan |
+   | --- | --- | --- |
+   | `OPENCODE_BASE_URL` | `https://openrouter.ai/api/v1` | tanpa `/chat/completions`, cukup sampai `/v1` |
+   | `OPENCODE_MODEL` | `agentrouter/claude-sonnet-4` | format `provider/model`; segmen pertama harus id provider yang ada di `opencode.json` |
+   | `OPENCODE_PROVIDER_NPM` | `@ai-sdk/openai-compatible` | pakai `@ai-sdk/openai` hanya untuk provider Responses API |
+
+4. Tambahkan model barunya di `provider.agentrouter.models` (`agentrouter` cuma
+   label; isi `npm`/`baseURL`/`apiKey` yang menentukan provider sebenarnya). Kalau
+   mau id provider lain, ubah `model` + `provider` di `opencode.json` dan sesuaikan
+   pemeriksaan provider di `self-check.py`.
+
+Bukti verifikasi alur (dengan API key repo saat ini): langkah `Install opencode`,
+`Render konfigurasi opencode`, dan `Siapkan task prompt` **sukses**, permintaan
+memang sampai ke `/v1/responses`, lalu dijawab 403 oleh provider. Alur sukses
+(end-to-end, termasuk ekstraksi rencana dan step summary) diuji lokal dengan
+server tiruan Responses API di `127.0.0.1` — `opencode run --format json` → teks
+rencana → `plan.md` → `GITHUB_STEP_SUMMARY`, exit 0.
 
 ---
 

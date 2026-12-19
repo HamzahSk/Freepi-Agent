@@ -216,13 +216,20 @@ def consistency() -> None:
     check(config.get("default_agent") == "ci-plan", "default_agent = ci-plan (aman: read-only)")
 
     # api.xingchiapi.com menonaktifkan /v1/chat/completions; hanya /v1/responses yang
-    # dilayani, jadi provider wajib memakai SDK OpenAI (Responses), bukan
-    # openai-compatible (chat/completions).
+    # dilayani, jadi untuk base URL itu provider wajib memakai SDK OpenAI (Responses).
     provider_id = (config.get("model") or "/").split("/")[0]
     provider = (config.get("provider") or {}).get(provider_id) or {}
+    npm = provider.get("npm")
+    default_base = re.search(r"OPENCODE_BASE_URL: \$\{\{[^}]*\}\}", interactive_text)
+    default_base = re.search(r"'https?://[^']+'", default_base.group(0)) if default_base else None
+    default_base = default_base.group(0).strip("'") if default_base else ""
     check(
-        provider.get("npm") == "@ai-sdk/openai",
-        f"provider '{provider_id}' memakai Responses API (@ai-sdk/openai), dapat: {provider.get('npm')}",
+        npm in {"@ai-sdk/openai", "@ai-sdk/openai-compatible"},
+        f"provider '{provider_id}' memakai SDK yang dikenal: {npm}",
+    )
+    check(
+        "xingchiapi" not in default_base or npm == "@ai-sdk/openai",
+        f"base URL default ({default_base or '-'}) butuh Responses API → npm {npm}",
     )
 
     for label, text in (("opencode.yml", interactive_text), ("opencode-run.yml", batch_text)):
@@ -435,6 +442,27 @@ def behavior(
         check("api-key=ada" in output and "mcp-token=kosong" in output, "report-failure: status kredensial (ada/kosong)")
         check("rahasia-jangan-bocor" not in output, "report-failure: nilai token tidak bocor")
 
+        def hints(text: str) -> str:
+            log.write_text(text)
+            result = run_bash(
+                f'bash "{REPO}/.github/opencode/scripts/report-failure.sh" 1 "{log}" "opencode (plan)"',
+                {"HOME": str(tmpdir), "OPENCODE_MODEL": "agentrouter/gpt-6.3-astra", "OPENCODE_API_KEY": "x"},
+                tmpdir,
+            )
+            return result.stdout
+
+        out = hints("本站已停用 /v1/chat/completions 接口，请改用 /v1/responses")
+        check("OPENCODE_PROVIDER_NPM=@ai-sdk/openai" in out, "report-failure: petunjuk Responses API muncul")
+
+        out = hints("本站 OpenAI 模型仅支持最新官方交互式编程客户端使用")
+        check(
+            "hanya melayani klien resmi" in out and "Jangan memalsukan header" in out,
+            "report-failure: petunjuk provider khusus klien resmi muncul",
+        )
+
+        out = hints('{"error":{"message":"401 Unauthorized"}}')
+        check("Periksa secret OPENCODE_API_KEY" in out, "report-failure: petunjuk kredensial muncul")
+
     # 3f. render-config.mjs
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
@@ -469,6 +497,12 @@ def behavior(
 
         override = render({"OPENCODE_MODEL": "agentrouter/model-lain"})
         check(override.get("model") == "agentrouter/model-lain", "render: OPENCODE_MODEL menimpa model")
+
+        compat = render({"OPENCODE_PROVIDER_NPM": "@ai-sdk/openai-compatible"})
+        check(
+            compat.get("provider", {}).get("agentrouter", {}).get("npm") == "@ai-sdk/openai-compatible",
+            "render: OPENCODE_PROVIDER_NPM menimpa paket SDK provider",
+        )
 
         no_token = render({"GITHUB_MCP_TOKEN": ""})
         check(not (no_token.get("mcp") or {}), "render: MCP dimatikan saat token kosong")

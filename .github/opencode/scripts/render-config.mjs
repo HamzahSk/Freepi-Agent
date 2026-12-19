@@ -6,6 +6,9 @@
  * Script ini hanya menambahkan hal-hal yang bergantung pada environment runner:
  *
  *   OPENCODE_MODEL        menimpa `model` (mis. "agentrouter/gpt-6.3-astra")
+ *   OPENCODE_PROVIDER_NPM menimpa paket SDK provider (mis. "@ai-sdk/openai" untuk
+ *                         Responses API, "@ai-sdk/openai-compatible" untuk
+ *                         chat/completions). Kosong = pakai isi opencode.json
  *   GITHUB_MCP_TOKEN      kalau kosong, entri MCP `github` dibuang supaya opencode
  *                         tidak mencoba konek dengan token kosong
  *   OPENCODE_MCP_WRITE    "true" -> MCP `github-write` (non read-only) diaktifkan
@@ -83,7 +86,23 @@ if (model) {
   report.push(`model        : ${config.model} (default dari opencode.json)`);
 }
 
-// 2. MCP GitHub
+// 2. Paket SDK provider (menentukan endpoint: /responses vs /chat/completions)
+const providerNpm = (process.env.OPENCODE_PROVIDER_NPM || "").trim();
+if (providerNpm) {
+  if (!providerNpm.startsWith("@") && !providerNpm.includes("/")) {
+    die(`OPENCODE_PROVIDER_NPM harus nama paket npm, dapat: ${providerNpm}`);
+  }
+  const providerId = String(config.model || "").split("/")[0];
+  const provider = config.provider?.[providerId];
+  if (!provider) die(`provider '${providerId}' tidak ada di ${basePath}; tidak bisa menimpa npm`);
+  provider.npm = providerNpm;
+  report.push(`provider npm : ${providerNpm} (dari OPENCODE_PROVIDER_NPM)`);
+} else {
+  const providerId = String(config.model || "").split("/")[0];
+  report.push(`provider npm : ${config.provider?.[providerId]?.npm || "-"} (default dari opencode.json)`);
+}
+
+// 3. MCP GitHub
 const mcpToken = (process.env.GITHUB_MCP_TOKEN || "").trim();
 if (!mcpToken) {
   delete config.mcp?.github;
@@ -96,7 +115,7 @@ if (!mcpToken) {
   report.push(`mcp github   : aktif (toolsets read-only${write ? " + entri github-write" : ""})`);
 }
 
-// 3. Rencana yang disetujui -> prompt agent ci-apply
+// 4. Rencana yang disetujui -> prompt agent ci-apply
 const planFile = (process.env.OPENCODE_PLAN_FILE || "").trim();
 if (planFile) {
   if (!fs.existsSync(planFile) || fs.statSync(planFile).size === 0) {
@@ -119,7 +138,7 @@ if (planFile) {
   }
 }
 
-// 4. Tulis hasil + ekspor path
+// 5. Tulis hasil + ekspor path
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(outPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
 report.push(`config       : ${outPath}`);
