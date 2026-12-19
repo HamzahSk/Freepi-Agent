@@ -33,6 +33,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ### Changed
 - Halaman detail series kini langsung menampilkan episode terakhir ditonton: season dan daftar episode otomatis tergeser ke episode tersebut, dan pemutar (auto-play di detail maupun tombol putar) memutar episode terakhir yang ditonton yang sama.
+- Tambahkan tombol "Detail episode" di bagian Episode yang membuka bottom sheet setengah layar berisi semua episode (chip season + daftar vertikal yang langsung tergeser ke episode terakhir ditonton); sheet ditutup dengan tombol X, geser header ke bawah, atau dengan memilih episode.
 - Buka detail offline saat kartu atau notifikasi unduhan diketuk, simpan snapshot metadata judul bersama unduhan, dan izinkan perpindahan ke episode lain yang tersedia secara lokal.
 - Perjelas notifikasi unduhan dengan judul, ukuran, dan kecepatan transfer; ringkas kartu unduhan selesai dengan menghapus status offline, persentase 100%, dan informasi subtitle yang berulang.
 - Ringkas header Beranda, kurangi radius dan tinggi visual chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.

@@ -40,6 +40,7 @@ import com.moviro.app.ui.viewModelFactory
 import com.moviro.app.ui.viewmodel.DetailViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,6 +109,12 @@ class WatchResumeNavigationTest {
                 compose.onNodeWithText("12:34", substring = true).assertIsDisplayed()
                 details.performScrollToNode(hasText("Last watched"))
                 compose.onNodeWithText("Episode 5").assertIsDisplayed()
+                // The episode details button opens the all-episodes sheet;
+                // its close (X) button dismisses it without playing.
+                compose.onNodeWithText("Episode details").performClick()
+                compose.onNodeWithContentDescription("Close").assertIsDisplayed()
+                compose.runOnIdle { assertNull(played) }
+                compose.onNodeWithContentDescription("Close").performClick()
                 compose.onNodeWithText("Season 1").performClick()
                 compose.onNodeWithText("Episode 2").performClick()
                 compose.runOnIdle { assertEquals(secondKey.id, played); played = null }
