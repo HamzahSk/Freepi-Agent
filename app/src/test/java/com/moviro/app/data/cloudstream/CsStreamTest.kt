@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -17,6 +18,7 @@ import org.junit.Test
 import com.moviro.app.data.model.MovieDetail
 import com.moviro.app.data.model.StreamSource
 import com.moviro.app.data.remote.SourceOperationTimeoutException
+import com.moviro.app.data.scrape.PlaybackInterceptors
 import com.moviro.app.data.scrape.StreamResponseValidator
 import com.moviro.app.data.scrape.mp4Fixture
 import com.moviro.app.data.remote.StreamResolutionException
@@ -29,6 +31,9 @@ import com.moviro.app.data.remote.StreamFailure
  */
 class CsStreamTest {
     private val plugin = "cs-" + "a".repeat(24)
+    private companion object {
+        const val SESSION_HEADER = "X-Playback-Session"
+    }
 
     private class Provider(
         override var name: String,
@@ -57,6 +62,35 @@ class CsStreamTest {
             subtitleUrl?.let { subtitleCallback(SubtitleFile("Indonesian", it).apply { headers = mapOf("Referer" to "https://subs.example/") }) }
             return true
         }
+    }
+
+    /**
+     * Mirrors Idlix/majorplay: the master playlist answers only when the
+     * extension's session interceptor runs on the request. The link itself is
+     * complete, so CloudStream plays it through `getVideoInterceptor`.
+     */
+    private class InterceptedProvider(
+        override var name: String,
+        private val mediaUrl: String,
+        private val token: String,
+    ) : MainAPI() {
+        override suspend fun loadLinks(
+            data: String,
+            isCasting: Boolean,
+            subtitleCallback: (SubtitleFile) -> Unit,
+            callback: (ExtractorLink) -> Unit,
+        ): Boolean {
+            callback(newExtractorLink(name, "$name 720p", mediaUrl, ExtractorLinkType.M3U8) {
+                quality = 720
+                referer = "https://referer.example/"
+            })
+            return true
+        }
+
+        override fun getVideoInterceptor(extractorLink: ExtractorLink): Interceptor =
+            Interceptor { chain ->
+                chain.proceed(chain.request().newBuilder().header(SESSION_HEADER, token).build())
+            }
     }
 
     private fun detail(type: String = "Movie") = MovieDetail(
@@ -296,5 +330,48 @@ class CsStreamTest {
             catalog(provider).resolve(detail(), source().copy(sourceId = "lk21"))
             fail("legacy source ids must fail closed")
         } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun extensionMediaInterceptorKeepsTheLinkAndRunsOnTheProbe() = runBlocking {
+        PlaybackInterceptors.clear()
+        MockWebServer().use { server ->
+            val hls = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nchannel.m3u8\n"
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if (request.getHeader(SESSION_HEADER) == "token-1") {
+                        MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody(hls)
+                    } else {
+                        MockResponse().setResponseCode(403).setBody("session required")
+                    }
+            }
+            // Extensionless name on purpose: the host must not guess from the path.
+            val url = server.url("/v/zone/video-1/config-1.json?t=token-1&pm=browser").toString()
+            val provider = InterceptedProvider("Idlix", url, "token-1")
+
+            val candidates = catalog(provider).candidates(detail(), source())
+            assertEquals("an intercepted link must stay a candidate", 1, candidates.size)
+            assertEquals(url, candidates.single().url)
+            assertNotNull(
+                "the extension interceptor must be kept for playback",
+                PlaybackInterceptors.find(candidates.single().url),
+            )
+
+            val resolved = catalog(provider).resolve(detail(), source())
+            assertEquals("application/x-mpegURL", resolved.mimeType)
+            assertEquals(url, resolved.url)
+            assertNotNull("the player must receive the interceptor", PlaybackInterceptors.find(resolved.url))
+            assertEquals("token-1", server.takeRequest().getHeader(SESSION_HEADER))
+        }
+    }
+
+    @Test fun sessionProtectedStreamFailsClosedWhenTheExtensionSuppliesNoInterceptor() = runBlocking {
+        PlaybackInterceptors.clear()
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403).setBody("session required"))
+            val provider = Provider("A", server.url("/protected.m3u8").toString())
+            val failure = runCatching { catalog(provider).resolve(detail(), source()) }.exceptionOrNull()
+            assertEquals(403, (failure as com.moviro.app.data.remote.AccessBlockedException).httpStatus)
+            assertNull(PlaybackInterceptors.find(server.url("/protected.m3u8").toString()))
+        }
     }
 }
