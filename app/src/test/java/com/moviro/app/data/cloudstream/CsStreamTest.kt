@@ -346,7 +346,8 @@ class CsStreamTest {
             }
             // Extensionless name on purpose: the host must not guess from the path.
             val url = server.url("/v/zone/video-1/config-1.json?t=token-1&pm=browser").toString()
-            val provider = InterceptedProvider("Idlix", url, "token-1")
+            // `source()` resolves the provider by the name it carries ("A").
+            val provider = InterceptedProvider("A", url, "token-1")
 
             val candidates = catalog(provider).candidates(detail(), source())
             assertEquals("an intercepted link must stay a candidate", 1, candidates.size)
