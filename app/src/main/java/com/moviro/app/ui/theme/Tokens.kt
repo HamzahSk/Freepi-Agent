@@ -1,0 +1,62 @@
+package com.moviro.app.ui.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+object Space {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val gutter = 16.dp
+    val lg = 24.dp
+    val xl = 32.dp
+    val target = 48.dp
+    val chipHeight = 40.dp
+    val icon = 20.dp
+    val pickerHeight = 288.dp
+    val downloadPickerHeight = 440.dp
+    val previewMaxWidth = 560.dp
+}
+
+internal object Stroke {
+    val border = 1.dp
+    val hairline = 0.75.dp
+}
+
+internal object MiniPlayerMetrics {
+    val width = 234.dp
+    val margin = Space.sm
+    val shadowPadding = Space.sm
+    val elevation = Space.sm
+    val controlBackground = Space.xl
+}
+
+internal object PlayerGestureMetrics {
+    val trackWidth = 140.dp
+    val trackHeight = 4.dp
+    val valueWidth = 40.dp
+}
+
+internal val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
+
+internal val CinemaInk = Color(0xFF101824)
+internal val CinemaText = Color(0xFFF1F5FA)
+internal val CinemaMuted = Color(0xFFC6D3E2)
+internal val CinemaGold = Color(0xFFFFD588)
+internal val CinemaControl = Color(0xD6243042)
+internal val CinemaGlass = Color(0xA6162030)
+internal val CinemaGlassBorder = Color(0x2EFFFFFF)
+internal val CinemaScrimTop = Color(0xCC0A0F18)
+internal val CinemaScrimBottom = Color(0xFA0A0F18)
+internal val CinemaAccent = Color(0xFFA6CEF8)
+internal val CinemaDanger = Color(0xFFFF6B6B)
+internal const val PosterRatio = 2f / 3f
+internal const val VideoAspectRatio = 16f / 9f

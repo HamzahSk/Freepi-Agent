@@ -1,0 +1,124 @@
+name: Security
+
+# Repository-level security checks that CodeQL does not cover:
+#
+#   secrets           gitleaks over the full history: API keys, tokens, keystores,
+#                     .env dumps and other accidental credential leaks.
+#   dependencies      dependency review on every PR: known-vulnerable or
+#                     disallowed-licence packages introduced by the change.
+#   dependency-graph  submits the resolved Gradle graph to GitHub so Dependabot
+#                     alerts can flag CVEs in the libraries the app ships.
+#
+# The dependency graph job needs `contents: write` (Dependency Submission API);
+# every other job is read-only. Dependabot *alerts* still have to be enabled once
+# in Settings -> Code security and analysis to get notifications from the graph.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret / credential leak scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v7
+        with:
+          # gitleaks scans commits, not just the working tree: without the full
+          # history a secret removed in a later commit would go unnoticed.
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only needed when the repository is owned by an organization.
+          # Personal accounts and public repositories run without a licence.
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  dependencies:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Fails the PR when a change pulls in a dependency with a high or critical
+      # advisory. Requires the dependency graph, which GitHub enables by default
+      # for public repositories; private repos need a GHAS licence for this job.
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+
+  dependency-graph:
+    name: Submit Gradle dependency graph
+    # PR runs from forks cannot write the graph; the merged commit and the weekly
+    # run keep it current.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Use a JDK that exists on the runner
+        run: |
+          PIN="/usr/lib/jvm/temurin-17-jdk-amd64"
+          if [ ! -d "$PIN" ]; then
+            echo "::warning::$PIN missing, using JAVA_HOME instead"
+            sed -i '/org\.gradle\.java\.home/d' gradle.properties
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # The Android Gradle plugin needs an SDK location even to resolve
+      # configurations, so the graph cannot be generated on a bare runner.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36"
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Submit dependency graph
+        uses: gradle/actions/dependency-submission@v6
+        with:
+          build-root-directory: .

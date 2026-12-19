@@ -1,0 +1,306 @@
+# Changelog
+
+All notable changes to **MoviRo** (`com.moviro.app`) are documented here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Every released version must have a section here: the release workflow
+(`.github/workflows/release.yml`) reads the matching section and publishes it
+as the GitHub Release body. A tag without a matching section fails the release.
+
+## Versioning
+
+| item | rule |
+| --- | --- |
+| tag | `vMAJOR.MINOR.PATCH`, optional pre-release suffix (`v1.2.0-beta.1`) |
+| `versionName` | the tag without the leading `v` (`1.2.0-beta.1`) |
+| `versionCode` | `MAJOR*1000000 + MINOR*10000 + PATCH*100 + ord` |
+
+`ord` is the pre-release ordinal (`beta.3` → `3`, any non-numeric suffix → `1`)
+and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
+`1.2.0` (`1020399`). `MINOR` and `PATCH` must stay below `100`.
+
+## [Unreleased]
+
+### Added
+- Tambahkan gestur vertikal saat kontrol pemutar tersembunyi: sisi kiri mengatur kecerahan dan sisi kanan mengatur volume, termasuk boost hingga 150% dengan indikator merah di atas 100%.
+- Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
+- Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
+
+### Changed
+- Ringkas header Beranda, kurangi radius dan tinggi visual chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.
+- Isi fallback bendera untuk kode bahasa umum tanpa region, sambil tetap memakai region eksplisit saat tersedia.
+- Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
+
+### Fixed
+- Putar stream yang membutuhkan interceptor sesi ekstensi (`getVideoInterceptor`): link seperti Idlix/majorplay tidak lagi dibuang sebagai “tidak menyediakan link playable”, dan interceptor yang sama dipakai saat validasi serta oleh Media3 untuk manifest, varian, segmen, dan audio.
+- Sinkronkan gestur volume pemutar dengan volume media perangkat dan tampilkan indikator pemutar setiap kali tombol volume perangkat ditekan.
+- Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
+- Package AndroidX Preference and Material Components used by extension settings fragments.
+
+## [3.21.2] - 2026-12-13
+
+### Added
+
+- Tambahkan pengaturan baru pada halaman Tampilan dan Pemutaran: sakelar
+  animasi antarmuka, rasio layar default, kecepatan putar default, dan interval
+  lompat waktu pemutar (5/10/15/30 detik).
+
+### Changed
+
+- Samakan kartu film dan episode di tab Unduhan. Kartu menampilkan progres dan kecepatan saat tersedia, menyediakan menu tiga titik, dan bisa diketuk untuk memutar video ketika data lokal sudah mencukupi.
+- Satukan kontrol pemutar di atas video pada layar detail. Tombol putar dan lompat waktu berada di tengah, sementara slider, waktu, dan layar penuh muncul di bawah lalu otomatis tersembunyi setelah lima detik.
+- Perbarui UI/UX agar lebih modern pada karosel beranda (efek mengintip kartu
+  sebelahnya, indikator kapsul mengambang, dan tombol aksi bergaya pil), bilah
+  pencarian dan chip filter berbentuk pil dengan tombol pencarian cepat, layar
+  detail dengan tombol aksi dan kartu progres yang lebih rapi, kontrol pemutar
+  bergaya glassmorphic, serta animasi transisi antar-tab yang cepat dan halus
+  tanpa jeda.
+- Rapikan tata letak Pengaturan menjadi kelompok terstruktur dengan ringkasan
+  status aktif (tema, bahasa, jumlah sumber aktif, kualitas default, DNS, dan
+  versi) serta perjelas hirarki aksi pada layar Penyimpanan, Jaringan,
+  Ekstensi, Pemutaran, dan Tentang.
+- Tingkatkan tampilan antarmuka agar lebih modern dan interaktif dengan token
+  gerak terpusat, animasi tekan kartu dan tombol, efek shimmer pada skeleton
+  pemuatan, transisi halus pada bilah navigasi, karosel hero berparallaks,
+  serta transisi konten pada layar detail, pustaka, pencarian, jelajah, unduhan,
+  dan pengaturan.
+- Teruskan metadata video preview dan header dari ekstensi ke kartu beranda, pencarian, dan rekomendasi.
+
+- Kartu katalog mendukung preview video opsional saat ditekan dan ditahan, dengan fallback thumbnail; metadata preview memerlukan dukungan kontrak ekstensi.
+- Pencarian memuat kelanjutan saat mendekati akhir daftar, menjaga halaman tiap penyedia dan menyediakan retry kegagalan parsial tanpa mengulang penyedia yang selesai.
+
+- Perpindahan tab dan halaman langsung tanpa fade bawaan; daftar Favorit dan
+  Unduhan membedakan pemuatan awal dari kondisi kosong dan tetap mengikuti
+  perubahan lokal saat tab disimpan.
+- Perbesar dimensi mini-player sekitar 30% dengan rasio video dan batas drag
+  yang tetap menyesuaikan ruang aman layar.
+- Pemutaran latar belakang otomatis membuka PiP untuk video aktif pada perangkat
+  yang mendukung; presentasi inline, fullscreen, dan mini-player memakai sesi
+  yang sama dan kembali ke tampilan semula saat PiP diperbesar.
+
+## [3.21.0] - 2026-12-12
+
+### Added
+
+- Situs MoviRo menampilkan riwayat versi, catatan perubahan dari rilis resmi,
+  serta seluruh varian APK yang tersedia per versi, tanpa tautan halaman
+  repositori pada tampilan.
+
+- Buka pengaturan bawaan ekstensi aktif dari ikon sumber di Beranda, bila
+  ekstensi menyediakannya. Jika ikon sumber tidak bisa dimuat, Beranda
+  menampilkan ikon MoviRo tanpa menghilangkan akses ke pengaturan.
+- Aktifkan Pencarian Global untuk mencari sesuai filter bahasa Beranda dan melihat
+  deretan hasil dari maksimal 10 sumber yang lebih dahulu memberikan hasil.
+- Kelola ekstensi per repositori: cari nama, gabungkan filter bahasa berbendera,
+  kategori, dan status, lalu unduh, perbarui, aktifkan, atau hapus bundle
+  terverifikasi tanpa menghapus pustaka dan unduhan video.
+- Saring sumber katalog Beranda menurut bahasa ekstensi. Pilihan tersimpan,
+  dan Beranda tetap menampilkan katalog dari satu sumber aktif.
+- Pilih bahasa subtitle melalui daftar yang dapat dicari: kode ISO 639-1 dan
+  bahasa serta varian regional/aksara BCP 47 yang tersedia di perangkat.
+  Preferensi Indonesia/Inggris tetap terbaca; hasil online bergantung pada
+  bahasa yang disediakan oleh penyedia subtitle.
+- Perkecil video menjadi pemutar mini mengambang 16:9 yang bisa digeser di dalam
+  MoviRo. Ketuk video untuk kembali ke detail judul atau episode yang diputar,
+  atau buka layar penuh tanpa memuat ulang stream. Video unduhan kembali ke
+  detail pemutaran lokal dan tidak memerlukan koneksi internet.
+- Lanjutkan pemutaran aktif di latar belakang dengan kontrol media Android, terpisah
+  dari Picture-in-Picture. Atur kualitas dan preferensi codec saat streaming dimulai.
+- Buka `Download/moviro` pada perangkat yang mendukungnya. Bersihkan cache gambar
+  atau pencarian dan validasi tautan stream secara terpisah, atau bersihkan semua
+  cache termasuk katalog. Unduhan, subtitle tersimpan, pustaka, pengaturan, dan
+  ekstensi tidak dihapus. Poster yang gagal dimuat dapat dicoba lagi.
+- Atur subtitle awal ke Otomatis, Mati, atau bahasa pilihan. Pilihan manual di
+  pemutar berlaku selama video atau episode yang sama.
+- Simpan log diagnostik lokal yang dibatasi ukurannya tanpa URL lengkap, token,
+  atau cookie. Log tidak diunggah.
+- Akses menu subtitle pada streaming dan video unduhan, meski tidak ada trek
+  bawaan. Pencarian subtitle online dapat menggunakan ekstensi terverifikasi
+  yang kompatibel selain sumber katalog aktif. Untuk video unduhan, subtitle
+  yang berhasil dipasang dapat dipakai lagi tanpa internet.
+
+### Changed
+
+- Pengecekan pembaruan aplikasi saat aktif, maksimal sekali setiap 24 jam
+  termasuk percobaan gagal, dengan popup versi terbaru dan catatan perubahan.
+  Tombol unduh membuka website resmi; endpoint informasi rilis memakai cache CDN
+  dan domain cadangan bila domain utama tidak tersedia.
+
+- Repositori ekstensi bawaan ditampilkan sebagai “Moviro Extension by RockyRec”;
+  nama asli dan URL repositori disembunyikan pada daftar, halaman ekstensi,
+  label aksesibilitas sinkronisasi, dan keterangan konflik sumber.
+
+- Situs menampilkan APK debug dengan warna merah pada baris terakhir pilihan
+  APK, memperbarui URL aset agar perubahan tampilan segera dimuat, serta
+  menandai APK Universal stabil terbaru sebagai rekomendasi dan menjelaskan
+  kecocokan ARM64 untuk perangkat Android modern.
+
+- Unduhan baru disimpan di `Download/moviro/Judul - Sumber/` atau, untuk
+  serial, `Download/moviro/Judul Seri - Sumber/Season 02 Episode 05/`.
+  Unduhan lama tetap memakai lokasi, URI, dan cache yang tercatat, tanpa migrasi
+  atau unduh ulang otomatis. Ketuk film untuk memutar langsung atau buka kartu
+  serial untuk memilih episode lokal dan mengelola antrean per episode.
+- Subtitle sumber yang didukung disimpan bersama unduhan (SRT, WebVTT, TTML,
+  SSA/ASS, serta rendisi subtitle HLS yang dapat diunduh Media3). Pemutar dapat
+  memilih trek tersimpan tanpa jaringan. Subtitle yang gagal bisa dicoba lagi
+  tanpa mengunduh ulang video. HLS tetap berupa playlist dan asetnya, bukan MP4.
+- Izin penyimpanan hanya diminta untuk penulisan folder publik pada Android
+  24–28. Android 29+ memakai MediaStore; menolak notifikasi tidak membatalkan unduhan.
+
+- Refresh Beranda menyinkronkan semua repositori sebelum memuat ulang katalog
+  aktif. Sinkronisasi di detail repositori hanya memperbarui repositori itu.
+- Registry ekstensi bawaan menggunakan `HamzahSk/moviro-extension`.
+- Halaman detail tidak memutar otomatis secara bawaan. Autoplay yang diaktifkan
+  di pengaturan tidak mengambil alih sesi yang sudah berjalan.
+- Pengaturan menjadi enam halaman tersendiri untuk tampilan, ekstensi dan sumber,
+  streaming dan player, unduhan dan penyimpanan, jaringan, serta kredit dan info.
+
+### Fixed
+
+- Ekspor playlist unduhan HLS tidak lagi menutup aplikasi saat Android
+  menginisialisasi pola variabel playlist, termasuk untuk playlist tanpa variabel.
+- Pengaturan ekstensi yang memakai switch AppCompat bawaan tidak lagi menutup
+  aplikasi saat dialog ditampilkan.
+- Pemutar menampilkan satu pilihan per server dan hanya kualitas yang tersedia
+  di server aktif. Pergantian mempertahankan posisi dan status putar/jeda;
+  jika stream gagal, pemutar mencoba server alternatif secara terbatas.
+- Ikon sumber di header Beranda mengganti placeholder ukuran dari URL registry
+  sebelum memuat gambar, sehingga URL ikon CloudStream dapat dimuat dengan benar.
+
+- Lanjut menonton membuka film atau episode terakhir pada posisi tersimpan.
+  Detail menandai episode dan musim terkait; memilih episode lain memakai
+  progres episode itu, dan episode selesai dapat ditonton ulang. Episode yang
+  sudah tidak tersedia tidak dialihkan diam-diam ke episode pertama.
+- Progres online dan unduhan untuk episode yang sama tetap sinkron saat berganti
+  server atau keluar dari player. Menghapus progres serial tidak menghapus unduhan.
+- Katalog beranda dan rekomendasi tidak lagi mengulang judul yang mengarah ke
+  rute yang sama. Ini mencegah benturan key saat daftar diukur tanpa menyatukan
+  judul berbeda yang kebetulan bernama sama. Episode dengan rute sama muncul
+  sekali tanpa menghilangkan pilihan sumber, dan header antrean unduhan tidak
+  berbagi key dengan baris unduhan.
+- Tambahkan dukungan context dan penyimpanan preferensi CloudStream yang dipakai
+  ekstensi terverifikasi. Kegagalan kompatibilitas dilaporkan terpisah tanpa
+  menghapus provider lain.
+- Log crash Compose mencatat layar dan kategori pengukuran yang relevan tanpa
+  menulis key daftar atau pesan exception mentah.
+- Lengkapi kelas AndroidX yang dirujuk dialog donasi ekstensi agar pengecekan
+  Activity tidak menyebabkan crash karena kelas yang hilang.
+- Detail judul membedakan tautan lama, sumber yang tidak tersedia, respons
+  kosong, dan kegagalan ekstensi. Autoplay tidak meminta detail lagi setelah
+  gagal dimuat; tombol coba lagi tetap tersedia.
+- Pemutaran dan penyiapan unduhan mengenali MP4 valid dengan padding di awal.
+  Log diagnostik mencatat tahap dan hasil probe tanpa mengungkap URL, query,
+  header, atau isi respons.
+- Tautan MP4 tanpa ekstensi yang mendukung HTTP Range tidak lagi ditolak hanya
+  karena metadata video melewati 512 KiB pertama.
+- Transfer video aktif tidak dibatasi durasi total. Jeda koneksi, pembatalan,
+  dan batas waktu penyiapan unduhan kini dibedakan. DNS terenkripsi punya
+  waktu respons lebih longgar tanpa beralih diam-diam ke DNS sistem.
+- Pencarian dan pengambilan subtitle memberi waktu untuk beberapa permintaan.
+  SubRip UTF-16 dan Windows-1252 dapat dibaca; subtitle online dikenali oleh
+  pemutar dan trek sebelumnya dipulihkan tanpa peringatan palsu jika pemasangan gagal.
+
+- Pencarian subtitle online kini memakai parser dan alur unduhan SubDL dari
+  `subdl-toolkit.js`, termasuk pencocokan judul, musim/episode, bahasa, serta
+  ekstraksi arsip SubRip di memori tanpa bergantung pada ekstensi subtitle.
+
+- Pergantian DNS menerapkan resolver dan pool koneksi baru untuk permintaan
+  berikutnya tanpa menutup soket TLS di thread UI. Pemeriksaan lama tidak
+  menimpa status pilihan terbaru; pemutaran dan unduhan aktif tidak dihentikan.
+  Coba lagi atau kembali ke DNS sistem tanpa mengubah User-Agent.
+- Katalog dan repositori membedakan masalah koneksi, sertifikat, dan respons
+  HTTP. Sinkronisasi yang gagal tidak menghapus registry terakhir yang valid.
+- Player dan persiapan unduhan membedakan tautan rusak, akses ditolak, format
+  yang tidak didukung, dan ekstensi yang tidak mengirim tautan. Fallback dibatasi;
+  coba lagi untuk mendapatkan tautan baru.
+- Membuka dialog subtitle tidak langsung menghubungi ekstensi. Edit metadata,
+  lalu pilih Cari. Hasil dari pencarian lama tidak diterapkan setelah query,
+  episode, atau pilihan subtitle berubah.
+
+## [2.1.0] - 2026-12-09
+
+### Added
+
+- **Sumber & ekstensi:** tambahkan beberapa repositori CloudStream, sinkronkan
+  masing-masing, dan pilih sumber katalog aktif dari satu halaman.
+- **Picture-in-Picture:** tonton di jendela mengambang pada perangkat yang
+  mendukungnya.
+- **Pengaturan jaringan:** pilih DNS perangkat atau DNS-over-HTTPS (Cloudflare,
+  Google, AdGuard, atau Quad9), dan atur User-Agent bawaan untuk klien HTTP bersama.
+
+### Changed
+
+- Kontrol pemutar pindah ke kanan bawah di mode potret dan lanskap, dan bisa
+  digulir saat ruang terbatas. Ikon aplikasi juga diperbarui.
+- Pengaturan menampilkan ringkasan repositori dan sumber. Repositori yang sudah
+  disetel beserta daftar ekstensi terverifikasinya dimigrasikan otomatis.
+- GitHub Actions menandatangani dan memverifikasi APK berdasarkan tag versi,
+  lalu menerbitkannya bersama catatan rilis dan `SHA256SUMS.txt`.
+
+### Fixed
+
+- **Pemutaran:** deteksi HLS/DASH tanpa ekstensi URL dan dukungan MP4
+  terfragmentasi yang bisa diputar mandiri, termasuk URL `.m4s`. Trek audio
+  terpisah divalidasi dengan header yang sesuai, dan pesan kegagalan jaringan,
+  server, atau format lebih jelas.
+- **Lanjut menonton:** posisi film dan tiap episode tersambung antara streaming
+  dan unduhan. Detail seri dan daftar unduhan menampilkan progres, dan riwayat
+  lama tetap tersimpan.
+- **Poster katalog:** gunakan alamat sumber sebagai `Referer` saat ekstensi tidak
+  menyediakannya, agar poster yang memerlukan header ini bisa dimuat.
+
+## [1.0.0] - 2026-12-09
+
+First release under the MoviRo identity and the new application id.
+
+### Added
+
+- Native Android catalog and player: Kotlin, Jetpack Compose, Media3/ExoPlayer
+  and Room, with a midnight-blue default theme and light/dark/system options.
+- Bahasa Indonesia and English UI that switches instantly from Settings.
+- Nonton-indo CloudStream source pipeline: verified native `.cs3` bundles
+  (`repo.json` → plugin list → size and SHA-256 verification → runtime
+  registration → catalog data source).
+- Source management in Settings: select, enable/disable, sync the registry,
+  filter by name/language/content type and clear the synced cache.
+- Catalog browsing with provider category shelves, pagination, search across the
+  registered providers and genre/country/year/quality filters.
+- Detail pages with metadata, related titles and canonical season/episode
+  navigation, including anime dub variants and S0/E0 specials.
+- Playback with response-validated candidates, required headers, subtitles,
+  separate audio tracks and bounded fallback between servers.
+- Inline and fullscreen players sharing one session: position, pause state and
+  track selection survive rotation, with lock, resize, speed and track controls.
+- Offline downloads with queue control, HLS/MP4 handling, progress
+  notifications and playback from `Download/moviro`.
+- Favorites, watch history and resume positions stored locally with Room.
+- In-app "About" row showing the installed version (`BuildConfig.VERSION_NAME`).
+
+### Changed
+
+- Package migrated from `rofil.movie.app` to **`com.moviro.app`** (namespace and
+  application id), with manifest components, `FileProvider` authorities and
+  tests following the new id. The upstream bridge namespace
+  `com.lagradost.cloudstream3` is intentionally unchanged.
+- App name, theme (`Theme.MoviRo`) and user-facing copy rebranded from FREEPI to
+  **MoviRo**.
+- Launcher icon now ships from `res/mipmap-*` (`@mipmap/ic_launcher`) instead of
+  the drawable vector, so every density gets its bitmap asset.
+- CI: APKs and workflow artifacts are named `moviro-<abi>`, and the build now
+  fails when the produced APK does not declare `com.moviro.app`.
+- `rootProject.name` is `MoviRo`.
+
+### Fixed
+
+- Version name shown in Settings comes from the build itself, so CI-stamped
+  releases display the tag version.
+
+### Removed
+
+- The old `rofil.movie.app` package tree and the legacy Freepi stream naming in
+  workflows and documentation.
+
+[Unreleased]: https://github.com/HamzahSk/Freepi-Agent/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/HamzahSk/Freepi-Agent/compare/v1.0.0...v2.1.0
+[1.0.0]: https://github.com/HamzahSk/Freepi-Agent/releases/tag/v1.0.0
