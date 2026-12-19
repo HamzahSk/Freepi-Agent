@@ -17,6 +17,9 @@ dist/
 *.keystore
 *.p12
 
+# Node / JS tooling
+node_modules/
+
 # IDE
 .idea/
 *.iml

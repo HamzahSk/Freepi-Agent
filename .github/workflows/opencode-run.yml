@@ -1,0 +1,564 @@
+name: opencode (prompt.md / manual)
+run-name: opencode · ${{ github.event_name == 'push' && 'prompt.md' || inputs.phase }} · ${{ inputs.model || '' }}
+
+# Channel batch / headless:
+#   1. `plan`  : opencode membaca `prompt.md` dalam mode read-only, menulis rencana.
+#   2. `gate`  : job `apply` memakai GitHub Environment `opencode-approval`.
+#                Kalau kamu menambahkan dirimu sebagai required reviewer, run BERHENTI
+#                di sini sampai kamu klik "Approve" di tab Actions.
+#   3. `apply` : opencode mengerjakan rencana, lalu workflow membuat branch +
+#                **draft PR**. Tidak pernah push ke branch utama, tidak pernah merge.
+#
+# Pemicu:
+#   - push ke `prompt.md` yang memuat tag <opencode> (atau <oc>)
+#   - manual: Actions -> "opencode (prompt.md / manual)" -> Run workflow
+#
+# Dokumentasi lengkap: .github/opencode/README.md
+
+on:
+  push:
+    paths:
+      - "prompt.md"
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "plan = rencana saja, apply = langsung kerjakan, both = rencana lalu minta approval"
+        type: choice
+        options: [both, plan, apply]
+        default: both
+      prompt:
+        description: "Override prompt (kosong = pakai prompt.md)"
+        type: string
+        required: false
+        default: ""
+      model:
+        description: "Model provider/model (kosong = pakai vars.OPENCODE_MODEL)"
+        type: string
+        required: false
+        default: ""
+      plan:
+        description: "Rencana manual untuk phase=apply (opsional)"
+        type: string
+        required: false
+        default: ""
+      issue:
+        description: "Nomor issue untuk laporan (opsional, mis. 12)"
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: opencode-run-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+env:
+  OPENCODE_VERSION: "1.19.6"
+  NO_COLOR: "1"
+  CI: "true"
+  OPENCODE_BASE_URL: ${{ vars.OPENCODE_BASE_URL || 'https://api.xingchiapi.com/v1' }}
+  OPENCODE_API_KEY: ${{ secrets.XINGCHIAPI_API_KEY || secrets.AGENTROUTER_API_KEY }}
+  OPENCODE_MODEL: ${{ inputs.model || vars.OPENCODE_MODEL || 'agentrouter/gpt-6.3-astra' }}
+  GITHUB_MCP_TOKEN: ${{ secrets.OPENCODE_MCP_PAT }}
+  GH_TOKEN: ${{ secrets.OPENCODE_PAT || github.token }}
+
+jobs:
+  precheck:
+    name: Tag & fase
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.tags.outputs.enabled }}
+      phase: ${{ steps.tags.outputs.phase }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "Deteksi tag <opencode> / <oc> di prompt.md"
+        id: tags
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            {
+              echo "enabled=true"
+              echo "phase=${{ inputs.phase }}"
+            } >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch: phase=${{ inputs.phase }}"
+            exit 0
+          fi
+
+          python3 - "$GITHUB_OUTPUT" <<'PY'
+          import pathlib, re, sys
+
+          path = pathlib.Path("prompt.md")
+          if not path.exists():
+              with open(sys.argv[1], "a", encoding="utf-8") as out:
+                  out.write("enabled=false\nphase=plan\n")
+              print("prompt.md tidak ada; dilewati")
+              sys.exit(0)
+
+          text = path.read_text(encoding="utf-8", errors="replace")
+          enabled = re.search(r"<(?:opencode|oc)\s*(?::[^<>]*)?>", text, re.I) is not None
+          # Tag <opencode:apply> melewati fase rencana untuk run ini.
+          apply_only = re.search(r"<(?:opencode|oc)\s*:\s*apply\s*>", text, re.I) is not None
+          phase = "apply" if (enabled and apply_only) else "plan"
+
+          with open(sys.argv[1], "a", encoding="utf-8") as out:
+              out.write(f"enabled={'true' if enabled else 'false'}\n")
+              out.write(f"phase={phase}\n")
+          print(f"tag <opencode>: {enabled} · phase: {phase}")
+          PY
+
+      - name: Ringkas
+        if: always()
+        run: |
+          {
+            echo "### Aktivasi opencode"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| trigger | \`${{ github.event_name }}\` |"
+            echo "| aktif | \`${{ steps.tags.outputs.enabled }}\` |"
+            echo "| fase | \`${{ steps.tags.outputs.phase }}\` |"
+            echo "| model | \`${{ env.OPENCODE_MODEL }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  plan:
+    name: Rencana (read-only)
+    needs: precheck
+    if: >-
+      needs.precheck.outputs.enabled == 'true' &&
+      (needs.precheck.outputs.phase == 'plan' || needs.precheck.outputs.phase == 'both')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install opencode
+        run: |
+          set -Eeuo pipefail
+          npm install -g "opencode-ai@${OPENCODE_VERSION}"
+          opencode --version
+
+      - name: Render konfigurasi opencode
+        run: node .github/opencode/scripts/render-config.mjs
+
+      - name: Siapkan task prompt
+        shell: bash
+        env:
+          INPUT_PROMPT: ${{ inputs.prompt }}
+          INPUT_PLAN: ${{ inputs.plan }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/opencode"
+
+          if [[ -n "${INPUT_PROMPT}" ]]; then
+            printf '%s\n' "$INPUT_PROMPT" > "$RUNNER_TEMP/opencode/task.md"
+          elif [[ -s prompt.md ]]; then
+            cp prompt.md "$RUNNER_TEMP/opencode/task.md"
+          else
+            echo "::error::prompt.md kosong dan tidak ada input prompt."
+            exit 1
+          fi
+
+          # Tag kontrol CI bukan bagian dari tugas; buang supaya tidak membingungkan model.
+          sed -i -E 's/<\/?(opencode|oc)(\s*:[^<>]*)?>//Ig' "$RUNNER_TEMP/opencode/task.md"
+
+          cat >> "$RUNNER_TEMP/opencode/task.md" <<'EOF'
+
+          ---
+
+          Kamu berjalan sebagai `ci-plan`: hanya menyelidiki dan menulis rencana, tanpa
+          mengubah file. Sertakan bukti `file:baris`, daftar file yang akan diubah, dan
+          cara verifikasinya. Mulai jawabanmu dengan `<!-- opencode-plan -->`.
+          EOF
+
+          wc -c "$RUNNER_TEMP/opencode/task.md"
+
+      - name: Jalankan opencode (plan)
+        id: run
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          opencode run \
+            --agent ci-plan \
+            --model "$OPENCODE_MODEL" \
+            --title "plan · ${GITHUB_REPOSITORY} · ${GITHUB_RUN_ID}" \
+            --format json \
+            < "$RUNNER_TEMP/opencode/task.md" \
+            | tee "$RUNNER_TEMP/opencode/plan-events.jsonl"
+          rc="${PIPESTATUS[0]}"
+
+          python3 - "$RUNNER_TEMP/opencode/plan-events.jsonl" "$RUNNER_TEMP/opencode/plan.md" <<'PY'
+          import json, sys
+
+          texts, raw, fallback = [], [], []
+          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+              line = line.strip()
+              if not line:
+                  continue
+              raw.append(line)
+              if not line.startswith("{"):
+                  fallback.append(line)
+                  continue
+              try:
+                  event = json.loads(line)
+              except json.JSONDecodeError:
+                  fallback.append(line)
+                  continue
+              if event.get("type") != "text":
+                  continue
+              part = event.get("part") or {}
+              text = (part.get("text") or "").strip()
+              if text:
+                  texts.append(text)
+
+          plan = "\n\n".join(texts).strip()
+          if not plan:
+              # Provider/format aneh: tetap simpan sesuatu yang bisa dibaca manusia.
+              tail = "\n".join((fallback or raw)[-200:])
+              plan = (
+                  "> Catatan: teks jawaban tidak tertangkap dari event JSON. "
+                  "Isi mentah terakhir ditampilkan di bawah; artifact `opencode-plan` "
+                  "menyimpan log lengkap.\n\n" + tail
+              )
+
+          open(sys.argv[2], "w", encoding="utf-8").write(plan + "\n")
+          print(f"panjang rencana: {len(plan)} karakter (event teks: {len(texts)})")
+          PY
+
+          if [[ -s "$RUNNER_TEMP/opencode/plan.md" ]]; then
+            {
+              echo "### Rencana dari opencode"
+              echo
+              cat "$RUNNER_TEMP/opencode/plan.md"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Tidak ada teks rencana yang tertangkap; lihat artifact plan-events.jsonl."
+          fi
+
+          exit "$rc"
+
+      - name: Upload artifact rencana
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-plan
+          path: |
+            ${{ runner.temp }}/opencode/plan.md
+            ${{ runner.temp }}/opencode/plan-events.jsonl
+            ${{ runner.temp }}/opencode/task.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Lapor ke issue (opsional)
+        if: always()
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          ISSUE_INPUT: ${{ inputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          issue="${ISSUE_INPUT:-${{ vars.OPENCODE_TRACKING_ISSUE }}}"
+          [[ -n "$issue" ]] || { echo "Tidak ada issue tujuan; laporan hanya di job summary."; exit 0; }
+
+          body="$RUNNER_TEMP/opencode/comment.md"
+          {
+            echo "<!-- opencode-plan -->"
+            echo "### 🧭 Rencana opencode"
+            echo
+            if [[ -s "$RUNNER_TEMP/opencode/plan.md" ]]; then
+              cat "$RUNNER_TEMP/opencode/plan.md"
+            else
+              echo "_Rencana tidak tertangkap. Lihat artifact \`opencode-plan\`._"
+            fi
+            echo
+            echo "---"
+            echo "Setujui run ini di tab **Actions** (environment \`opencode-approval\`) untuk lanjut ke implementasi. [Log run](${RUN_URL})"
+          } > "$body"
+
+          gh issue comment "$issue" --repo "$REPO" --body-file "$body"
+
+  apply:
+    name: Terapkan (butuh approval)
+    needs: [precheck, plan]
+    # Berjalan kalau fase=apply/both, fase rencana tidak gagal, dan (kalau ada) rencana sukses.
+    if: >-
+      always() &&
+      needs.precheck.outputs.enabled == 'true' &&
+      (needs.precheck.outputs.phase == 'apply' || needs.precheck.outputs.phase == 'both') &&
+      (needs.plan.result == 'success' || needs.plan.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: opencode-approval
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ambil artifact rencana
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: opencode-plan
+          path: ${{ runner.temp }}/opencode-plan
+
+      - name: Tentukan acuan rencana
+        shell: bash
+        env:
+          INPUT_PLAN: ${{ inputs.plan }}
+        run: |
+          set -Eeuo pipefail
+          plan_file="$RUNNER_TEMP/opencode/plan.md"
+          mkdir -p "$RUNNER_TEMP/opencode"
+          : > "$plan_file"
+
+          if [[ -n "${INPUT_PLAN}" ]]; then
+            printf '%s\n' "$INPUT_PLAN" > "$plan_file"
+            echo "Memakai rencana dari input workflow."
+          elif [[ -s "$RUNNER_TEMP/opencode-plan/plan.md" ]]; then
+            cp "$RUNNER_TEMP/opencode-plan/plan.md" "$plan_file"
+            echo "Memakai rencana dari artifact job plan."
+          fi
+
+          if [[ -s "$plan_file" ]]; then
+            echo "OPENCODE_PLAN_FILE=$plan_file" >> "$GITHUB_ENV"
+            echo "### Acuan rencana" >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+            cat "$plan_file" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Tidak ada rencana tertulis; ci-apply akan menyusun langkahnya sendiri."
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install opencode
+        run: |
+          set -Eeuo pipefail
+          npm install -g "opencode-ai@${OPENCODE_VERSION}"
+          opencode --version
+
+      - name: Render konfigurasi opencode
+        run: node .github/opencode/scripts/render-config.mjs
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36"
+
+      - name: Siapkan task prompt
+        shell: bash
+        env:
+          INPUT_PROMPT: ${{ inputs.prompt }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/opencode"
+
+          if [[ -n "${INPUT_PROMPT}" ]]; then
+            printf '%s\n' "$INPUT_PROMPT" > "$RUNNER_TEMP/opencode/task.md"
+          elif [[ -s prompt.md ]]; then
+            cp prompt.md "$RUNNER_TEMP/opencode/task.md"
+          else
+            echo "::error::prompt.md kosong dan tidak ada input prompt."
+            exit 1
+          fi
+
+          sed -i -E 's/<\/?(opencode|oc)(\s*:[^<>]*)?>//Ig' "$RUNNER_TEMP/opencode/task.md"
+
+          cat >> "$RUNNER_TEMP/opencode/task.md" <<'EOF'
+
+          ---
+
+          Kamu berjalan sebagai `ci-apply`. Rencana yang disetujui (kalau ada) ada di
+          sistem prompt. Kerjakan, jalankan verifikasi yang masuk akal, lalu laporkan
+          file yang berubah, perintah yang dijalankan, dan sisa risiko. Jangan commit
+          atau push — workflow yang melakukannya setelah kamu selesai.
+          EOF
+
+      - name: Jadikan gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Jalankan opencode (apply)
+        id: run
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/opencode"
+
+          opencode run \
+            --agent ci-apply \
+            --model "$OPENCODE_MODEL" \
+            --title "apply · ${GITHUB_REPOSITORY} · ${GITHUB_RUN_ID}" \
+            --auto \
+            < "$RUNNER_TEMP/opencode/task.md" \
+            | tee "$RUNNER_TEMP/opencode/apply.log"
+          rc="${PIPESTATUS[0]}"
+
+          echo "opencode exit code: $rc"
+          exit "$rc"
+
+      - name: Kumpulkan perubahan
+        id: changes
+        if: always()
+        shell: bash
+        run: bash .github/opencode/scripts/collect-changes.sh "$RUNNER_TEMP/opencode/changes"
+
+      - name: Buat draft PR
+        id: pr
+        if: steps.changes.outputs.has_changes == 'true'
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.ref_name }}
+          BRANCH: opencode/run-${{ github.run_id }}-${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Token GitHub tidak tersedia."
+            exit 1
+          fi
+          echo "::add-mask::${GH_TOKEN}"
+
+          suffix=""
+          if [[ "${{ steps.run.outcome }}" != "success" ]]; then
+            suffix=" (draft — run opencode tidak selesai bersih)"
+          fi
+
+          git config user.name "opencode[bot]"
+          git config user.email "opencode@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+
+          git checkout -b "$BRANCH"
+          git commit --no-verify -m "opencode: terapkan rencana run #${GITHUB_RUN_ID}" \
+            -m "Dibuat otomatis oleh opencode di GitHub Actions. Log: ${RUN_URL}"
+          git push -u origin "$BRANCH"
+
+          body="$RUNNER_TEMP/opencode/pr-body.md"
+          {
+            echo "Draft PR otomatis dari opencode."
+            echo
+            echo "- Run: ${RUN_URL}"
+            echo "- Model: \`${OPENCODE_MODEL}\`"
+            echo
+            echo "## Ringkasan perubahan"
+            echo '```'
+            cat "$RUNNER_TEMP/opencode/changes/changes.stat"
+            echo '```'
+            if [[ -s "$RUNNER_TEMP/opencode/plan.md" ]]; then
+              echo
+              echo "<details><summary>Rencana yang disetujui</summary>"
+              echo
+              head -c 20000 "$RUNNER_TEMP/opencode/plan.md"
+              echo
+              echo "</details>"
+            fi
+            echo
+            echo "_Review diff, cek CI, lalu merge sendiri kalau sudah oke._"
+          } > "$body"
+
+          existing="$(gh pr list --repo "$REPO" --head "$BRANCH" --json url --jq '.[0].url // ""')"
+          if [[ -n "$existing" ]]; then
+            echo "PR sudah ada: $existing"
+            echo "pr_url=$existing" >> "$GITHUB_OUTPUT"
+          else
+            url="$(gh pr create --repo "$REPO" --draft --base "$BASE_BRANCH" --head "$BRANCH" \
+              --title "opencode: run #${GITHUB_RUN_ID}${suffix}" --body-file "$body")"
+            echo "PR dibuat: $url"
+            echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload artifact perubahan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-apply
+          path: |
+            ${{ runner.temp }}/opencode/apply.log
+            ${{ runner.temp }}/opencode/changes/
+            ${{ runner.temp }}/opencode/plan.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Lapor ke issue (opsional)
+        if: always()
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          ISSUE_INPUT: ${{ inputs.issue }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+          CHANGED: ${{ steps.changes.outputs.changed_count }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          issue="${ISSUE_INPUT:-${{ vars.OPENCODE_TRACKING_ISSUE }}}"
+          [[ -n "$issue" ]] || { echo "Tidak ada issue tujuan; laporan hanya di job summary."; exit 0; }
+
+          body="$RUNNER_TEMP/opencode/report.md"
+          {
+            echo "<!-- opencode-report -->"
+            echo "### 🤖 opencode selesai"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| file berubah | ${CHANGED:-0} |"
+            echo "| draft PR | ${PR_URL:-tidak ada perubahan} |"
+            echo "| log | [run](${RUN_URL}) |"
+          } > "$body"
+
+          gh issue comment "$issue" --repo "$REPO" --body-file "$body"
+
+      - name: Ringkasan akhir
+        if: always()
+        env:
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+          CHANGED: ${{ steps.changes.outputs.changed_count }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "### Hasil apply"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| file berubah | ${CHANGED:-0} |"
+            echo "| draft PR | ${PR_URL:-tidak ada perubahan} |"
+            echo "| log | [run](${RUN_URL}) |"
+            echo
+            echo "Tidak ada commit/push ke \`${{ github.ref_name }}\`; semua perubahan ada di branch draft PR."
+          } >> "$GITHUB_STEP_SUMMARY"
