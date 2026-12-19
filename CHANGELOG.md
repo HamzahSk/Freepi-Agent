@@ -38,6 +38,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Modernisasi UI pemutar fullscreen tanpa bingkai putih: tombol kontrol bawah jadi lingkaran gelap dengan jarak renggang, tombol ±15 detik memakai ikon panah melingkar, tombol playlist di tengah kanan membuka sidebar episode (menyingkirkan dialog daftar), tombol mini player diganti tombol unduh yang membuka pemilih unduhan, dan baris atas menambah ikon auto-play di kiri unduh.
 
 ### Fixed
+- Rapikan kembali pemutar fullscreen: kapsul episode menempel di sisi paling kiri baris kontrol bawah, arah ikon putar-ulang/maju ±15 detik sesuai arah seek (mundur ↺, maju ↻), dan baris judul serta kontrol atas naik ke posisi paling atas.
 - Putar stream yang membutuhkan interceptor sesi ekstensi (`getVideoInterceptor`): link seperti Idlix/majorplay tidak lagi dibuang sebagai “tidak menyediakan link playable”, dan interceptor yang sama dipakai saat validasi serta oleh Media3 untuk manifest, varian, segmen, dan audio.
 - Sinkronkan gestur volume pemutar dengan volume media perangkat dan tampilkan indikator pemutar setiap kali tombol volume perangkat ditekan.
 - Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.

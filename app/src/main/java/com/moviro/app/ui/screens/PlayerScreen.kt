@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -64,6 +63,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
@@ -93,13 +93,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -160,8 +156,6 @@ import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SubtitleOrigin
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
-import kotlin.math.cos
-import kotlin.math.sin
 
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
 private const val DEFAULT_SCREEN_BRIGHTNESS = 0.5f
@@ -459,7 +453,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
                                 listOf(CinemaScrimTop, Color.Transparent)
                             )
                         )
-                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal))
                         .padding(horizontal = Space.md, vertical = Space.sm),
                     horizontalArrangement = Arrangement.spacedBy(Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -838,59 +832,22 @@ internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -
             Modifier.size(44.dp).background(CinemaGlass, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            SeekRingGlyph(backward, seconds, Modifier.size(34.dp))
-        }
-    }
-}
-
-/**
- * Circular arrow around the skip seconds, matching the modern player look:
- * the head sits at the top of the ring and points along the sweep direction.
- */
-@Composable
-private fun SeekRingGlyph(backward: Boolean, seconds: Int, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val ringColor = CinemaText
-            val strokeWidth = 2.2.dp.toPx()
-            val inset = strokeWidth / 2 + 1.5.dp.toPx()
-            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-            val startAngle = if (backward) 280f else 260f
-            val sweepAngle = if (backward) -290f else 290f
-            drawArc(
-                color = ringColor,
-                startAngle = startAngle,
-                sweepAngle = sweepAngle,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            // Material Replay reads as a counter-clockwise ring (rewind); mirrored for forward.
+            Icon(
+                imageVector = Icons.Filled.Replay,
+                contentDescription = null,
+                tint = CinemaText,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (backward) Modifier else Modifier.graphicsLayer(scaleX = -1f)),
             )
-            val radians = Math.toRadians(startAngle.toDouble())
-            val centerX = inset + arcSize.width / 2
-            val centerY = inset + arcSize.height / 2
-            val radius = arcSize.minDimension / 2
-            val pointX = centerX + (cos(radians) * radius).toFloat()
-            val pointY = centerY + (sin(radians) * radius).toFloat()
-            val direction = if (sweepAngle > 0) 1.0 else -1.0
-            val tangentX = (-sin(radians) * direction).toFloat()
-            val tangentY = (cos(radians) * direction).toFloat()
-            val headLength = 6.5.dp.toPx()
-            val headWidth = 3.2.dp.toPx()
-            val arrowhead = Path().apply {
-                moveTo(pointX + tangentX * headLength, pointY + tangentY * headLength)
-                lineTo(pointX - tangentY * headWidth, pointY + tangentX * headWidth)
-                lineTo(pointX + tangentY * headWidth, pointY - tangentX * headWidth)
-                close()
-            }
-            drawPath(arrowhead, color = ringColor)
+            Text(
+                text = "$seconds",
+                color = CinemaText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
-        Text(
-            text = "$seconds",
-            color = CinemaText,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
     }
 }
 
@@ -950,18 +907,26 @@ internal fun PlayerBottomActions(
             ) { episodeNav.nextSlug?.let(episodeNav.onSelect) }
             Spacer(Modifier.width(Space.sm))
         }
+        // Weighted right slot absorbs the leftover width so the episode pills stay
+        // pinned to the far left while the action row and exit hug the right edge.
         Row(
-            Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState(), reverseScrolling = true),
-            horizontalArrangement = Arrangement.spacedBy(Space.md),
+            Modifier.weight(1f, fill = true),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
-            content = { actions() },
-        )
-        Spacer(Modifier.width(Space.sm))
-        IconButton(
-            onClick = onExit,
-            modifier = Modifier.background(CinemaGlass, CircleShape),
         ) {
-            Icon(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), tint = CinemaText)
+            Row(
+                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
+                verticalAlignment = Alignment.CenterVertically,
+                content = { actions() },
+            )
+            Spacer(Modifier.width(Space.sm))
+            IconButton(
+                onClick = onExit,
+                modifier = Modifier.background(CinemaGlass, CircleShape),
+            ) {
+                Icon(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), tint = CinemaText)
+            }
         }
     }
 }
