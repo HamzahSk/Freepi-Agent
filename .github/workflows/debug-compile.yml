@@ -59,3 +59,31 @@ jobs:
             done < <(tail -40 /tmp/build.log)
             exit 1
           fi
+
+      - name: Run focused unit tests and annotate results
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest \
+            --tests 'com.moviro.app.data.cloudstream.*' \
+            --tests 'com.moviro.app.data.scrape.*' \
+            --tests 'com.moviro.app.ui.player.*' > /tmp/test.log 2>&1
+          status=$?
+          echo "test exit: $status"
+          while IFS= read -r line; do
+            line="${line//'%'/'%25'}"
+            line="${line//$'\r'/}"
+            echo "::notice title=tests::${line}"
+          done < <(grep -aE "tests completed|BUILD SUCCESSFUL|BUILD FAILED" /tmp/test.log | head -5)
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              line="${line//$'\r'/}"
+              echo "::error title=test::${line}"
+            done < <(grep -aE "^(e|w): |FAILED|Unresolved|error:|Caused by" /tmp/test.log | head -40)
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              line="${line//$'\r'/}"
+              echo "::warning title=testtail::${line}"
+            done < <(tail -40 /tmp/test.log)
+            exit 1
+          fi
