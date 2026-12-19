@@ -26,6 +26,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Tambahkan gestur vertikal saat kontrol pemutar tersembunyi: sisi kiri mengatur kecerahan dan sisi kanan mengatur volume, termasuk boost hingga 150% dengan indikator merah di atas 100%.
 - Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
 - Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.
+- Ikon auto-play di pemutar fullscreen untuk lanjut ke episode berikutnya secara otomatis saat video selesai (tersimpan sebagai preferensi, hanya untuk series).
+- Tombol kapsul "Ep. Sebelumnya" dan "Ep. Selanjutnya" di kiri bawah pemutar fullscreen untuk berpindah episode; keduanya hanya tampil pada series yang punya daftar episode.
 
 ### Changed
 - Buka detail offline saat kartu atau notifikasi unduhan diketuk, simpan snapshot metadata judul bersama unduhan, dan izinkan perpindahan ke episode lain yang tersedia secara lokal.
@@ -33,6 +35,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Ringkas header Beranda, kurangi radius dan tinggi visual chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.
 - Isi fallback bendera untuk kode bahasa umum tanpa region, sambil tetap memakai region eksplisit saat tersedia.
 - Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
+- Modernisasi UI pemutar fullscreen tanpa bingkai putih: tombol kontrol bawah jadi lingkaran gelap dengan jarak renggang, tombol ±15 detik memakai ikon panah melingkar, tombol playlist di tengah kanan membuka sidebar episode (menyingkirkan dialog daftar), tombol mini player diganti tombol unduh yang membuka pemilih unduhan, dan baris atas menambah ikon auto-play di kiri unduh.
 
 ### Fixed
 - Putar stream yang membutuhkan interceptor sesi ekstensi (`getVideoInterceptor`): link seperti Idlix/majorplay tidak lagi dibuang sebagai “tidak menyediakan link playable”, dan interceptor yang sama dipakai saat validasi serta oleh Media3 untuk manifest, varian, segmen, dan audio.

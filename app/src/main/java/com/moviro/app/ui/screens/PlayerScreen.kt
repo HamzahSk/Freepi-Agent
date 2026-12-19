@@ -13,11 +13,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.safeDrawing
@@ -46,10 +48,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -59,10 +64,11 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -87,8 +93,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -110,9 +121,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import com.moviro.app.R
+import com.moviro.app.data.local.watchSeriesSlug
 import com.moviro.app.ui.components.OptionRow
 import com.moviro.app.ui.components.PlayerLoading
 import com.moviro.app.ui.player.DeviceVolumeKeyHost
+import com.moviro.app.ui.player.EpisodeSidebar
 import com.moviro.app.ui.player.MAX_VOLUME_FRACTION
 import com.moviro.app.ui.player.PlayerGestureOverlay
 import com.moviro.app.ui.player.PlayerRotation
@@ -123,15 +136,16 @@ import com.moviro.app.ui.player.VideoResizeMode
 import com.moviro.app.ui.player.adjustBrightnessByDrag
 import com.moviro.app.ui.player.adjustVolumeByDrag
 import com.moviro.app.ui.player.brightnessPercent
+import com.moviro.app.ui.player.canControlEpisodes
 import com.moviro.app.ui.player.canEnterPip
 import com.moviro.app.ui.player.canUsePlayerSwipeControls
 import com.moviro.app.ui.player.enterPlayerPip
+import com.moviro.app.ui.player.episodeNeighbors
 import com.moviro.app.ui.player.volumeBoosted
 import com.moviro.app.ui.player.volumePercent
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaAccent
 import com.moviro.app.ui.theme.CinemaGlass
-import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaScrimBottom
@@ -139,7 +153,6 @@ import com.moviro.app.ui.theme.CinemaScrimTop
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.Space
-import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.util.formatMediaTime
@@ -147,6 +160,8 @@ import com.moviro.app.ui.viewmodel.PlayerViewModel
 import com.moviro.app.ui.viewmodel.SubtitleOrigin
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
 private const val DEFAULT_SCREEN_BRIGHTNESS = 0.5f
@@ -154,7 +169,7 @@ private const val GESTURE_INDICATOR_DELAY_MS = 800L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (() -> Unit)? = null) {
+fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -224,6 +239,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
         }
     }
     BackHandler(onBack = exitPlayer)
+    // Composed after the exit handler so the sidebar consumes back first while open.
+    BackHandler(enabled = showEpisodes) { showEpisodes = false }
 
     val pipActivity = activity as? ComponentActivity
     if (pipAvailable && pipActivity != null) DisposableEffect(pipActivity, viewModel) {
@@ -308,7 +325,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
     DisposableEffect(viewModel) { onDispose { viewModel.closeSubtitleSearch() } }
     val busy = showSpeed || showQuality || showSubtitles || subtitleSearch != null || showSources || showEpisodes ||
         scrubbing || state.loadingDetail || state.resolving || state.buffering || state.error != null || state.subtitleNotice != null
-    val swipeEnabled = canUsePlayerSwipeControls(controls.visible, controls.locked, inPip, busy)
+    val swipeEnabled = canUsePlayerSwipeControls(controls.visible, controls.locked, inPip, busy) && !showEpisodes
     LaunchedEffect(swipeEnabled) {
         if (!swipeEnabled && swipeActive) {
             swipeActive = false
@@ -423,6 +440,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
             }
         }
 
+        val detail = state.detail
+        val episodesReady = canControlEpisodes(detail?.series, state.offline)
+        val canDownload = !state.offline && detail != null && detail.downloadSupported && detail.contentType != "Live" &&
+            (detail.sources.isNotEmpty() || detail.watchSeriesSlug != null)
         AnimatedVisibility(
             visible = !controls.locked && (controls.visible || state.error != null),
             enter = fadeIn(),
@@ -445,7 +466,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                 ) {
                     IconButton(
                         onClick = exitPlayer,
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -477,15 +498,40 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         Text(stringResource(warning), color = CinemaText, style = MaterialTheme.typography.bodySmall,
                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = Space.sm))
                     }
-                    if (onMinimize != null) IconButton(
-                        onClick = onMinimize,
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                    if (episodesReady) {
+                        val autoNext = state.autoPlayNext
+                        val autoplayLabel = stringResource(R.string.player_autoplay)
+                        IconButton(
+                            onClick = { controls = controls.interact(); viewModel.setAutoPlayNext(!autoNext) },
+                            modifier = Modifier
+                                .background(CinemaGlass, CircleShape)
+                                .semantics { contentDescription = autoplayLabel },
+                        ) {
+                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.Autorenew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = if (autoNext) CinemaText else CinemaText.copy(alpha = 0.45f),
+                                )
+                                Icon(
+                                    Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = if (autoNext) CinemaText else CinemaText.copy(alpha = 0.45f),
+                                )
+                            }
+                        }
+                    }
+                    if (onDownload != null && canDownload) IconButton(
+                        onClick = { controls = controls.interact(); onDownload() },
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
-                        Icon(Icons.Filled.VerticalAlignBottom, stringResource(R.string.player_minimize), tint = CinemaText)
+                        Icon(Icons.Filled.Download, stringResource(R.string.download), tint = CinemaText)
                     }
                     IconButton(
                         onClick = { controls = controls.rotate() },
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         val mode = when (controls.rotation) {
                             PlayerRotation.Landscape -> R.string.rotation_landscape
@@ -496,7 +542,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                     }
                     if (pipAvailable && pipActivity != null) IconButton(
                         onClick = { enterPlayerPip(pipActivity, viewModel.player.videoSize) },
-                        modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                        modifier = Modifier.background(CinemaGlass, CircleShape),
                     ) {
                         Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip), tint = CinemaText)
                     }
@@ -510,10 +556,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         onClick = { controls = controls.lock() },
                         modifier = Modifier.align(Alignment.CenterStart)
                             .padding(Space.sm)
-                            .background(CinemaGlass, CircleShape)
-                            .border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                            .background(CinemaGlass, CircleShape),
                     ) {
                         Icon(Icons.Filled.Lock, stringResource(R.string.player_lock), tint = CinemaText)
+                    }
+                    if (episodesReady && state.error == null) IconButton(
+                        onClick = { controls = controls.interact(); showEpisodes = true },
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .padding(Space.sm)
+                            .background(CinemaGlass, CircleShape),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes), tint = CinemaText)
                     }
                     // Transport controls appear only once playback is ready for interaction.
                     if (state.resolved != null && !state.resolving && !state.buffering && state.error == null) Row(
@@ -577,8 +630,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                         color = CinemaMuted,
                         style = MaterialTheme.typography.labelMedium,
                     )
-                    PlayerBottomActions(onExit = exitPlayer) {
-                        if (!state.detail?.series?.seasons.isNullOrEmpty()) ControlIcon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes)) { showEpisodes = true }
+                    val episodeNav = if (episodesReady) {
+                        val (previousSlug, nextSlug) = episodeNeighbors(detail?.series, detail?.slug)
+                        PlayerEpisodeNav(previousSlug, nextSlug) { target ->
+                            viewModel.openEpisode(target)
+                            controls = controls.interact()
+                        }
+                    } else null
+                    PlayerBottomActions(onExit = exitPlayer, episodeNav = episodeNav) {
                         val resize = resizeLabel(state.resizeMode)
                         ControlIcon(icon = Icons.Filled.AspectRatio, label = stringResource(R.string.player_resize, resize), value = resize, enabled = state.resolved != null) {
                             viewModel.cycleResizeMode(); resizeNotice = true; controls = controls.interact()
@@ -614,7 +673,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
             .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm)) {
             IconButton(
                 onClick = { controls = controls.unlock() },
-                modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                modifier = Modifier.background(CinemaGlass, CircleShape),
             ) {
                 Icon(Icons.Filled.LockOpen, stringResource(R.string.player_unlock), tint = CinemaText)
             }
@@ -634,22 +693,28 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onMinimize: (()
                 .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(top = Space.md),
         )
+
+        AnimatedVisibility(
+            visible = showEpisodes,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+        ) {
+            detail?.series?.let { series ->
+                EpisodeSidebar(
+                    series = series,
+                    currentSlug = detail?.slug,
+                    onSelect = { target ->
+                        showEpisodes = false
+                        controls = controls.interact()
+                        viewModel.openEpisode(target)
+                    },
+                    onClose = { showEpisodes = false; controls = controls.interact() },
+                )
+            }
+        }
     }
 
     if (inPip) return
-
-    if (showEpisodes) {
-        val detail = state.detail
-        val options = detail?.series?.seasons.orEmpty().flatMap { season ->
-            season.episodes.map { episode -> Triple(episode.slug, season.number, episode) }
-        }.map { (slug, season, episode) ->
-            val position = watchEpisodeLabel(season, episode.number)
-            slug to listOf(position, episode.title).filter(String::isNotBlank).joinToString(" · ")
-        }
-        OptionDialog(stringResource(R.string.episodes), options, detail?.slug.orEmpty(), onSelect = {
-            viewModel.openEpisode(it); showEpisodes = false; controls = controls.interact()
-        }, onDismiss = { showEpisodes = false })
-    }
 
     if (showSpeed) OptionDialog(
         stringResource(R.string.player_speed),
@@ -770,11 +835,62 @@ internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -
         modifier = Modifier.size(Space.target).pressScale(interactions).semantics { contentDescription = description },
     ) {
         Box(
-            Modifier.size(44.dp).background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+            Modifier.size(44.dp).background(CinemaGlass, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (backward) "−$seconds" else "+$seconds", color = CinemaText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            SeekRingGlyph(backward, seconds, Modifier.size(34.dp))
         }
+    }
+}
+
+/**
+ * Circular arrow around the skip seconds, matching the modern player look:
+ * the head sits at the top of the ring and points along the sweep direction.
+ */
+@Composable
+private fun SeekRingGlyph(backward: Boolean, seconds: Int, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val ringColor = CinemaText
+            val strokeWidth = 2.2.dp.toPx()
+            val inset = strokeWidth / 2 + 1.5.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            val startAngle = if (backward) 280f else 260f
+            val sweepAngle = if (backward) -290f else 290f
+            drawArc(
+                color = ringColor,
+                startAngle = startAngle,
+                sweepAngle = sweepAngle,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+            val radians = Math.toRadians(startAngle.toDouble())
+            val centerX = inset + arcSize.width / 2
+            val centerY = inset + arcSize.height / 2
+            val radius = arcSize.minDimension / 2
+            val pointX = centerX + (cos(radians) * radius).toFloat()
+            val pointY = centerY + (sin(radians) * radius).toFloat()
+            val direction = if (sweepAngle > 0) 1.0 else -1.0
+            val tangentX = (-sin(radians) * direction).toFloat()
+            val tangentY = (cos(radians) * direction).toFloat()
+            val headLength = 6.5.dp.toPx()
+            val headWidth = 3.2.dp.toPx()
+            val arrowhead = Path().apply {
+                moveTo(pointX + tangentX * headLength, pointY + tangentY * headLength)
+                lineTo(pointX - tangentY * headWidth, pointY + tangentX * headWidth)
+                lineTo(pointX + tangentY * headWidth, pointY - tangentX * headWidth)
+                close()
+            }
+            drawPath(arrowhead, color = ringColor)
+        }
+        Text(
+            text = "$seconds",
+            color = CinemaText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
@@ -793,28 +909,96 @@ private fun LargeRoundButton(
         modifier = Modifier
             .size(size)
             .pressScale(interactions)
-            .background(background, CircleShape)
-            .border(Stroke.border, CinemaGlassBorder, CircleShape),
+            .background(background, CircleShape),
     ) {
         Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.5f))
     }
 }
 
+/** Episode navigation targets for the bottom-left capsules; null hides them. */
+internal data class PlayerEpisodeNav(
+    val previousSlug: String?,
+    val nextSlug: String?,
+    val onSelect: (String) -> Unit,
+)
+
 @Composable
-internal fun PlayerBottomActions(onExit: () -> Unit, actions: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+internal fun PlayerBottomActions(
+    onExit: () -> Unit,
+    episodeNav: PlayerEpisodeNav? = null,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (episodeNav != null) {
+            EpisodePill(
+                text = stringResource(R.string.episode_previous),
+                icon = Icons.Filled.SkipPrevious,
+                iconFirst = true,
+                enabled = episodeNav.previousSlug != null,
+            ) { episodeNav.previousSlug?.let(episodeNav.onSelect) }
+            Spacer(Modifier.width(Space.sm))
+            EpisodePill(
+                text = stringResource(R.string.episode_next),
+                icon = Icons.Filled.SkipNext,
+                iconFirst = false,
+                enabled = episodeNav.nextSlug != null,
+            ) { episodeNav.nextSlug?.let(episodeNav.onSelect) }
+            Spacer(Modifier.width(Space.sm))
+        }
         Row(
             Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState(), reverseScrolling = true),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
             verticalAlignment = Alignment.CenterVertically,
             content = { actions() },
         )
         Spacer(Modifier.width(Space.sm))
         IconButton(
             onClick = onExit,
-            modifier = Modifier.background(CinemaGlass, CircleShape).border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+            modifier = Modifier.background(CinemaGlass, CircleShape),
         ) {
             Icon(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), tint = CinemaText)
+        }
+    }
+}
+
+@Composable
+private fun EpisodePill(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconFirst: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val tint = CinemaText.copy(alpha = if (enabled) 1f else 0.4f)
+    val interactions = remember { MutableInteractionSource() }
+    val pillShape = RoundedCornerShape(percent = 50)
+    Row(
+        Modifier
+            .heightIn(min = Space.target)
+            .clip(pillShape)
+            .background(CinemaGlass, pillShape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactions,
+                indication = androidx.compose.material3.ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = Space.md, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (iconFirst) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(Space.icon))
+            Text(text, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        } else {
+            Text(text, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(Space.icon))
         }
     }
 }
@@ -830,14 +1014,12 @@ private fun ControlIcon(
 ) {
     val tint = if (active) CinemaAccent else CinemaText.copy(alpha = if (enabled) 1f else 0.46f)
     val interactions = remember { MutableInteractionSource() }
-    val bg = if (active) CinemaAccent.copy(alpha = 0.16f) else CinemaGlass.copy(alpha = 0.45f)
-    val borderColor = if (active) CinemaAccent.copy(alpha = 0.45f) else CinemaGlassBorder.copy(alpha = 0.5f)
+    val bg = if (active) CinemaAccent.copy(alpha = 0.16f) else CinemaGlass
     Column(
         Modifier.widthIn(min = Space.target).heightIn(min = Space.target)
             .pressScale(interactions, enabled = enabled)
-            .clip(MaterialTheme.shapes.small)
-            .background(bg, MaterialTheme.shapes.small)
-            .border(Stroke.hairline, borderColor, MaterialTheme.shapes.small)
+            .clip(CircleShape)
+            .background(bg, CircleShape)
             .clickable(enabled = enabled, interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.sm, vertical = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

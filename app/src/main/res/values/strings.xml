@@ -233,12 +233,14 @@
     <string name="player_unlock">Unlock screen</string>
     <string name="player_open_fullscreen">Open fullscreen player</string>
     <string name="player_exit_fullscreen">Exit fullscreen</string>
-    <string name="player_minimize">Minimize in MoviRo</string>
     <string name="player_mini_details">Open playing title</string>
     <string name="player_mini_close">Close mini player and stop playback</string>
     <string name="player_mini_controls">Mini player controls</string>
     <string name="player_rotation">Rotate: %1$s</string>
     <string name="player_pip">System picture-in-picture</string>
+    <string name="player_autoplay">Auto-play next episode</string>
+    <string name="episode_previous">Previous ep.</string>
+    <string name="episode_next">Next ep.</string>
     <string name="player_gesture_area">Playback gestures</string>
     <string name="player_toggle_controls">Show or hide playback controls</string>
     <string name="player_brightness">Brightness %1$d%%</string>

@@ -51,7 +51,7 @@ class PlayerBottomActionsTest {
         setActions(size)
         val viewport = compose.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot
         val first = compose.onNodeWithTag("action-0").fetchSemanticsNode().boundsInRoot
-        val last = compose.onNodeWithTag("action-5").fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithTag("action-4").fetchSemanticsNode().boundsInRoot
         val exit = exitButton().fetchSemanticsNode().boundsInRoot
         assertTrue(first.left >= viewport.center.x)
         assertTrue(last.right < exit.left)
@@ -68,7 +68,7 @@ class PlayerBottomActionsTest {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size)) {
                 Box(Modifier.fillMaxSize().testTag("viewport"), contentAlignment = Alignment.BottomEnd) {
                     PlayerBottomActions(onExit = {}) {
-                        repeat(6) { index -> Box(Modifier.size(Space.target).testTag("action-$index")) }
+                        repeat(5) { index -> Box(Modifier.size(Space.target).testTag("action-$index")) }
                     }
                 }
             }

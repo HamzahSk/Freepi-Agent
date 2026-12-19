@@ -39,6 +39,7 @@ data class PlaybackSettings(
     val seekIncrementSeconds: Int = 15,
     val defaultSpeed: Float = 1f,
     val defaultResizeMode: DefaultResizeMode = DefaultResizeMode.FIT,
+    val autoPlayNext: Boolean = true,
 )
 
 class PlaybackPreferences(context: Context) {
@@ -60,6 +61,7 @@ class PlaybackPreferences(context: Context) {
             defaultSpeed = preferences.getFloat("default_speed", 1f).takeIf { it in playbackSpeeds } ?: 1f,
             defaultResizeMode = DefaultResizeMode.entries.firstOrNull { it.name == preferences.getString("default_resize_mode", null) }
                 ?: DefaultResizeMode.FIT,
+            autoPlayNext = preferences.getBoolean("auto_play_next", true),
         ),
     )
     val state = _state.asStateFlow()
@@ -118,6 +120,13 @@ class PlaybackPreferences(context: Context) {
         preferences.edit().putString("default_resize_mode", mode.name).apply()
         _state.update { it.copy(defaultResizeMode = mode) }
     }
+
+    var autoPlayNext: Boolean
+        get() = state.value.autoPlayNext
+        set(value) {
+            preferences.edit().putBoolean("auto_play_next", value).apply()
+            _state.update { it.copy(autoPlayNext = value) }
+        }
 
     companion object {
         val videoHeights = listOf(360, 480, 720, 1080, 1440, 2160)
