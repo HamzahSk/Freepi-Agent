@@ -53,6 +53,7 @@ import com.moviro.app.data.subtitle.SubtitleSearchHit
 import com.moviro.app.ui.player.ManualSubtitle
 import com.moviro.app.ui.player.ONLINE_SUBTITLE_TRACK_ID
 import com.moviro.app.ui.player.SOURCE_SUBTITLE_TRACK_PREFIX
+import com.moviro.app.ui.player.mediaClient
 import com.moviro.app.ui.player.mediaSource
 import com.moviro.app.ui.player.selectTextTrack
 import com.moviro.app.ui.player.subtitleTrackId
@@ -614,9 +615,10 @@ class PlayerViewModel(
     }
 
     private fun mediaSourceFactory(
+        client: Call.Factory,
         headers: Map<String, String>,
         subtitleHeaders: Map<String, Map<String, String>> = emptyMap(),
-    ) = DefaultMediaSourceFactory(playbackDataSourceFactory(appContext, okHttpClient, headers, subtitleHeaders))
+    ) = DefaultMediaSourceFactory(playbackDataSourceFactory(appContext, client, headers, subtitleHeaders))
 
     private fun prepare(resolved: ResolvedStream) {
         val externalSubtitles = resolved.subtitles.distinctBy { it.url }
@@ -637,13 +639,16 @@ class PlayerViewModel(
                 .build()
         }
         val item = resolved.playbackMediaItem(_state.value.title, subtitles)
+        // Everything of this stream (manifest, variants, segments, audio) travels
+        // through the client that carries the extension's media interceptor.
+        val client = mediaClient(okHttpClient, resolved.url)
 
         playbackSources = { mediaId ->
-            val primary = mediaSourceFactory(resolved.headers, externalSubtitles.associate { it.url to it.headers })
+            val primary = mediaSourceFactory(client, resolved.headers, externalSubtitles.associate { it.url to it.headers })
                 .createMediaSource(item.buildUpon().setMediaId(mediaId).build())
             val audio = resolved.audioTracks.map { track ->
                 val audioItem = MediaItem.Builder().setUri(track.url).setMimeType(track.mimeType).build()
-                FilteringMediaSource(mediaSourceFactory(track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
+                FilteringMediaSource(mediaSourceFactory(client, track.headers).createMediaSource(audioItem), C.TRACK_TYPE_AUDIO)
             }
             listOf(primary) + audio
         }
