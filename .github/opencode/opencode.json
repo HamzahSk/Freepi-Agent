@@ -3,7 +3,10 @@
   "model": "agentrouter/gpt-6.3-astra",
   "default_agent": "ci-plan",
   "autoupdate": false,
-  "instructions": [".github/opencode/prompts/instructions.md"],
+  "instructions": [
+    ".github/opencode/AGENTS.md",
+    ".github/opencode/prompts/instructions.md"
+  ],
   "permission": {
     "read": {
       "*": "allow",

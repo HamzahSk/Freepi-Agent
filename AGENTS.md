@@ -147,6 +147,11 @@ so say so instead of pretending a build passed.
 
 - `prompt.md` drives the agent workflows; `<freepi>` / `<codex>` tags in it are
   control markers — never edit, duplicate or remove them unless explicitly asked.
+- `opencode.yml` / `opencode-run.yml`: the opencode agent runs (comment `/oc ...`,
+  or `prompt.md` with an `<opencode>` tag). Its git, commit and pull-request rules
+  live in `.github/opencode/AGENTS.md` and apply to every agent that opens a PR
+  here: draft PRs only, one PR per problem, never merge/close/force-push, never
+  touch workflows or `reference/`.
 - `android-build.yml`: build + artifact on push to `main` / PR, verifies the APK
   declares `com.moviro.app`.
 - `release.yml`: push a `vX.Y.Z` tag → version stamped into the build, APK
