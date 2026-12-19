@@ -56,6 +56,8 @@ internal val CinemaGlass = Color(0xA6162030)
 internal val CinemaGlassBorder = Color(0x2EFFFFFF)
 internal val CinemaScrimTop = Color(0xCC0A0F18)
 internal val CinemaScrimBottom = Color(0xFA0A0F18)
+/** Dim layer drawn behind player overlays such as the episode sidebar. */
+internal val CinemaScrimDim = Color(0x66000000)
 internal val CinemaAccent = Color(0xFFA6CEF8)
 internal val CinemaDanger = Color(0xFFFF6B6B)
 internal const val PosterRatio = 2f / 3f

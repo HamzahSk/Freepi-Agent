@@ -156,6 +156,7 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
                 slug = request.contentId,
                 initialSourceIndex = request.sourceIndex,
                 autoPlay = false,
+                onAutoPlayNextChange = { container.playback.autoPlayNext = it },
                 offline = request.page is PlaybackPage.Download,
                 playbackSettings = { container.playback.state.value },
                 onSessionStop = onStop,
@@ -177,6 +178,17 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val language by container.appearance.language.collectAsStateWithLifecycleCompat()
     val animationsEnabled by container.appearance.animationsEnabled.collectAsStateWithLifecycleCompat()
+    var playerDownloadOpen by remember { mutableStateOf(false) }
+    if (playerDownloadOpen) {
+        val playingDetail = sessions.active.value?.player?.state?.value?.detail
+        if (playingDetail != null) {
+            com.moviro.app.ui.screens.DownloadSelectionDialog(playingDetail, container.repository, playingDetail.slug) {
+                playerDownloadOpen = false
+            }
+        } else {
+            playerDownloadOpen = false
+        }
+    }
     PlaybackHost(
         navController = navController,
         sessions = sessions,
@@ -184,6 +196,7 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
         hasBottomBar = { route -> navigationItems.any { it.route == route } },
         tabIndex = { route -> navigationItems.indexOfFirst { it.route == route } },
         bottomBar = { route -> MainNavigation(route) { navigateTab(navController, it) } },
+        onPlayerDownload = { playerDownloadOpen = true },
     ) { playbackNavigation ->
         composable(Routes.HOME) { entry ->
             val vm: HomeViewModel = viewModel(

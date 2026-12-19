@@ -101,12 +101,6 @@ internal class PlaybackNavigation(
         nav.navigate(Routes.PLAYER) { launchSingleTop = true }
     }
 
-    fun minimize() {
-        if (nav.currentDestination?.route != Routes.PLAYER) return
-        sessions.minimize()
-        nav.popBackStack()
-    }
-
     fun showDetails() {
         val page = sessions.active.value?.returnPage ?: return
         val (pattern, argument, value) = when (page) {
@@ -130,6 +124,7 @@ internal fun PlaybackHost(
     hasBottomBar: (String?) -> Boolean,
     tabIndex: (String?) -> Int = { -1 },
     bottomBar: @Composable (String?) -> Unit,
+    onPlayerDownload: (() -> Unit)? = null,
     destinations: NavGraphBuilder.(PlaybackNavigation) -> Unit,
 ) {
     val navigation = remember(navController, sessions) { PlaybackNavigation(navController, sessions) }
@@ -262,7 +257,7 @@ internal fun PlaybackHost(
                         val player = LocalPresentedPlayback.current
                             ?.takeIf { entry.id == destination?.id && it.presentation is PlaybackPresentation.Fullscreen }?.player
                         if (player != null) key(player) {
-                            PlayerScreen(player, onBack = { navController.popBackStack() }, onMinimize = navigation::minimize)
+                            PlayerScreen(player, onBack = { navController.popBackStack() }, onDownload = onPlayerDownload)
                         }
                     }
                 }

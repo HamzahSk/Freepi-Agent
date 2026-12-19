@@ -66,6 +66,7 @@ import com.moviro.app.ui.player.PlaybackAttempts
 import com.moviro.app.ui.player.PlaybackVolumeController
 import com.moviro.app.ui.player.QualityTarget
 import com.moviro.app.ui.player.StreamAttempt
+import com.moviro.app.ui.player.episodeNeighbors
 import com.moviro.app.ui.components.VideoOutput
 import com.moviro.app.ui.player.attempt
 import com.moviro.app.ui.player.awaitPlaybackStartupTimeout
@@ -137,6 +138,7 @@ data class PlayerUiState(
     val contentId: String = "",
     val offlineKey: WatchKey? = null,
     val playWhenReady: Boolean = false,
+    val autoPlayNext: Boolean = true,
     @field:androidx.annotation.StringRes val progressError: Int? = null,
 )
 
@@ -148,6 +150,7 @@ class PlayerViewModel(
     private val slug: String,
     initialSourceIndex: Int,
     private val autoPlay: Boolean = true,
+    private val onAutoPlayNextChange: ((Boolean) -> Unit)? = null,
     private val offline: Boolean = false,
     private val playbackSettings: () -> PlaybackSettings = { PlaybackSettings() },
     private val onSessionStop: (() -> Unit)? = null,
@@ -196,6 +199,7 @@ class PlayerViewModel(
             resizeMode = initialDefaults.defaultResizeMode.toVideoResizeMode(),
             seekIncrementSeconds = initialDefaults.seekIncrementSeconds,
             volume = playbackVolume,
+            autoPlayNext = initialDefaults.autoPlayNext,
         ),
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -298,6 +302,7 @@ class PlayerViewModel(
             if (playbackState == Player.STATE_ENDED) {
                 saveProgress(force = true)
                 backgroundSession.release()
+                autoAdvanceEpisode()
             }
         }
 
@@ -1205,6 +1210,20 @@ class PlayerViewModel(
         _state.value = _state.value.copy(selectedAudioId = id)
     }
 
+    /** Toggles auto-advance to the next episode; movies keep their ended state. */
+    fun setAutoPlayNext(enabled: Boolean) {
+        if (_state.value.autoPlayNext == enabled) return
+        _state.value = _state.value.copy(autoPlayNext = enabled)
+        onAutoPlayNextChange?.invoke(enabled)
+    }
+
+    private fun autoAdvanceEpisode() {
+        val current = _state.value
+        if (!current.autoPlayNext || current.offline) return
+        val next = episodeNeighbors(current.detail?.series, current.detail?.slug).second ?: return
+        openEpisode(next)
+    }
+
     fun openEpisode(episodeSlug: String) {
         if (offline || episodeSlug == _state.value.contentId && _state.value.started) return
         if (!_state.value.started) streamDefaults = playbackSettings()
@@ -1232,6 +1251,7 @@ class PlayerViewModel(
             resizeMode = _state.value.resizeMode,
             seekIncrementSeconds = _state.value.seekIncrementSeconds,
             volume = playbackVolume,
+            autoPlayNext = _state.value.autoPlayNext,
             deviceVolumeRevision = _state.value.deviceVolumeRevision,
             contentId = episodeSlug,
         )

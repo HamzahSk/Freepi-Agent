@@ -460,10 +460,10 @@ class PlayerContinuityTest {
         compose.onNodeWithTag("mini-player").assertDoesNotExist()
         assertPausedContinuity()
         compose.onNodeWithContentDescription("Open fullscreen player").performClick()
-        compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         assertPausedContinuity()
-        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Open fixture series").assertIsDisplayed()
         assertOnlyVideoOutput(player, popup = true)
 
@@ -509,7 +509,7 @@ class PlayerContinuityTest {
         compose.onNodeWithText("Open unrelated detail").performTouchInput { click(center) }
         compose.onNodeWithText("Unrelated title").assertIsDisplayed()
         miniControl("Buka pemutar layar penuh").performTouchInput { click(center) }
-        compose.onNodeWithContentDescription("Perkecil di MoviRo").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Kunci layar").assertIsDisplayed()
         compose.onNodeWithTag("mini-player").assertDoesNotExist()
         assertPausedContinuity()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -521,7 +521,7 @@ class PlayerContinuityTest {
         assertPausedContinuity()
 
         compose.onNodeWithContentDescription("Buka pemutar layar penuh").performClick()
-        compose.onNodeWithContentDescription("Perkecil di MoviRo").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertPausedContinuity()
         compose.runOnIdle { session.seekTo(13_000) }
         miniControl("Tutup pemutar mini dan hentikan pemutaran").performTouchInput { click(center) }
@@ -537,7 +537,7 @@ class PlayerContinuityTest {
         compose.onNodeWithText("Play fixture download").performClick()
         val session = fixture.awaitReady()
         compose.runOnIdle { session.player.pause(); session.seekTo(6_000) }
-        compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertOnlyVideoOutput(session.player, popup = true)
         compose.onNodeWithTag("mini-player-body").performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
         compose.onNodeWithText("Cached episode").assertIsDisplayed()
@@ -588,7 +588,8 @@ class PlayerContinuityTest {
         try {
             val controller = controllerFuture.get(5, TimeUnit.SECONDS)
             compose.onNodeWithContentDescription("Open fullscreen player").performClick()
-            compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             assertOnlyVideoOutput(session.player, popup = true)
             compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             val backgroundPosition = session.state.value.positionMs
@@ -651,7 +652,8 @@ class PlayerContinuityTest {
         }
         leaveAndReturn()
         compose.onNodeWithContentDescription("Open fullscreen player").performClick()
-        compose.onNodeWithContentDescription("Minimize in MoviRo").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         leaveAndReturn()
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         miniControl("Open fullscreen player").performClick()
