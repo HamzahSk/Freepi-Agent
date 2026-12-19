@@ -220,3 +220,24 @@ jobs:
             echo
             echo "Perubahan (kalau ada) sudah di-push oleh action ke branch baru dan dibuka sebagai draft PR. Tidak ada yang di-merge otomatis."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Tanpa ini, kegagalan hanya terlihat oleh orang yang membuka tab Actions.
+      - name: Lapor kegagalan ke issue/PR
+        if: failure()
+        env:
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          MODE: ${{ needs.route.outputs.mode }}
+          MODEL: ${{ vars.OPENCODE_MODEL || 'agentrouter/gpt-6.3-astra' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          body="$(
+            printf '%s\n' \
+              "**opencode gagal.** Mode: \`${MODE}\`, model: \`${MODEL}\`. Tidak ada perubahan file yang di-commit." \
+              "" \
+              "Buka [log run](${RUN_URL}) lalu lihat step **Jalankan opencode** dan tab *Annotations* untuk penyebabnya." \
+              "" \
+              "_Kalau provider menolak klien ini (403/400), lihat README bagian Troubleshooting._"
+          )"
+          gh issue comment "$NUMBER" --repo "$REPO" --body "$body" || echo "::warning::tidak bisa mengomentari issue (izin?)"

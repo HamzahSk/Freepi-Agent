@@ -281,6 +281,12 @@ def consistency() -> None:
     check("pull_requests" in (headers.get("X-MCP-Toolsets") or ""), "MCP github membuka toolset pull_requests")
     check(((config.get("mcp") or {}).get("github-write") or {}).get("enabled") is False, "MCP github-write mati secara default")
 
+    # Kegagalan channel interaktif harus terlihat di issue/PR, bukan hanya di tab Actions.
+    check(
+        "Lapor kegagalan ke issue/PR" in interactive_text and "if: failure()" in interactive_text,
+        "opencode.yml: kegagalan dilaporkan sebagai komentar di issue/PR",
+    )
+
     # Kontrak PR harus ikut dimuat agent.
     check(
         ".github/opencode/AGENTS.md" in (config.get("instructions") or []),
