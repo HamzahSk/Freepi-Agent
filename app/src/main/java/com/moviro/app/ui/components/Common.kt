@@ -345,9 +345,11 @@ fun MovieGrid(
 ) {
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     var autoLoadedSize by remember(movies.firstOrNull()?.slug) { mutableStateOf<Int?>(null) }
-    val nearEnd = androidx.compose.runtime.derivedStateOf {
-        val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        movies.isNotEmpty() && last >= movies.lastIndex - 4
+    val nearEnd = remember(movies) {
+        androidx.compose.runtime.derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            movies.isNotEmpty() && last >= movies.lastIndex - 4
+        }
     }.value
     androidx.compose.runtime.LaunchedEffect(nearEnd, movies.size, onNearEnd) {
         if (!nearEnd) autoLoadedSize = null
