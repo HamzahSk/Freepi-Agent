@@ -114,7 +114,7 @@ fun PosterImage(
                 ImageRequest.Builder(context).data(url)
                     .apply { headers.forEach { (name, value) -> addHeader(name, value) } }
                     .setParameter(IMAGE_CACHE_GENERATION, revision, memoryCacheKey = null)
-                    .crossfade(250).build()
+                    .crossfade(120).build()
             }
             AsyncImage(
                 model = request,
@@ -321,7 +321,7 @@ fun MovieRowSection(
             contentPadding = PaddingValues(horizontal = Space.gutter),
             horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {
-            items(movies, key = { it.slug }) { movie ->
+            items(movies, key = { it.slug }, contentType = { "poster" }) { movie ->
                 MoviePosterCard(
                     movie = movie,
                     onClick = { onMovieClick(movie) },
@@ -369,7 +369,7 @@ fun MovieGrid(
                 header()
             }
         }
-        items(movies, key = { it.slug }) { movie ->
+        items(movies, key = { it.slug }, contentType = { "poster" }) { movie ->
             MoviePosterCard(movie = movie, onClick = { onMovieClick(movie) }, onRemove = onRemove?.let { callback -> { callback(movie) } })
         }
         if (footer != null) {

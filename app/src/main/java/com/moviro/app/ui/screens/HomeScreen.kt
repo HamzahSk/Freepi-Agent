@@ -260,7 +260,7 @@ private fun HomeContent(
                 title = stringResource(R.string.home_empty_title))
         }
         if (shelves.isNotEmpty()) {
-            items(shelves) { shelf ->
+            items(shelves, contentType = { "shelf" }) { shelf ->
                 MovieRowSection(
                     title = shelf.title,
                     movies = shelf.movies,

@@ -29,13 +29,13 @@ internal object Motion {
     val StandardEasing: Easing = FastOutSlowInEasing
 
     fun <T> pressSpring() = spring<T>(
-        dampingRatio = 0.72f,
-        stiffness = Spring.StiffnessMedium,
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMediumHigh,
     )
 
     fun <T> indicatorSpring() = spring<T>(
-        dampingRatio = 0.78f,
-        stiffness = Spring.StiffnessMediumLow,
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMedium,
     )
 
     fun <T> contentTween(durationMs: Int = MediumMs) = tween<T>(

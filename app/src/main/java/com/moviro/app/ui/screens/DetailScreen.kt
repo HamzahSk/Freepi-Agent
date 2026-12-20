@@ -69,6 +69,7 @@ import com.moviro.app.ui.util.formatMediaTime
 import com.moviro.app.ui.viewmodel.DetailUiState
 import com.moviro.app.ui.viewmodel.PlayerUiState
 import com.moviro.app.ui.viewmodel.PlayerViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -786,8 +787,21 @@ private fun EpisodesBottomSheet(
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    var sheetClosing by remember { mutableStateOf(false) }
     fun closeSheet() {
-        scope.launch { sheetState.hide() }
+        if (sheetClosing) return
+        sheetClosing = true
+        scope.launch {
+            try {
+                sheetState.hide()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // hide() can fail if it races the sheet's entry animation;
+                // removing the sheet ourselves still frees every touch.
+                onDismiss()
+            }
+        }
     }
     val seasonsListState = rememberLazyListState(
         initialFirstVisibleItemIndex = seasons.indexOf(sheetSeason).coerceAtLeast(0),
