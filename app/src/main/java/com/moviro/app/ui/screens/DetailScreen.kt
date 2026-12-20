@@ -67,6 +67,9 @@ import com.moviro.app.ui.theme.VideoAspectRatio
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.formatMediaTime
 import com.moviro.app.ui.viewmodel.DetailUiState
+import com.moviro.app.ui.player.PlayerGlassIconButton
+import com.moviro.app.ui.player.PlayerPlayPauseButton
+import com.moviro.app.ui.player.PlayerSeekBar
 import com.moviro.app.ui.viewmodel.PlayerUiState
 import com.moviro.app.ui.viewmodel.PlayerViewModel
 import kotlinx.coroutines.CancellationException
@@ -545,21 +548,11 @@ internal fun InlinePlayerSurface(
                                     interact()
                                     viewModel.seekBy(-state.seekIncrementSeconds * 1000L)
                                 }
-                                val playInteractions = remember(viewModel) { MutableInteractionSource() }
-                                IconButton(
+                                PlayerPlayPauseButton(
+                                    playing = state.playWhenReady,
                                     onClick = { interact(); viewModel.togglePlay() },
-                                    interactionSource = playInteractions,
-                                    modifier = Modifier
-                                        .size(Space.target)
-                                        .background(CinemaGlass, CircleShape)
-                                        .border(Stroke.hairline, CinemaGlassBorder, CircleShape),
-                                ) {
-                                    Icon(
-                                        if (state.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        stringResource(if (state.playWhenReady) R.string.pause else R.string.play),
-                                        tint = CinemaText,
-                                    )
-                                }
+                                    size = Space.target,
+                                )
                                 SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) {
                                     interact()
                                     viewModel.seekBy(state.seekIncrementSeconds * 1000L)
@@ -567,7 +560,6 @@ internal fun InlinePlayerSurface(
                             }
                             var scrubbing by remember(viewModel) { mutableStateOf(false) }
                             var target by remember(viewModel) { mutableLongStateOf(0L) }
-                            val duration = state.durationMs.coerceAtLeast(1L)
                             val position = if (scrubbing) target else state.positionMs
                             Column(
                                 Modifier
@@ -577,30 +569,38 @@ internal fun InlinePlayerSurface(
                                     .padding(horizontal = Space.sm, vertical = Space.xs),
                             ) {
                                 val seekLabel = stringResource(R.string.player_seek)
-                                Slider(
-                                    value = position.coerceIn(0, duration).toFloat(),
-                                    onValueChange = { scrubbing = true; target = it.toLong(); interact() },
-                                    onValueChangeFinished = { viewModel.seekTo(target); scrubbing = false; interact() },
-                                    valueRange = 0f..duration.toFloat(),
+                                PlayerSeekBar(
+                                    positionMs = position,
+                                    durationMs = state.durationMs,
                                     enabled = state.resolved != null && state.durationMs > 0 && !state.resolving,
-                                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+                                    description = seekLabel,
+                                    onScrubStart = { scrubbing = true; interact() },
+                                    onScrubTo = { target = it },
+                                    onScrubEnd = { viewModel.seekTo(target); scrubbing = false; interact() },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        stringResource(R.string.watch_progress, formatMediaTime(position), formatMediaTime(state.durationMs)),
+                                        formatMediaTime(position),
                                         color = CinemaText,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Spacer(Modifier.width(Space.xs))
+                                    Text(
+                                        formatMediaTime(state.durationMs),
+                                        color = CinemaMuted,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    IconButton(
+                                    PlayerGlassIconButton(
+                                        icon = Icons.Filled.Fullscreen,
+                                        description = stringResource(R.string.player_open_fullscreen),
                                         onClick = { interact(); onFullscreen() },
-                                        modifier = Modifier.size(Space.target),
-                                    ) {
-                                        Icon(Icons.Filled.Fullscreen, stringResource(R.string.player_open_fullscreen), tint = CinemaText)
-                                    }
+                                    )
                                 }
                             }
                         }
