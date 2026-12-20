@@ -356,7 +356,7 @@ private fun SearchSuggestions(
             style = MaterialTheme.typography.titleMedium,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            items(suggestions) { (label, query) ->
+            items(suggestions, key = { it.second }) { (label, query) ->
                 ChipLabel(text = label?.let { stringResource(it) } ?: query, onClick = { onPick(query) })
             }
         }

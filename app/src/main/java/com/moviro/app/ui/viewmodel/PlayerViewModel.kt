@@ -833,12 +833,21 @@ class PlayerViewModel(
                 if (state.resolved != null) {
                     val position = (pendingStart?.positionMs ?: player.currentPosition).coerceAtLeast(0)
                     val duration = player.duration.takeIf { it > 0 } ?: state.durationMs
-                    _state.value = state.copy(
-                        positionMs = position,
-                        durationMs = duration,
-                        isPlaying = player.isPlaying,
-                        buffering = player.playbackState == Player.STATE_BUFFERING,
-                    )
+                    val playing = player.isPlaying
+                    val buffering = player.playbackState == Player.STATE_BUFFERING
+                    // Only publish when something actually changed, so a
+                    // paused/static player does not recompose every
+                    // collector twice a second for identical values.
+                    if (position != state.positionMs || duration != state.durationMs ||
+                        playing != state.isPlaying || buffering != state.buffering
+                    ) {
+                        _state.value = state.copy(
+                            positionMs = position,
+                            durationMs = duration,
+                            isPlaying = playing,
+                            buffering = buffering,
+                        )
+                    }
                     if (player.isPlaying && player.playerError == null) {
                         saveTick++
                         if (saveTick >= 4) {
