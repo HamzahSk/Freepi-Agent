@@ -271,6 +271,7 @@ fun MoviePosterCard(
 fun SectionHeader(
     title: String,
     onClickSeeAll: (() -> Unit)? = null,
+    seeAllLabel: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -293,7 +294,7 @@ fun SectionHeader(
         )
         if (onClickSeeAll != null) {
             TextButton(onClick = onClickSeeAll, shape = CircleShape) {
-                Text(stringResource(R.string.see_all))
+                Text(seeAllLabel ?: stringResource(R.string.see_all))
                 Spacer(Modifier.width(Space.xs))
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,

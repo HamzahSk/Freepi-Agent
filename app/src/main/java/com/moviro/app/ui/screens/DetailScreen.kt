@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -68,6 +69,7 @@ import com.moviro.app.ui.util.formatMediaTime
 import com.moviro.app.ui.viewmodel.DetailUiState
 import com.moviro.app.ui.viewmodel.PlayerUiState
 import com.moviro.app.ui.viewmodel.PlayerViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun DetailScreen(
@@ -612,6 +614,7 @@ internal fun InlinePlayerSurface(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun EpisodePicker(
     detail: MovieDetail,
@@ -623,21 +626,63 @@ private fun EpisodePicker(
 ) {
     val series = detail.series ?: return
     val firstSeason = series.seasons.firstOrNull() ?: return
+    // Deliberately NOT saveable: a restored "open" flag combined with the
+    // sheet state's saved Hidden value (see EpisodesBottomSheet) leaves an
+    // invisible modal layer that swallows every touch. Plain remember
+    // means leaving this composition always closes the sheet.
+    var showEpisodesSheet by remember(detail.slug) { mutableStateOf(false) }
+    var episodesSheetSession by remember(detail.slug) { mutableIntStateOf(0) }
     val preferredSlug = activeSlug ?: lastSlug ?: detail.slug
-    val preferred = series.seasons.firstOrNull { season -> season.episodes.any { it.slug == preferredSlug } } ?: firstSeason
+    val preferredSeasonIndex = series.seasons.indexOfFirst { season -> season.episodes.any { it.slug == preferredSlug } }
+    val preferred = series.seasons.getOrNull(preferredSeasonIndex) ?: firstSeason
     var seasonNumber by rememberSaveable(detail.slug, preferredSlug) { mutableStateOf(preferred.number) }
     val season = series.seasons.firstOrNull { it.number == seasonNumber } ?: firstSeason
+    // Land on the last watched (or currently playing) episode instead of
+    // episode 1, so reopening a series needs no sideways scrolling through
+    // the row. Watch progress arrives asynchronously after the detail, so
+    // the initial indexes only cover the already-loaded case; the effects
+    // below reposition the rows whenever the preferred episode or season
+    // becomes known or changes. Manual scrolling and manual season picks
+    // do not retrigger them (their inputs are unchanged).
+    val seasonsListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = preferredSeasonIndex.coerceAtLeast(0),
+    )
+    val preferredEpisodeIndex = season.episodes.indexOfFirst { it.slug == preferredSlug }
+    val episodesListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = preferredEpisodeIndex.coerceAtLeast(0),
+    )
+    LaunchedEffect(preferredSeasonIndex) {
+        seasonsListState.scrollToItem(preferredSeasonIndex.coerceAtLeast(0))
+    }
+    LaunchedEffect(preferredSlug, season.number) {
+        if (season.episodes.isNotEmpty()) {
+            val index = season.episodes.indexOfFirst { it.slug == preferredSlug }.coerceAtLeast(0)
+            episodesListState.scrollToItem(index)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        SectionHeader(stringResource(R.string.episodes))
-        LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        SectionHeader(
+            stringResource(R.string.episodes),
+            onClickSeeAll = {
+                episodesSheetSession++
+                showEpisodesSheet = true
+            },
+            seeAllLabel = stringResource(R.string.episode_details_button),
+        )
+        LazyRow(
+            state = seasonsListState,
+            contentPadding = PaddingValues(horizontal = Space.gutter),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
             items(series.seasons, key = { it.number ?: -1 }) { option ->
                 val label = option.number?.let { stringResource(R.string.season_number, it) } ?: stringResource(R.string.season_unknown)
                 ChipLabel(label, selected = option.number == season.number, onClick = { seasonNumber = option.number })
             }
         }
         LazyRow(
-            Modifier.selectableGroup().animateContentSize(Motion.contentTween(Motion.FastMs)),
+            state = episodesListState,
+            modifier = Modifier.selectableGroup().animateContentSize(Motion.contentTween(Motion.FastMs)),
             contentPadding = PaddingValues(horizontal = Space.gutter),
             horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {
@@ -679,6 +724,181 @@ private fun EpisodePicker(
                             last -> R.string.last_watched_marker
                             else -> R.string.current_episode
                         }), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+    if (showEpisodesSheet) {
+        // A fresh key per opening gives the sheet a fresh (never restored)
+        // SheetState starting at PartiallyExpanded. Without it, reopening
+        // in the same destination restores the previous session's saved
+        // Hidden state: an invisible sheet whose scrim blocks all input.
+        key(episodesSheetSession) {
+            EpisodesBottomSheet(
+                detail = detail,
+                seasonNumber = season.number,
+                preferredSlug = preferredSlug,
+                activeSlug = activeSlug,
+                lastSlug = lastSlug,
+                playing = playing,
+                availableEpisodeSlugs = availableEpisodeSlugs,
+                onDismiss = { showEpisodesSheet = false },
+                onOpenEpisode = onOpenEpisode,
+            )
+        }
+    }
+}
+
+/**
+ * Half-screen sheet (like a social app comments sheet) listing every
+ * episode of the series: season chips on top, then a vertical list that
+ * lands on the last watched/current episode. Dismiss it with the close
+ * (X) button, by dragging the header/handle down, or by tapping an
+ * episode (which closes the sheet and plays that episode).
+ *
+ * The caller must compose this under a fresh `key(...)` per opening so the
+ * saveable `SheetState`/`LazyListState`s inside start clean instead of
+ * restoring a dismissed session's Hidden state.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun EpisodesBottomSheet(
+    detail: MovieDetail,
+    seasonNumber: Int?,
+    preferredSlug: String,
+    activeSlug: String?,
+    lastSlug: String?,
+    playing: Boolean,
+    availableEpisodeSlugs: Set<String>?,
+    onDismiss: () -> Unit,
+    onOpenEpisode: (String) -> Unit,
+) {
+    val series = detail.series ?: return
+    val seasons = series.seasons.filter { it.episodes.isNotEmpty() }
+    if (seasons.isEmpty()) return
+    val preferredSeason = seasons.firstOrNull { option -> option.episodes.any { it.slug == preferredSlug } }
+        ?: seasons.first()
+    var sheetSeasonNumber by remember(detail.slug, preferredSlug) {
+        mutableStateOf(seasonNumber ?: preferredSeason.number)
+    }
+    val sheetSeason = seasons.firstOrNull { it.number == sheetSeasonNumber } ?: preferredSeason
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    fun closeSheet() {
+        scope.launch { sheetState.hide() }
+    }
+    val seasonsListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = seasons.indexOf(sheetSeason).coerceAtLeast(0),
+    )
+    val preferredEpisodeIndex = sheetSeason.episodes.indexOfFirst { it.slug == preferredSlug }
+    val episodesListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = preferredEpisodeIndex.coerceAtLeast(0),
+    )
+    LaunchedEffect(sheetSeason.number) {
+        seasonsListState.scrollToItem(seasons.indexOf(sheetSeason).coerceAtLeast(0))
+    }
+    LaunchedEffect(preferredSlug, sheetSeason.number) {
+        val index = sheetSeason.episodes.indexOfFirst { it.slug == preferredSlug }.coerceAtLeast(0)
+        episodesListState.scrollToItem(index)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surface,
+        dragHandle = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .padding(top = Space.sm)
+                        .size(width = Space.xl, height = Space.xs)
+                        .clip(CircleShape)
+                        .background(colors.onSurfaceVariant.copy(alpha = 0.4f)),
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Space.gutter, top = Space.xs, end = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.episodes),
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    IconButton(
+                        onClick = { closeSheet() },
+                        modifier = Modifier.size(Space.target),
+                    ) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.close))
+                    }
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            LazyRow(
+                state = seasonsListState,
+                contentPadding = PaddingValues(horizontal = Space.gutter),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            ) {
+                items(seasons, key = { it.number ?: -1 }) { option ->
+                    val label = option.number?.let { stringResource(R.string.season_number, it) }
+                        ?: stringResource(R.string.season_unknown)
+                    ChipLabel(label, selected = option.number == sheetSeason.number, onClick = { sheetSeasonNumber = option.number })
+                }
+            }
+            LazyColumn(
+                state = episodesListState,
+                modifier = Modifier.fillMaxWidth().heightIn(max = Space.pickerHeight).selectableGroup(),
+                contentPadding = PaddingValues(horizontal = Space.gutter),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
+            ) {
+                items(sheetSeason.episodes, key = { it.slug }) { episode ->
+                    val active = episode.slug == activeSlug
+                    val last = episode.slug == lastSlug
+                    val current = active || last || episode.slug == detail.slug
+                    val available = availableEpisodeSlugs == null || episode.slug in availableEpisodeSlugs
+                    val enabled = available && (!active || !playing)
+                    val label = stringResource(R.string.episode_number, episode.number)
+                    val interactions = remember { MutableInteractionSource() }
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (current) colors.primaryContainer else colors.surfaceContainerLow,
+                        contentColor = (if (current) colors.onPrimaryContainer else colors.onSurface)
+                            .copy(alpha = if (available) 1f else 0.45f),
+                        border = BorderStroke(
+                            Stroke.hairline,
+                            (if (current) colors.primary.copy(alpha = 0.5f) else colors.outlineVariant.copy(alpha = 0.45f)),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(interactions, enabled = enabled)
+                            .clip(MaterialTheme.shapes.medium)
+                            .selectable(current, interactionSource = interactions, indication = ripple(), enabled = enabled, role = Role.Button, onClick = {
+                                closeSheet()
+                                onOpenEpisode(episode.slug)
+                            }),
+                    ) {
+                        Row(
+                            Modifier.heightIn(min = Space.target).padding(horizontal = Space.md, vertical = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                                Text(label, style = MaterialTheme.typography.labelLarge)
+                                if (episode.title.isNotBlank() && !episode.title.equals(label, ignoreCase = true))
+                                    Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                if (current) Text(stringResource(when {
+                                    active && playing -> R.string.playing
+                                    last -> R.string.last_watched_marker
+                                    else -> R.string.current_episode
+                                }), style = MaterialTheme.typography.labelMedium)
+                            }
+                            if (active && playing) Icon(
+                                Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(Space.icon),
+                            )
+                        }
                     }
                 }
             }

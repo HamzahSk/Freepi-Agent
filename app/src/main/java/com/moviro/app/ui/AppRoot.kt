@@ -399,7 +399,9 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
             val isCurrent = currentEntry?.id == entry.id
             PlayOnDetailEntry(isCurrent, entry.arguments?.getBoolean("resume") == true, vm.state,
                 allowAutoPlay = { container.playback.state.value.autoPlayInline && sessions.active.value == null },
-                onPlay = { playbackNavigation.playInline(entry.id, page, episode = it, resumePaused = true) },
+                onPlay = { slug, replay ->
+                    playbackNavigation.playInline(entry.id, page, episode = slug, resumePaused = true, replay = replay)
+                },
             )
             val inlinePlayer = inlinePlayer(entry.id)
             val preparingDownload = false
@@ -604,7 +606,7 @@ internal fun PlayOnDetailEntry(
     resumeRequested: Boolean,
     state: StateFlow<DetailUiState>,
     allowAutoPlay: () -> Boolean,
-    onPlay: (String) -> Unit,
+    onPlay: (String, Boolean) -> Unit,
 ) {
     var handled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isCurrent, resumeRequested, state) {
@@ -613,8 +615,18 @@ internal fun PlayOnDetailEntry(
         handled = true
         val target = ready.target ?: return@LaunchedEffect
         val slug = target.slug ?: return@LaunchedEffect
-        val play = if (resumeRequested) target.action == WatchAction.Resume else ready.progress == null && allowAutoPlay()
-        if (ready.error == null && play) onPlay(slug)
+        // `target` already resolves to the last watched episode (or the
+        // first/current episode for a fresh title), which is the same
+        // slug the play buttons use, so opening the detail and pressing
+        // play land on the same episode. A completed episode is only
+        // replayed when the user explicitly asked to resume it; a casual
+        // detail open must not restart it on its own.
+        val play = if (resumeRequested) {
+            target.action == WatchAction.Resume || target.action == WatchAction.Replay
+        } else {
+            allowAutoPlay() && (target.action == WatchAction.Start || target.action == WatchAction.Resume)
+        }
+        if (ready.error == null && play) onPlay(slug, target.action == WatchAction.Replay)
     }
 }
 

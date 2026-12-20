@@ -32,6 +32,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Tetapkan kontrak kerja agent di repo: `.github/arena/AGENTS.md` untuk agent Arena (satu branch per sesi, aturan merge/buka PR, verifikasi wajib) dan `.github/opencode/AGENTS.md` untuk agent CI opencode, plus pemeriksa mandiri `scripts/self-check.py` yang memvalidasi workflow opencode tanpa memanggil model.
 
 ### Changed
+- Halaman detail series kini langsung menampilkan episode terakhir ditonton: season dan daftar episode otomatis tergeser ke episode tersebut, dan pemutar (auto-play di detail maupun tombol putar) memutar episode terakhir yang ditonton yang sama.
+- Tambahkan tombol "Detail episode" di bagian Episode yang membuka bottom sheet setengah layar berisi semua episode (chip season + daftar vertikal yang langsung tergeser ke episode terakhir ditonton); sheet ditutup dengan tombol X, geser header ke bawah, atau dengan memilih episode.
 - Buka detail offline saat kartu atau notifikasi unduhan diketuk, simpan snapshot metadata judul bersama unduhan, dan izinkan perpindahan ke episode lain yang tersedia secara lokal.
 - Perjelas notifikasi unduhan dengan judul, ukuran, dan kecepatan transfer; ringkas kartu unduhan selesai dengan menghapus status offline, persentase 100%, dan informasi subtitle yang berulang.
 - Ringkas header Beranda, kurangi radius dan tinggi visual chip sumber, hilangkan label filter bahasa yang berulang, dan tampilkan ikon globe untuk multi-bahasa serta ikon terjemahan untuk semua bahasa.
@@ -40,6 +42,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Modernisasi UI pemutar fullscreen tanpa bingkai putih: tombol kontrol bawah jadi lingkaran gelap dengan jarak renggang, tombol ±15 detik memakai ikon panah melingkar, tombol playlist di tengah kanan membuka sidebar episode (menyingkirkan dialog daftar), tombol mini player diganti tombol unduh yang membuka pemilih unduhan, dan baris atas menambah ikon auto-play di kiri unduh.
 
 ### Fixed
+- Perbaiki bottom sheet "Detail episode" yang setelah ditutup/dibuka ulang bisa meninggalkan lapisan modal tak terlihat sehingga halaman detail tidak bisa diketuk sama sekali; visibilitas sheet kini tidak lagi dipersist dan setiap pembukaan memakai state sheet baru.
 - Rapikan kembali pemutar fullscreen: kapsul episode menempel di sisi paling kiri baris kontrol bawah, arah ikon putar-ulang/maju ±15 detik sesuai arah seek (mundur ↺, maju ↻), dan baris judul serta kontrol atas naik ke posisi paling atas.
 - Putar stream yang membutuhkan interceptor sesi ekstensi (`getVideoInterceptor`): link seperti Idlix/majorplay tidak lagi dibuang sebagai “tidak menyediakan link playable”, dan interceptor yang sama dipakai saat validasi serta oleh Media3 untuk manifest, varian, segmen, dan audio.
 - Sinkronkan gestur volume pemutar dengan volume media perangkat dan tampilkan indikator pemutar setiap kali tombol volume perangkat ditekan.

@@ -201,6 +201,7 @@
     <string name="episode_number">Episode %1$d</string>
     <string name="season_episode">M%1$d · Episode %2$d</string>
     <string name="episodes">Episode</string>
+    <string name="episode_details_button">Detail episode</string>
     <string name="current_episode">Saat ini</string>
     <string name="playing">Sedang diputar</string>
     <string name="now_playing">Sedang diputar</string>
