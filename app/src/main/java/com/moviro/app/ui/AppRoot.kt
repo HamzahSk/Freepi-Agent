@@ -159,6 +159,7 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
                 onAutoPlayNextChange = { container.playback.autoPlayNext = it },
                 offline = request.page is PlaybackPage.Download,
                 playbackSettings = { container.playback.state.value },
+                subtitlePreferences = container.playback,
                 onSessionStop = onStop,
             )
         }

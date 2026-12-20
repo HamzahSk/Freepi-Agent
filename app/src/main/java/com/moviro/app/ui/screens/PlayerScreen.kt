@@ -165,6 +165,9 @@ private const val GESTURE_INDICATOR_DELAY_MS = 800L
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val subtitlePreferences = viewModel.subtitlePreferences
+    val subtitleSettings by subtitlePreferences?.state?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(com.moviro.app.data.PlaybackSettings()) }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val volumeKeyHost = activity as? DeviceVolumeKeyHost
@@ -725,6 +728,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
     )
 
     if (showSubtitles) PlaybackDialog(stringResource(R.string.subtitle_audio), onDismiss = { showSubtitles = false }) {
+        Text(stringResource(R.string.subtitle_size), style = MaterialTheme.typography.labelLarge)
+        Slider(value = subtitleSettings.subtitleSize, onValueChange = { subtitlePreferences?.setSubtitleSize(it); viewModel.refreshSubtitlePreferences() }, valueRange = 0.7f..1.6f)
+        androidx.compose.foundation.layout.Row {
+            TextButton(onClick = { subtitlePreferences?.shiftSubtitleOffset(-250L); viewModel.refreshSubtitlePreferences() }) { Text(stringResource(R.string.subtitle_delay)) }
+            TextButton(onClick = { subtitlePreferences?.shiftSubtitleOffset(250L); viewModel.refreshSubtitlePreferences() }) { Text(stringResource(R.string.subtitle_advance)) }
+        }
+        androidx.compose.material3.Switch(
+            checked = subtitleSettings.subtitleBilingual,
+            onCheckedChange = { subtitlePreferences?.setSubtitleBilingual(it); viewModel.refreshSubtitlePreferences() },
+        )
+        Text(stringResource(R.string.subtitle_bilingual))
         TextButton(onClick = { showSubtitles = false; viewModel.openSubtitleSearch() },
             modifier = Modifier.heightIn(min = Space.target)) { Text(stringResource(R.string.subtitle_search_online)) }
         if (state.subtitleOptions.none { !it.online }) Text(stringResource(R.string.subtitle_no_source))

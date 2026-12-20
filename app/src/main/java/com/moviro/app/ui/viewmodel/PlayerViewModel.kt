@@ -30,6 +30,7 @@ import com.moviro.app.core.DiagnosticLog
 import com.moviro.app.core.userMessage
 import com.moviro.app.data.MovieRepository
 import com.moviro.app.data.PlaybackSettings
+import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.download.OfflinePlayback
 import com.moviro.app.data.local.WatchKey
 import com.moviro.app.data.local.canResume
@@ -153,6 +154,7 @@ class PlayerViewModel(
     private val onAutoPlayNextChange: ((Boolean) -> Unit)? = null,
     private val offline: Boolean = false,
     private val playbackSettings: () -> PlaybackSettings = { PlaybackSettings() },
+    val subtitlePreferences: PlaybackPreferences? = null,
     private val onSessionStop: (() -> Unit)? = null,
 ) : ViewModel() {
 
@@ -808,6 +810,11 @@ class PlayerViewModel(
         }
     }
 
+    fun refreshSubtitlePreferences() {
+        streamDefaults = playbackSettings()
+        applyTrackPreferences(player.currentTracks)
+    }
+
     private fun applyTrackPreferences(tracks: Tracks) {
         val current = player.trackSelectionParameters
         val builder = current.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
@@ -818,9 +825,15 @@ class PlayerViewModel(
             preferredTracks(tracks, C.TRACK_TYPE_AUDIO, mimeType = streamDefaults.audioCodec.mimeType)
                 ?.let(builder::setOverrideForType)
         }
-        val subtitles = selectTextTrack(tracks, streamDefaults.subtitleMode, streamDefaults.subtitleLanguage, manualSubtitle, includeSaved = offline)
+        val subtitles = selectTextTrack(
+            tracks, streamDefaults.subtitleMode, streamDefaults.subtitleLanguage, manualSubtitle,
+            includeSaved = offline,
+            secondaryLanguage = streamDefaults.secondarySubtitleLanguage,
+            bilingual = streamDefaults.subtitleBilingual,
+        )
         builder.clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles.disabled)
-        subtitles.override?.let(builder::setOverrideForType)
+        subtitles.override?.let(builder::addOverride)
+        subtitles.secondaryOverride?.let(builder::addOverride)
         val updated = builder.build()
         if (updated != current) player.trackSelectionParameters = updated
     }

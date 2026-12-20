@@ -528,4 +528,17 @@
     <string name="settings_clear_stream_cache_short">Clear stream cache</string>
     <string name="settings_clear_image_cache_short">Clear image cache</string>
     <string name="settings_clear_all_cache_short">Clear all</string>
+    <string name="subtitle_size">Subtitle size</string>
+    <string name="subtitle_style">Subtitle style</string>
+    <string name="subtitle_position">Vertical position</string>
+    <string name="subtitle_bilingual">Bilingual subtitles</string>
+    <string name="subtitle_bilingual_body">Show a second subtitle language when a second track is available.</string>
+    <string name="subtitle_secondary_language">Second subtitle language</string>
+    <string name="subtitle_timing">Timing adjustment: %1$.2f sec</string>
+    <string name="subtitle_delay">Delay −0.25 sec</string>
+    <string name="subtitle_advance">Advance +0.25 sec</string>
+    <string name="subtitle_style_outlined">Outlined</string>
+    <string name="subtitle_style_shadow">Soft shadow</string>
+    <string name="subtitle_style_box">Dark box</string>
+    <string name="subtitle_style_clean">Clean</string>
 </resources>

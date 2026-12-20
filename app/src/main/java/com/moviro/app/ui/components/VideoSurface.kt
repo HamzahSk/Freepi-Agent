@@ -28,7 +28,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import android.graphics.Color
 import com.moviro.app.R
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.viewmodel.PlayerViewModel
@@ -76,6 +78,23 @@ internal fun VideoSurface(
         },
         update = { view ->
             view.resizeMode = resizeMode
+            view.subtitleView?.let { subtitles ->
+                val prefs = view.context.getSharedPreferences("playback_preferences", android.content.Context.MODE_PRIVATE)
+                val size = prefs.getFloat("subtitle_size", 1f).coerceIn(0.7f, 1.6f)
+                val style = prefs.getString("subtitle_style", "OUTLINED")
+                val padding = prefs.getFloat("subtitle_position", 0.12f).coerceIn(0.02f, 0.35f)
+                subtitles.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f * size)
+                subtitles.setBottomPaddingFraction(padding)
+                subtitles.setApplyEmbeddedStyles(false)
+                subtitles.setApplyEmbeddedFontSizes(false)
+                val captionStyle = when (style) {
+                    "BOX" -> CaptionStyleCompat(Color.WHITE, 0xB0000000.toInt(), Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_NONE, Color.BLACK, null)
+                    "SHADOW" -> CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null)
+                    "CLEAN" -> CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_NONE, Color.BLACK, null)
+                    else -> CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
+                }
+                subtitles.setStyle(captionStyle)
+            }
             if (outputEnabled) viewModel.videoOutput.attach(view) else viewModel.videoOutput.detach(view)
         },
         onRelease = viewModel.videoOutput::detach,

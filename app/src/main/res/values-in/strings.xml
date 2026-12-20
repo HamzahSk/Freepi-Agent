@@ -528,4 +528,17 @@
     <string name="settings_clear_stream_cache_short">Bersihkan cache stream</string>
     <string name="settings_clear_image_cache_short">Bersihkan cache gambar</string>
     <string name="settings_clear_all_cache_short">Bersihkan semua</string>
+    <string name="subtitle_size">Ukuran subtitle</string>
+    <string name="subtitle_style">Gaya subtitle</string>
+    <string name="subtitle_position">Posisi vertikal</string>
+    <string name="subtitle_bilingual">Subtitle dwibahasa</string>
+    <string name="subtitle_bilingual_body">Tampilkan bahasa subtitle kedua jika trek kedua tersedia.</string>
+    <string name="subtitle_secondary_language">Bahasa subtitle kedua</string>
+    <string name="subtitle_timing">Penyesuaian waktu: %1$.2f dtk</string>
+    <string name="subtitle_delay">Tunda −0,25 dtk</string>
+    <string name="subtitle_advance">Majukan +0,25 dtk</string>
+    <string name="subtitle_style_outlined">Garis tepi</string>
+    <string name="subtitle_style_shadow">Bayangan lembut</string>
+    <string name="subtitle_style_box">Kotak gelap</string>
+    <string name="subtitle_style_clean">Sederhana</string>
 </resources>

@@ -21,7 +21,11 @@ internal sealed interface ManualSubtitle {
     data object Online : ManualSubtitle
 }
 
-internal data class SubtitleSelection(val disabled: Boolean, val override: TrackSelectionOverride? = null)
+internal data class SubtitleSelection(
+    val disabled: Boolean,
+    val override: TrackSelectionOverride? = null,
+    val secondaryOverride: TrackSelectionOverride? = null,
+)
 
 internal fun selectTextTrack(
     tracks: Tracks,
@@ -29,9 +33,11 @@ internal fun selectTextTrack(
     language: SubtitleLanguage?,
     manual: ManualSubtitle?,
     includeSaved: Boolean = false,
+    secondaryLanguage: SubtitleLanguage? = null,
+    bilingual: Boolean = false,
 ): SubtitleSelection {
     if (manual == ManualSubtitle.Off || (manual == null && mode == SubtitleMode.OFF)) return SubtitleSelection(true)
-    if (manual == null && (mode != SubtitleMode.PREFERRED_LANGUAGE || language == null)) return SubtitleSelection(false)
+    if (manual == null && !bilingual && (mode != SubtitleMode.PREFERRED_LANGUAGE || language == null)) return SubtitleSelection(false)
     val supported = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.flatMap { group ->
         (0 until group.length).filter { group.isTrackSupported(it) }.map { index -> TextTrack(group, index) }
     }
@@ -51,9 +57,25 @@ internal fun selectTextTrack(
             val rank = language?.matchRank(SubtitleLanguage.fromTrack(track.format.language, track.format.label)) ?: 0
             if (rank == 0) null else track to rank
         }.maxWithOrNull(compareBy({ it.second }, { it.first.group.isTrackSelected(it.first.index) }))?.first
+            ?: supported.firstOrNull { it.group.isTrackSelected(it.index) }.takeIf { bilingual }
     }
-    return if (chosen == null) SubtitleSelection(disabled = manual != null)
-    else SubtitleSelection(false, TrackSelectionOverride(chosen.group.mediaTrackGroup, chosen.index))
+    if (chosen == null) return SubtitleSelection(disabled = manual != null)
+    val secondary = if (bilingual && secondaryLanguage != null) {
+        supported.asSequence().filter { it != chosen && (includeSaved || !it.online) }
+            .mapNotNull { track ->
+                val rank = secondaryLanguage.matchRank(SubtitleLanguage.fromTrack(track.format.language, track.format.label))
+                if (rank == 0) null else track to rank
+            }
+            .maxWithOrNull(compareBy({ it.second }, { it.first.group.isTrackSelected(it.first.index) }))?.first
+    } else null
+    return SubtitleSelection(
+        disabled = false,
+        override = if (secondary?.group?.mediaTrackGroup == chosen.group.mediaTrackGroup) {
+            TrackSelectionOverride(chosen.group.mediaTrackGroup, listOf(chosen.index, secondary.index))
+        } else TrackSelectionOverride(chosen.group.mediaTrackGroup, chosen.index),
+        secondaryOverride = secondary?.takeIf { it.group.mediaTrackGroup != chosen.group.mediaTrackGroup }
+            ?.let { TrackSelectionOverride(it.group.mediaTrackGroup, it.index) },
+    )
 }
 
 private data class TextTrack(val group: Tracks.Group, val index: Int) {

@@ -24,6 +24,8 @@ enum class AudioCodec(val mimeType: String?) {
 
 enum class SubtitleMode { AUTOMATIC, OFF, PREFERRED_LANGUAGE }
 
+enum class SubtitleStyle { OUTLINED, SHADOW, BOX, CLEAN }
+
 enum class DefaultResizeMode(val value: Int) {
     FIT(0), FILL(3), ZOOM(4);
 }
@@ -36,6 +38,12 @@ data class PlaybackSettings(
     val audioCodec: AudioCodec = AudioCodec.AUTOMATIC,
     val subtitleMode: SubtitleMode = SubtitleMode.AUTOMATIC,
     val subtitleLanguage: SubtitleLanguage? = null,
+    val subtitleSize: Float = 1f,
+    val subtitleStyle: SubtitleStyle = SubtitleStyle.OUTLINED,
+    val subtitlePosition: Float = 0.12f,
+    val subtitleBilingual: Boolean = false,
+    val secondarySubtitleLanguage: SubtitleLanguage? = null,
+    val subtitleOffsetMs: Long = 0L,
     val seekIncrementSeconds: Int = 15,
     val defaultSpeed: Float = 1f,
     val defaultResizeMode: DefaultResizeMode = DefaultResizeMode.FIT,
@@ -57,6 +65,12 @@ class PlaybackPreferences(context: Context) {
             subtitleMode = SubtitleMode.entries.firstOrNull { it.name == preferences.getString("subtitle_mode", null) }
                 ?: SubtitleMode.AUTOMATIC,
             subtitleLanguage = SubtitleLanguage.fromCode(preferences.getString("subtitle_language", null)),
+            subtitleSize = preferences.getFloat("subtitle_size", 1f).coerceIn(0.7f, 1.6f),
+            subtitleStyle = SubtitleStyle.entries.firstOrNull { it.name == preferences.getString("subtitle_style", null) } ?: SubtitleStyle.OUTLINED,
+            subtitlePosition = preferences.getFloat("subtitle_position", 0.12f).coerceIn(0.02f, 0.35f),
+            subtitleBilingual = preferences.getBoolean("subtitle_bilingual", false),
+            secondarySubtitleLanguage = SubtitleLanguage.fromCode(preferences.getString("subtitle_secondary_language", null)),
+            subtitleOffsetMs = preferences.getLong("subtitle_offset_ms", 0L).coerceIn(-10_000L, 10_000L),
             seekIncrementSeconds = preferences.getInt("seek_increment_sec", 15).takeIf { it in seekIncrements } ?: 15,
             defaultSpeed = preferences.getFloat("default_speed", 1f).takeIf { it in playbackSpeeds } ?: 1f,
             defaultResizeMode = DefaultResizeMode.entries.firstOrNull { it.name == preferences.getString("default_resize_mode", null) }
@@ -103,6 +117,41 @@ class PlaybackPreferences(context: Context) {
         preferences.edit().putString("subtitle_language", language?.code).apply()
         _state.update { it.copy(subtitleLanguage = language) }
     }
+
+    fun setSubtitleSize(size: Float) {
+        require(size in 0.7f..1.6f)
+        preferences.edit().putFloat("subtitle_size", size).apply()
+        _state.update { it.copy(subtitleSize = size) }
+    }
+
+    fun setSubtitleStyle(style: SubtitleStyle) {
+        preferences.edit().putString("subtitle_style", style.name).apply()
+        _state.update { it.copy(subtitleStyle = style) }
+    }
+
+    fun setSubtitlePosition(position: Float) {
+        require(position in 0.02f..0.35f)
+        preferences.edit().putFloat("subtitle_position", position).apply()
+        _state.update { it.copy(subtitlePosition = position) }
+    }
+
+    fun setSubtitleBilingual(enabled: Boolean) {
+        preferences.edit().putBoolean("subtitle_bilingual", enabled).apply()
+        _state.update { it.copy(subtitleBilingual = enabled) }
+    }
+
+    fun setSecondarySubtitleLanguage(language: SubtitleLanguage?) {
+        preferences.edit().putString("subtitle_secondary_language", language?.code).apply()
+        _state.update { it.copy(secondarySubtitleLanguage = language) }
+    }
+
+    fun setSubtitleOffsetMs(offset: Long) {
+        require(offset in -10_000L..10_000L)
+        preferences.edit().putLong("subtitle_offset_ms", offset).apply()
+        _state.update { it.copy(subtitleOffsetMs = offset) }
+    }
+
+    fun shiftSubtitleOffset(deltaMs: Long) = setSubtitleOffsetMs((state.value.subtitleOffsetMs + deltaMs).coerceIn(-10_000L, 10_000L))
 
     fun setSeekIncrementSeconds(seconds: Int) {
         require(seconds in seekIncrements)

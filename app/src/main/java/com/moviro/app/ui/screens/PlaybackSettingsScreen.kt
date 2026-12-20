@@ -21,6 +21,7 @@ import com.moviro.app.data.AudioCodec
 import com.moviro.app.data.DefaultResizeMode
 import com.moviro.app.data.PlaybackPreferences
 import com.moviro.app.data.SubtitleMode
+import com.moviro.app.data.SubtitleStyle
 import com.moviro.app.data.VideoCodec
 import com.moviro.app.data.deviceDecoderMimeTypes
 import com.moviro.app.ui.components.SectionCard
@@ -113,6 +114,30 @@ fun PlaybackSettingsScreen(preferences: PlaybackPreferences, onBack: () -> Unit)
                 settings.subtitleLanguage,
                 preferences::setSubtitleLanguage,
             )
+            Text(stringResource(R.string.subtitle_size), style = MaterialTheme.typography.labelLarge)
+            Slider(value = settings.subtitleSize, onValueChange = preferences::setSubtitleSize, valueRange = 0.7f..1.6f)
+            SettingMenu(
+                R.string.subtitle_style,
+                settings.subtitleStyle,
+                SubtitleStyle.entries,
+                preferences::setSubtitleStyle,
+            ) { stringResource(it.label) }
+            Text(stringResource(R.string.subtitle_position), style = MaterialTheme.typography.labelLarge)
+            Slider(value = settings.subtitlePosition, onValueChange = preferences::setSubtitlePosition, valueRange = 0.02f..0.35f)
+            SettingsSwitch(R.string.subtitle_bilingual, R.string.subtitle_bilingual_body, settings.subtitleBilingual, preferences::setSubtitleBilingual)
+            if (settings.subtitleBilingual) {
+                SubtitleLanguagePicker(
+                    R.string.subtitle_secondary_language,
+                    R.string.settings_subtitle_no_language,
+                    settings.secondarySubtitleLanguage,
+                    preferences::setSecondarySubtitleLanguage,
+                )
+            }
+            Text(stringResource(R.string.subtitle_timing, settings.subtitleOffsetMs / 1000f), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = { preferences.shiftSubtitleOffset(-250L) }) { Text(stringResource(R.string.subtitle_delay)) }
+                TextButton(onClick = { preferences.shiftSubtitleOffset(250L) }) { Text(stringResource(R.string.subtitle_advance)) }
+            }
         }
     }
 }
@@ -170,6 +195,13 @@ private val SubtitleMode.label: Int get() = when (this) {
     SubtitleMode.AUTOMATIC -> R.string.automatic
     SubtitleMode.OFF -> R.string.off
     SubtitleMode.PREFERRED_LANGUAGE -> R.string.settings_subtitle_preferred
+}
+
+private val SubtitleStyle.label: Int get() = when (this) {
+    SubtitleStyle.OUTLINED -> R.string.subtitle_style_outlined
+    SubtitleStyle.SHADOW -> R.string.subtitle_style_shadow
+    SubtitleStyle.BOX -> R.string.subtitle_style_box
+    SubtitleStyle.CLEAN -> R.string.subtitle_style_clean
 }
 
 private val VideoCodec.label: Int get() = when (this) {
