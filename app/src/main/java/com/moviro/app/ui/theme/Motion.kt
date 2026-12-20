@@ -30,7 +30,7 @@ internal object Motion {
 
     fun <T> pressSpring() = spring<T>(
         dampingRatio = 0.85f,
-        stiffness = Spring.StiffnessMediumHigh,
+        stiffness = Spring.StiffnessMedium,
     )
 
     fun <T> indicatorSpring() = spring<T>(
