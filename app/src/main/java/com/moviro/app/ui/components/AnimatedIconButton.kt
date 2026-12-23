@@ -1,7 +1,6 @@
 package com.moviro.app.ui.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
@@ -27,7 +26,7 @@ internal fun AnimatedIconButton(
     enabled: Boolean = true,
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
-    content: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val remembered = remember { MutableInteractionSource() }
     val source = interactionSource ?: remembered
@@ -50,7 +49,7 @@ internal fun AnimatedFilledTonalIconButton(
     shape: Shape = CircleShape,
     colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
-    content: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val remembered = remember { MutableInteractionSource() }
     val source = interactionSource ?: remembered

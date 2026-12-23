@@ -50,13 +50,7 @@ jobs:
               line="${line//'%'/'%25'}"
               line="${line//$'\r'/}"
               echo "::error title=compile::${line}"
-            done < <(grep -aE "^(e|w): |error:|Unresolved|FAILURE|Caused by|What went wrong|Could not|Failed to|Internal error" /tmp/build.log | head -45)
-            echo "--- failure block ---"
-            while IFS= read -r line; do
-              line="${line//'%'/'%25'}"
-              line="${line//$'\r'/}"
-              echo "::error title=failureblock::${line}"
-            done < <(sed -n '/FAILURE:/,$p' /tmp/build.log | head -35)
+            done < <(grep -aE "^(e|w): |error:|Unresolved|FAILURE|Caused by|> Task|What went wrong" /tmp/build.log | head -45)
             echo "--- tail ---"
             while IFS= read -r line; do
               line="${line//'%'/'%25'}"
