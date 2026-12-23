@@ -148,12 +148,15 @@ import com.moviro.app.ui.theme.CinemaGlass
 import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaScrimBottom
+import com.moviro.app.ui.theme.CinemaScrimDim
+import com.moviro.app.ui.theme.CinemaScrimSolid
 import com.moviro.app.ui.theme.CinemaScrimTop
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PlayerChromeMetrics
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.Stroke
+import com.moviro.app.ui.theme.pressBounce
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.util.formatMediaTime
@@ -378,7 +381,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0x66000000)),
+                    .background(CinemaScrimDim),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -404,7 +407,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xCC000000))
+                    .background(CinemaScrimSolid)
                     .padding(Space.lg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -836,7 +839,7 @@ internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -
     Box(
         Modifier
             .size(Space.target)
-            .pressScale(interactions)
+            .pressBounce(interactions)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactions,
@@ -969,7 +972,7 @@ private fun ControlIcon(
     val interactions = remember { MutableInteractionSource() }
     Column(
         Modifier.widthIn(min = Space.target).heightIn(min = Space.target)
-            .pressScale(interactions, enabled = enabled)
+            .pressBounce(interactions, enabled = enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, interactionSource = interactions, indication = ripple(bounded = true), role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.xs, vertical = Space.xs),

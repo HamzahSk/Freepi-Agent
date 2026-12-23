@@ -1,5 +1,6 @@
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -99,7 +99,7 @@ fun BrowseScreen(
                     enter = scaleIn(Motion.pressSpring()) + fadeIn(Motion.contentTween(Motion.FastMs)),
                     exit = scaleOut() + fadeOut(Motion.contentTween(Motion.FastMs)),
                 ) {
-                    IconButton(onClick = { query = "" }) {
+                    AnimatedIconButton(onClick = { query = "" }) {
                         Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear), tint = TextSecondary)
                     }
                 }

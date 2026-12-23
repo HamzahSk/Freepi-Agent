@@ -488,6 +488,13 @@ class MovieRepository(
         currentCoroutineContext().ensureActive()
         if (area != null) DiagnosticLog.record(area, error, source = diagnostic)
         throw SourceException("Extension ABI is incompatible", error)
+    } catch (error: StackOverflowError) {
+        // Safety net for provider calls that are not individually guarded
+        // (list/search routes): recursion in extension code is a provider
+        // failure, not an app crash. Other VirtualMachineErrors stay fatal.
+        currentCoroutineContext().ensureActive()
+        if (area != null) DiagnosticLog.record(area, error, source = diagnostic)
+        throw SourceException("Source operation failed", error)
     }
 
     // ------------------------------------------------------------- library

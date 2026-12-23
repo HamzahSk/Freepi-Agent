@@ -67,7 +67,7 @@ import com.moviro.app.ui.theme.PlayerChromeMetrics
 import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.Stroke as ThemeStroke
-import com.moviro.app.ui.theme.pressScale
+import com.moviro.app.ui.theme.pressBounce
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -93,7 +93,7 @@ internal fun PlayerGlassButton(
     Box(
         modifier
             .size(Space.target)
-            .pressScale(interactions)
+            .pressBounce(interactions)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactions,
@@ -149,7 +149,7 @@ internal fun PlayerPlayPauseButton(
     Box(
         modifier
             .size(size)
-            .pressScale(interactions)
+            .pressBounce(interactions)
             .clip(CircleShape)
             .background(background, CircleShape)
             .clickable(

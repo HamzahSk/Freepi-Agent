@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +106,7 @@ internal fun <T> FilterMenu(
     val compact = compactIcon != null || compactVector != null
     Box(if (compact) Modifier else Modifier.fillMaxWidth()) {
         if (compact) {
-            FilledTonalIconButton(
+            AnimatedFilledTonalIconButton(
                 onClick = { expanded = true },
                 modifier = Modifier.size(Space.target).semantics { contentDescription = description },
                 shape = MaterialTheme.shapes.small,

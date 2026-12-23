@@ -3,14 +3,18 @@ package com.moviro.app.core
 import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.remote.AccessBlockedException
 import com.moviro.app.data.remote.CatalogDetailException
+import com.moviro.app.data.remote.DnsResolutionException
 import com.moviro.app.data.remote.HttpResponseException
 import com.moviro.app.data.remote.SourceException
 import com.moviro.app.data.remote.StreamResolutionException
+import com.moviro.app.data.remote.causes
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -59,7 +63,62 @@ internal object DiagnosticLog {
     }
 
     fun record(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic? = null, source: SourceDiagnostic? = null) {
-        if (error !is CancellationException) writer?.record(area, error, network, source)
+        if (error is CancellationException) return
+        // Layers re-record the same failure as it bubbles up (STREAM then
+        // PLAYBACK, EXTENSIONS then CATALOG) and a dead host is retried
+        // every few seconds; both used to flood the bounded log and evict
+        // the entries that matter (e.g. CRASH) through rotation.
+        if (!suppressor.shouldRecord(area, error, network)) return
+        writer?.record(area, error, network, source)
+    }
+
+    private val suppressor = DiagnosticSuppressor()
+}
+
+/**
+ * Decides whether a diagnostic entry is worth writing. Suppression only
+ * affects the log file: lookup/playback behavior and retry state are
+ * unchanged, and crash entries never pass through here.
+ */
+internal class DiagnosticSuppressor(
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val sameInstanceWindowMs: Long = SAME_INSTANCE_WINDOW_MS,
+    private val dnsWindowMs: Long = DNS_WINDOW_MS,
+) {
+    // Weak keys: exceptions stay tracked only while something still holds them.
+    private val instances = Collections.synchronizedMap(WeakHashMap<Throwable, Long>())
+    private val dnsFailures = mutableMapOf<String, Long>()
+
+    fun shouldRecord(area: DiagnosticArea, error: Throwable, network: NetworkDiagnostic?): Boolean {
+        val now = clock()
+        synchronized(instances) {
+            pruneInstances(now)
+            val previous = instances[error]
+            if (previous != null && now - previous < sameInstanceWindowMs) return false
+            instances[error] = now
+        }
+        if (network == null || !area.name.endsWith("_DNS_LOOKUP")) return true
+        val signature = buildString {
+            append(area.name).append('|').append(network.host).append('|').append(network.provider.name)
+            append('|').append((error as? DnsResolutionException)?.initializing)
+            error.causes().take(4).forEach { append('|').append(it.javaClass.name) }
+        }
+        synchronized(dnsFailures) {
+            dnsFailures.entries.removeAll { now - it.value >= dnsWindowMs }
+            val previous = dnsFailures[signature]
+            if (previous != null && now - previous < dnsWindowMs) return false
+            dnsFailures[signature] = now
+        }
+        return true
+    }
+
+    private fun pruneInstances(now: Long) {
+        instances.entries.removeAll { now - it.value >= sameInstanceWindowMs }
+    }
+
+    private companion object {
+        const val SAME_INSTANCE_WINDOW_MS = 60_000L
+        const val DNS_WINDOW_MS = 5 * 60_000L
     }
 }
 

@@ -1,5 +1,6 @@
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedIconButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -120,7 +120,7 @@ fun ExtensionsScreen(
                             stringResource(R.string.extensions_title), stringResource(R.string.extensions_subtitle),
                             Icons.Filled.Extension, modifier = Modifier.weight(1f), onBack = onBack,
                         )
-                        IconButton(onClick = onSync, enabled = !state.busy, modifier = Modifier.size(Space.target)) {
+                        AnimatedIconButton(onClick = onSync, enabled = !state.busy, modifier = Modifier.size(Space.target)) {
                             Icon(Icons.Filled.CloudSync, contentDescription = stringResource(R.string.registry_sync))
                         }
                     }
@@ -243,10 +243,10 @@ private fun RepositoryRow(snapshot: CsRepositorySnapshot, syncing: Boolean, canE
                 RepositorySyncStatus(snapshot, syncing)
             }
             Column(Modifier.padding(Space.xs)) {
-                IconButton(onClick = onSync, enabled = canEdit, modifier = Modifier.size(Space.target)) {
+                AnimatedIconButton(onClick = onSync, enabled = canEdit, modifier = Modifier.size(Space.target)) {
                     Icon(Icons.Filled.CloudSync, stringResource(R.string.repo_sync_named, if (repository.builtIn) title else repository.displayAddress))
                 }
-                if (!repository.builtIn) IconButton(onClick = onRemove, enabled = canEdit, modifier = Modifier.size(Space.target)) {
+                if (!repository.builtIn) AnimatedIconButton(onClick = onRemove, enabled = canEdit, modifier = Modifier.size(Space.target)) {
                     Icon(Icons.Outlined.Delete, stringResource(R.string.repo_remove_named, repository.displayAddress))
                 }
             }

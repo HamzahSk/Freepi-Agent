@@ -19,7 +19,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -220,7 +219,7 @@ internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, title: String)
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    IconButton(onClick = { CardPreviewOwner.release(owner) }) {
+                    AnimatedIconButton(onClick = { CardPreviewOwner.release(owner) }) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
                     }
                 }

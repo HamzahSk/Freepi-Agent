@@ -2,6 +2,7 @@
 
 package com.moviro.app.ui.player
 
+import com.moviro.app.ui.components.AnimatedIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -31,7 +32,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -178,7 +178,7 @@ private data class MiniAction(val icon: ImageVector, val label: String, val onCl
 
 @Composable
 private fun MiniButton(action: MiniAction) {
-    IconButton(onClick = action.onClick, enabled = action.enabled, modifier = Modifier.size(Space.target)) {
+    AnimatedIconButton(onClick = action.onClick, enabled = action.enabled, modifier = Modifier.size(Space.target)) {
         Box(Modifier.size(MiniPlayerMetrics.controlBackground).background(CinemaControl, CircleShape), contentAlignment = Alignment.Center) {
             Icon(action.icon, action.label, Modifier.size(Space.icon), tint = CinemaText.copy(alpha = if (action.enabled) 1f else 0.38f))
         }

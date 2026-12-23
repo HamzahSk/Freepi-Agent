@@ -24,6 +24,7 @@ import com.moviro.app.data.remote.PlayerMetadata
 import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.cancellationCause
 import com.moviro.app.data.remote.error
+import com.moviro.app.data.remote.isFatalProviderError
 import com.moviro.app.data.remote.transportFailure
 import com.moviro.app.data.scrape.CatalogDataSource
 import com.moviro.app.data.scrape.PlaybackInterceptors
@@ -141,7 +142,7 @@ class CsCatalogDataSource(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    if (e is VirtualMachineError || e is ThreadDeath) throw e
+                    if (e.isFatalProviderError()) throw e
                     failures += e
                     null
                 }
@@ -256,7 +257,7 @@ class CsCatalogDataSource(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (e is VirtualMachineError || e is ThreadDeath) throw e
+                if (e.isFatalProviderError()) throw e
                 lastError = e
                 next.put(JSONObject().put("api", api.name).put("page", page))
             }
@@ -290,6 +291,11 @@ class CsCatalogDataSource(
                 else -> error.transportFailure() ?: CatalogDetailException(DetailFailure.PROVIDER_FAILURE, error)
             }
         } catch (error: LinkageError) {
+            currentCoroutineContext().ensureActive()
+            throw CatalogDetailException(DetailFailure.PROVIDER_FAILURE, error)
+        } catch (error: StackOverflowError) {
+            // Extension recursion (e.g. NiceResponse text delegating to
+            // textLarge) must fail this provider, not crash the detail screen.
             currentCoroutineContext().ensureActive()
             throw CatalogDetailException(DetailFailure.PROVIDER_FAILURE, error)
         } ?: throw CatalogDetailException(DetailFailure.EMPTY_RESPONSE)
@@ -465,7 +471,7 @@ class CsCatalogDataSource(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (e is VirtualMachineError || e is ThreadDeath) throw e
+            if (e.isFatalProviderError()) throw e
             extractionError = e
         }
 

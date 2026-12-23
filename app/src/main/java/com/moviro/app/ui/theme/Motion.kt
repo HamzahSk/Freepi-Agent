@@ -25,11 +25,18 @@ internal object Motion {
     const val SlowMs = 360
     const val ShimmerMs = 1250
     const val PressScale = 0.965f
+    const val IconPressScale = 0.88f
 
     val StandardEasing: Easing = FastOutSlowInEasing
 
     fun <T> pressSpring() = spring<T>(
         dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMedium,
+    )
+
+    /** Bouncier spring for icon buttons: shrinks on press, overshoots slightly on release. */
+    fun <T> iconPressSpring() = spring<T>(
+        dampingRatio = 0.55f,
         stiffness = Spring.StiffnessMedium,
     )
 
@@ -67,6 +74,30 @@ internal fun Modifier.pressScale(
         targetValue = if (enabled && motionEnabled && pressed) targetScale else 1f,
         animationSpec = Motion.pressSpring(),
         label = "Press scale",
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Livelier press feedback for icon buttons: a deeper shrink while pressed,
+ * then the under-damped [Motion.iconPressSpring] overshoots past 1f on
+ * release before settling — the button feels like it bounces back.
+ * No-op when motion is disabled or the control is disabled.
+ */
+internal fun Modifier.pressBounce(
+    interactions: InteractionSource,
+    enabled: Boolean = true,
+    targetScale: Float = Motion.IconPressScale,
+): Modifier = composed {
+    val motionEnabled = rememberMotionEnabled()
+    val pressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && motionEnabled && pressed) targetScale else 1f,
+        animationSpec = Motion.iconPressSpring(),
+        label = "Icon press bounce",
     )
     this.graphicsLayer {
         scaleX = scale

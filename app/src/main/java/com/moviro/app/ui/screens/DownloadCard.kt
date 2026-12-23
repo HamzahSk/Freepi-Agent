@@ -3,6 +3,7 @@
 
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedIconButton
 import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -101,7 +102,7 @@ private fun DownloadMenu(
     onRetrySubtitles: () -> Unit, onDelete: () -> Unit,
 ) {
     var expanded by remember(row.id) { mutableStateOf(false) }
-    IconButton(onClick = { expanded = true }, modifier = Modifier.size(Space.target)) {
+    AnimatedIconButton(onClick = { expanded = true }, modifier = Modifier.size(Space.target)) {
         Icon(Icons.Filled.MoreVert, stringResource(R.string.download_actions, downloadLabel(row)))
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

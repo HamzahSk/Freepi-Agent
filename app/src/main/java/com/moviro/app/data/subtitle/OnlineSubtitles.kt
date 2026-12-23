@@ -67,6 +67,10 @@ internal class OnlineSubtitles(http: OkHttpClient, private val ioDispatcher: Cor
         throw error.transportFailure() ?: error as? SourceException ?: SubtitleOperationException("Subtitle operation failed", error)
     } catch (error: LinkageError) {
         throw SubtitleOperationException("Subtitle extension is incompatible", error)
+    } catch (error: StackOverflowError) {
+        // Extension subtitle providers run in-process; their recursion must
+        // not crash the player (see CsCatalogDataSource detail handling).
+        throw SubtitleOperationException("Subtitle operation failed", error)
     }
 
     private suspend fun fetch(request: Request, archiveAllowed: Boolean): ByteArray {

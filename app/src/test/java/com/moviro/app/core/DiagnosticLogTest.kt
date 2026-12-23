@@ -3,6 +3,7 @@ package com.moviro.app.core
 import com.moviro.app.data.network.DnsProvider
 import com.moviro.app.data.remote.CatalogDetailException
 import com.moviro.app.data.remote.DetailFailure
+import com.moviro.app.data.remote.DnsResolutionException
 import com.moviro.app.data.remote.MediaCheck
 import com.moviro.app.data.remote.MediaResponseInfo
 import com.moviro.app.data.remote.StreamFailure
@@ -16,6 +17,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.Instant
 
 class DiagnosticLogTest {
@@ -161,6 +163,38 @@ class DiagnosticLogTest {
         assertEquals(setOf("moviro.log", "moviro.log.1", "moviro.log.2"), logs.map { it.name }.toSet())
         assertTrue(logs.all { it.length() <= 140 })
         assertTrue(File(external, "logs/moviro.log").readText().startsWith(timestamp.plusSeconds(19).toString()))
+    }
+
+    @Test fun `same throwable instance is recorded once within the window`() {
+        var now = 0L
+        val suppressor = DiagnosticSuppressor({ now })
+        val error = IOException("fixture")
+        assertTrue(suppressor.shouldRecord(DiagnosticArea.STREAM, error, null))
+        // The next layer re-records the same instance (e.g. PLAYBACK after
+        // STREAM); that duplicate must not reach the bounded log file.
+        assertFalse(suppressor.shouldRecord(DiagnosticArea.PLAYBACK, error, null))
+        assertTrue(suppressor.shouldRecord(DiagnosticArea.PLAYBACK, IOException("other instance"), null))
+        now += 61_000
+        assertTrue(suppressor.shouldRecord(DiagnosticArea.PLAYBACK, error, null))
+    }
+
+    @Test fun `repeated DNS failures for one host are suppressed until the window passes`() {
+        var now = 0L
+        val suppressor = DiagnosticSuppressor({ now })
+        val deadHost = NetworkDiagnostic("dead.example", DnsProvider.CLOUDFLARE)
+        fun failure() = DnsResolutionException(DnsProvider.CLOUDFLARE, false, 0, UnknownHostException("dead.example"))
+        assertTrue(suppressor.shouldRecord(DiagnosticArea.CLOUDFLARE_DNS_LOOKUP, failure(), deadHost))
+        repeat(5) {
+            assertFalse(suppressor.shouldRecord(DiagnosticArea.CLOUDFLARE_DNS_LOOKUP, failure(), deadHost))
+        }
+        assertTrue(
+            suppressor.shouldRecord(
+                DiagnosticArea.CLOUDFLARE_DNS_LOOKUP, failure(),
+                NetworkDiagnostic("other.example", DnsProvider.CLOUDFLARE),
+            )
+        )
+        now += 5 * 60_000L
+        assertTrue(suppressor.shouldRecord(DiagnosticArea.CLOUDFLARE_DNS_LOOKUP, failure(), deadHost))
     }
 
     @Test fun `timeout diagnostics keep only operation host and DNS provider`() {
