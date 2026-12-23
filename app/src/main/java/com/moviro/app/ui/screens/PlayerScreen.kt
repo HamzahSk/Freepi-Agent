@@ -63,21 +63,20 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,7 +94,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -124,7 +122,12 @@ import com.moviro.app.ui.player.DeviceVolumeKeyHost
 import com.moviro.app.ui.player.EpisodeSidebar
 import com.moviro.app.ui.player.MAX_VOLUME_FRACTION
 import com.moviro.app.ui.player.PlayerGestureOverlay
+import com.moviro.app.ui.player.PlayerGlassButton
+import com.moviro.app.ui.player.PlayerGlassIconButton
+import com.moviro.app.ui.player.PlayerPlayPauseButton
 import com.moviro.app.ui.player.PlayerRotation
+import com.moviro.app.ui.player.PlayerSeekBar
+import com.moviro.app.ui.player.PlayerSeekRing
 import com.moviro.app.ui.player.SwipeIndicator
 import com.moviro.app.ui.player.SwipeKind
 import com.moviro.app.ui.player.SwipeSide
@@ -142,13 +145,15 @@ import com.moviro.app.ui.player.volumePercent
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaAccent
 import com.moviro.app.ui.theme.CinemaGlass
-import com.moviro.app.ui.theme.CinemaInk
+import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaScrimBottom
 import com.moviro.app.ui.theme.CinemaScrimTop
 import com.moviro.app.ui.theme.CinemaText
-import com.moviro.app.ui.theme.Primary
+import com.moviro.app.ui.theme.Motion
+import com.moviro.app.ui.theme.PlayerChromeMetrics
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.util.formatMediaTime
@@ -440,8 +445,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
             (detail.sources.isNotEmpty() || detail.watchSeriesSlug != null)
         AnimatedVisibility(
             visible = !controls.locked && (controls.visible || state.error != null),
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(Motion.contentTween(Motion.FastMs)),
+            exit = fadeOut(Motion.contentTween(Motion.FastMs)),
         ) {
             Column(Modifier.fillMaxSize()) {
                 // Top gradient and title row.
@@ -458,16 +463,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
                     horizontalArrangement = Arrangement.spacedBy(Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
+                    PlayerGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        description = stringResource(R.string.back),
                         onClick = exitPlayer,
-                        modifier = Modifier.background(CinemaGlass, CircleShape),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            tint = CinemaText,
-                        )
-                    }
+                    )
                     Column(Modifier.weight(1f).padding(horizontal = Space.xs)) {
                         Text(
                             state.title.ifBlank { stringResource(if (state.offline) R.string.downloaded_title else R.string.player_native) },
@@ -495,88 +495,87 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
                     if (episodesReady) {
                         val autoNext = state.autoPlayNext
                         val autoplayLabel = stringResource(R.string.player_autoplay)
-                        IconButton(
+                        val autoplayTint = if (autoNext) CinemaAccent else CinemaText.copy(alpha = 0.55f)
+                        PlayerGlassButton(
                             onClick = { controls = controls.interact(); viewModel.setAutoPlayNext(!autoNext) },
-                            modifier = Modifier
-                                .background(CinemaGlass, CircleShape)
-                                .semantics { contentDescription = autoplayLabel },
+                            description = autoplayLabel,
+                            active = autoNext,
                         ) {
-                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.size(PlayerChromeMetrics.glassIcon + Space.xs),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Icon(
                                     Icons.Filled.Autorenew,
                                     contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = if (autoNext) CinemaText else CinemaText.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(PlayerChromeMetrics.glassIcon + Space.xs),
+                                    tint = autoplayTint,
                                 )
                                 Icon(
                                     Icons.Filled.PlayArrow,
                                     contentDescription = null,
                                     modifier = Modifier.size(11.dp),
-                                    tint = if (autoNext) CinemaText else CinemaText.copy(alpha = 0.45f),
+                                    tint = autoplayTint,
                                 )
                             }
                         }
                     }
-                    if (onDownload != null && canDownload) IconButton(
+                    if (onDownload != null && canDownload) PlayerGlassIconButton(
+                        icon = Icons.Filled.Download,
+                        description = stringResource(R.string.download),
                         onClick = { controls = controls.interact(); onDownload() },
-                        modifier = Modifier.background(CinemaGlass, CircleShape),
-                    ) {
-                        Icon(Icons.Filled.Download, stringResource(R.string.download), tint = CinemaText)
-                    }
-                    IconButton(
+                    )
+                    val rotationLabel = stringResource(
+                        R.string.player_rotation,
+                        stringResource(
+                            when (controls.rotation) {
+                                PlayerRotation.Landscape -> R.string.rotation_landscape
+                                PlayerRotation.Portrait -> R.string.rotation_portrait
+                                PlayerRotation.Auto -> R.string.automatic
+                            },
+                        ),
+                    )
+                    PlayerGlassIconButton(
+                        icon = Icons.Filled.ScreenRotation,
+                        description = rotationLabel,
                         onClick = { controls = controls.rotate() },
-                        modifier = Modifier.background(CinemaGlass, CircleShape),
-                    ) {
-                        val mode = when (controls.rotation) {
-                            PlayerRotation.Landscape -> R.string.rotation_landscape
-                            PlayerRotation.Portrait -> R.string.rotation_portrait
-                            PlayerRotation.Auto -> R.string.automatic
-                        }
-                        Icon(Icons.Filled.ScreenRotation, stringResource(R.string.player_rotation, stringResource(mode)), tint = CinemaText)
-                    }
-                    if (pipAvailable && pipActivity != null) IconButton(
+                    )
+                    if (pipAvailable && pipActivity != null) PlayerGlassIconButton(
+                        icon = Icons.Filled.PictureInPictureAlt,
+                        description = stringResource(R.string.player_pip),
                         onClick = { enterPlayerPip(pipActivity, viewModel.player.videoSize) },
-                        modifier = Modifier.background(CinemaGlass, CircleShape),
-                    ) {
-                        Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip), tint = CinemaText)
-                    }
+                    )
                 }
 
                 Box(
                     Modifier.weight(1f).fillMaxWidth()
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)),
                 ) {
-                    if (state.error == null) IconButton(
+                    if (state.error == null) PlayerGlassIconButton(
+                        icon = Icons.Filled.Lock,
+                        description = stringResource(R.string.player_lock),
                         onClick = { controls = controls.lock() },
-                        modifier = Modifier.align(Alignment.CenterStart)
-                            .padding(Space.sm)
-                            .background(CinemaGlass, CircleShape),
-                    ) {
-                        Icon(Icons.Filled.Lock, stringResource(R.string.player_lock), tint = CinemaText)
-                    }
-                    if (episodesReady && state.error == null) IconButton(
+                        modifier = Modifier.align(Alignment.CenterStart).padding(Space.sm),
+                    )
+                    if (episodesReady && state.error == null) PlayerGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                        description = stringResource(R.string.episodes),
                         onClick = { controls = controls.interact(); showEpisodes = true },
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                            .padding(Space.sm)
-                            .background(CinemaGlass, CircleShape),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.episodes), tint = CinemaText)
-                    }
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(Space.sm),
+                    )
                     // Transport controls appear only once playback is ready for interaction.
                     if (state.resolved != null && !state.resolving && !state.buffering && state.error == null) Row(
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(Space.lg),
+                        horizontalArrangement = Arrangement.spacedBy(Space.xl),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SeekRoundButton(backward = true, seconds = state.seekIncrementSeconds) {
                             controls = controls.interact(); viewModel.seekBy(-state.seekIncrementSeconds * 1000L)
                         }
-                        LargeRoundButton(
-                            if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            stringResource(if (state.isPlaying) R.string.pause else R.string.play),
-                            size = 66.dp,
-                            background = Primary,
-                        ) { controls = controls.interact(); viewModel.togglePlay() }
+                        PlayerPlayPauseButton(
+                            playing = state.isPlaying,
+                            onClick = { controls = controls.interact(); viewModel.togglePlay() },
+                        )
                         SeekRoundButton(backward = false, seconds = state.seekIncrementSeconds) {
                             controls = controls.interact(); viewModel.seekBy(state.seekIncrementSeconds * 1000L)
                         }
@@ -596,34 +595,41 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
                         .padding(horizontal = Space.md, vertical = Space.sm),
                 ) {
                     var scrubPosition by remember { mutableLongStateOf(0L) }
-                    val duration = state.durationMs.coerceAtLeast(1L)
                     val sliderValue = if (scrubbing) scrubPosition else state.positionMs
                     val seekLabel = stringResource(R.string.player_seek)
-                    Slider(
-                        value = sliderValue.coerceIn(0, duration).toFloat(),
-                        onValueChange = {
+                    PlayerSeekBar(
+                        positionMs = sliderValue,
+                        durationMs = state.durationMs,
+                        enabled = state.resolved != null && !state.resolving,
+                        description = seekLabel,
+                        onScrubStart = {
                             scrubbing = true
                             controls = controls.interact()
-                            scrubPosition = it.toLong()
                         },
-                        onValueChangeFinished = {
+                        onScrubTo = { scrubPosition = it },
+                        onScrubEnd = {
                             viewModel.seekTo(scrubPosition)
                             scrubbing = false
                         },
-                        valueRange = 0f..duration.toFloat(),
-                        enabled = state.resolved != null && !state.resolving,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Primary,
-                            activeTrackColor = Primary,
-                            inactiveTrackColor = Color(0x55FFFFFF),
-                        ),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
-                        stringResource(R.string.watch_progress, formatMediaTime(sliderValue), formatMediaTime(state.durationMs)),
-                        color = CinemaMuted,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            formatMediaTime(sliderValue),
+                            color = CinemaText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            formatMediaTime(state.durationMs),
+                            color = CinemaMuted,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
                     val episodeNav = if (episodesReady) {
                         val (previousSlug, nextSlug) = episodeNeighbors(detail?.series, detail?.slug)
                         PlayerEpisodeNav(previousSlug, nextSlug) { target ->
@@ -663,14 +669,18 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
                 }
             }
         }
-        AnimatedVisibility(visible = controls.locked && controls.visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart)
-            .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm)) {
-            IconButton(
+        AnimatedVisibility(
+            visible = controls.locked && controls.visible,
+            enter = fadeIn(Motion.contentTween(Motion.FastMs)),
+            exit = fadeOut(Motion.contentTween(Motion.FastMs)),
+            modifier = Modifier.align(Alignment.CenterStart)
+                .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Start)).padding(Space.sm),
+        ) {
+            PlayerGlassIconButton(
+                icon = Icons.Filled.LockOpen,
+                description = stringResource(R.string.player_unlock),
                 onClick = { controls = controls.unlock() },
-                modifier = Modifier.background(CinemaGlass, CircleShape),
-            ) {
-                Icon(Icons.Filled.LockOpen, stringResource(R.string.player_unlock), tint = CinemaText)
-            }
+            )
         }
         PlayerServerNotice(viewModel, state.switchedServer,
             Modifier.align(Alignment.TopCenter).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(Space.md))
@@ -823,52 +833,25 @@ internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -
         seconds,
     )
     val interactions = remember { MutableInteractionSource() }
-    IconButton(
-        onClick = onClick,
-        interactionSource = interactions,
-        modifier = Modifier.size(Space.target).pressScale(interactions).semantics { contentDescription = description },
-    ) {
-        Box(
-            Modifier.size(44.dp).background(CinemaGlass, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            // Material Replay reads as a counter-clockwise ring (rewind); mirrored for forward.
-            Icon(
-                imageVector = Icons.Filled.Replay,
-                contentDescription = null,
-                tint = CinemaText,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (backward) Modifier else Modifier.graphicsLayer(scaleX = -1f)),
-            )
-            Text(
-                text = "$seconds",
-                color = CinemaText,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LargeRoundButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    size: androidx.compose.ui.unit.Dp,
-    background: Color,
-    onClick: () -> Unit,
-) {
-    val interactions = remember { MutableInteractionSource() }
-    IconButton(
-        onClick = onClick,
-        interactionSource = interactions,
-        modifier = Modifier
-            .size(size)
+    Box(
+        Modifier
+            .size(Space.target)
             .pressScale(interactions)
-            .background(background, CircleShape),
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactions,
+                indication = ripple(bounded = true),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.5f))
+        PlayerSeekRing(
+            seconds = seconds,
+            backward = backward,
+            modifier = Modifier.size(PlayerChromeMetrics.seekRing),
+        )
     }
 }
 
@@ -921,12 +904,11 @@ internal fun PlayerBottomActions(
                 content = { actions() },
             )
             Spacer(Modifier.width(Space.sm))
-            IconButton(
+            PlayerGlassIconButton(
+                icon = Icons.Filled.FullscreenExit,
+                description = stringResource(R.string.player_exit_fullscreen),
                 onClick = onExit,
-                modifier = Modifier.background(CinemaGlass, CircleShape),
-            ) {
-                Icon(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), tint = CinemaText)
-            }
+            )
         }
     }
 }
@@ -945,12 +927,14 @@ private fun EpisodePill(
     Row(
         Modifier
             .heightIn(min = Space.target)
+            .pressScale(interactions, enabled = enabled)
             .clip(pillShape)
             .background(CinemaGlass, pillShape)
+            .border(BorderStroke(Stroke.hairline, CinemaGlassBorder), pillShape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactions,
-                indication = androidx.compose.material3.ripple(),
+                indication = ripple(),
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -977,20 +961,35 @@ private fun ControlIcon(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val tint = if (active) CinemaAccent else CinemaText.copy(alpha = if (enabled) 1f else 0.46f)
+    val tint = when {
+        !enabled -> CinemaText.copy(alpha = 0.38f)
+        active -> CinemaAccent
+        else -> CinemaText
+    }
     val interactions = remember { MutableInteractionSource() }
-    val bg = if (active) CinemaAccent.copy(alpha = 0.16f) else CinemaGlass
     Column(
         Modifier.widthIn(min = Space.target).heightIn(min = Space.target)
             .pressScale(interactions, enabled = enabled)
             .clip(CircleShape)
-            .background(bg, CircleShape)
-            .clickable(enabled = enabled, interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.sm, vertical = Space.xs),
+            .clickable(enabled = enabled, interactionSource = interactions, indication = ripple(bounded = true), role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.xs, vertical = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(Space.icon))
-        if (value != null) Text(value, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Box(
+            Modifier.size(PlayerChromeMetrics.controlBadge).clip(CircleShape)
+                .background(if (active) CinemaAccent.copy(alpha = 0.18f) else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(PlayerChromeMetrics.controlIcon))
+        }
+        if (value != null) {
+            Text(
+                value,
+                color = if (enabled) CinemaMuted else CinemaText.copy(alpha = 0.38f),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
     }
 }
 

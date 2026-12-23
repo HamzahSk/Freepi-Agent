@@ -41,6 +41,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 - Sederhanakan bilah beranda dan kontrol sumber/pencarian dengan mengurangi garis tepi agar hirarki konten lebih ringan.
 - Modernisasi UI pemutar fullscreen tanpa bingkai putih: tombol kontrol bawah jadi lingkaran gelap dengan jarak renggang, tombol ±15 detik memakai ikon panah melingkar, tombol playlist di tengah kanan membuka sidebar episode (menyingkirkan dialog daftar), tombol mini player diganti tombol unduh yang membuka pemilih unduhan, dan baris atas menambah ikon auto-play di kiri unduh.
 - Haluskan animasi tanpa menambah delay: spring tekanan/indikator lebih cepat settle tanpa goyangan berlebih, crossfade poster dipersingkat, daftar poster/shelf memakai contentType agar item lebih baik dipakai ulang saat scroll, dan ticker posisi pemutar tidak lagi menerbitkan state yang tidak berubah.
+- Modernkan tampilan pemutar: tombol kaca lingkaran dengan garis tepi tipis, tombol putar/jeda dengan transisi ikon, ikon lompat melingkar, dan garis seek tipis yang tombolnya membesar saat digeser; waktu berjalan dan durasi dipisah ke kiri dan kanan.
 
 ### Fixed
 - Perbaiki bottom sheet "Detail episode" yang setelah ditutup/dibuka ulang bisa meninggalkan lapisan modal tak terlihat sehingga halaman detail tidak bisa diketuk sama sekali; visibilitas sheet kini tidak lagi dipersist dan setiap pembukaan memakai state sheet baru.

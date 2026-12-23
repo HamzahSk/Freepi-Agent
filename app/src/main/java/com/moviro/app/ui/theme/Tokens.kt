@@ -39,6 +39,20 @@ internal object PlayerGestureMetrics {
     val valueWidth = 40.dp
 }
 
+internal object PlayerChromeMetrics {
+    val glassButton = 40.dp
+    val glassIcon = 22.dp
+    val playButton = 64.dp
+    val seekRing = 40.dp
+    val seekRingStroke = 2.5.dp
+    val seekTrack = 3.dp
+    val seekTrackActive = 4.dp
+    val seekThumb = 10.dp
+    val seekThumbActive = 18.dp
+    val controlBadge = 36.dp
+    val controlIcon = 22.dp
+}
+
 internal val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(12.dp),
