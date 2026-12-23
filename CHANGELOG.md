@@ -23,6 +23,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 ## [Unreleased]
 
 ### Added
+- Tambahkan splash screen saat aplikasi dibuka: logo play-disc (cincin, disc, segitiga play oranye, dan telinga kucing dari ikon aplikasi) muncul sebagai animasi Lottie sekali jalan (`res/raw/moviro_splash_lottie.json`, dependensi `lottie-compose`), lalu menghilang dengan fade+scale. Konten di belakangnya sudah dimuat selama splash tampil; bila animasi dimatikan (preferensi aplikasi atau animator sistem), frame akhir logo ditampilkan statis sebentar lalu langsung masuk. Timeout keras 4 detik menjamin splash tidak pernah menahan pengguna.
+- Jadikan tombol ikon dinamis saat ditekan: `AnimatedIconButton`/`AnimatedFilledTonalIconButton` baru memakai spring `pressBounce` (menyusut ke 0.88 saat ditekan lalu memantul melewati ukuran semula saat dilepas) di seluruh layar, dan tombol kaca pemutar, tombol play/pause, serta tombol seek ±15 detik kini memakai feedback yang sama. Animasi tetap no-op bila motion dimatikan di pengaturan atau sistem.
 - Tambahkan gestur vertikal saat kontrol pemutar tersembunyi: sisi kiri mengatur kecerahan dan sisi kanan mengatur volume, termasuk boost hingga 150% dengan indikator merah di atas 100%.
 - Simpan delapan pencarian terakhir secara lokal, tampilkan sebagai jalan pintas, dan sediakan aksi untuk menghapus riwayat.
 - Buka pratinjau video kartu dalam dialog mengambang tanpa suara; pratinjau tetap tersedia sebentar setelah sentuhan dilepas.

@@ -1,5 +1,7 @@
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedFilledTonalIconButton
+import com.moviro.app.ui.components.AnimatedIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -36,9 +38,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -174,11 +174,11 @@ fun SearchScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        AnimatedIconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear), tint = TextSecondary)
                         }
                         if (state.query.trim().length >= SEARCH_MIN_QUERY_LENGTH) {
-                            FilledTonalIconButton(
+                            AnimatedFilledTonalIconButton(
                                 onClick = {
                                     keyboard?.hide()
                                     onSubmit()
@@ -330,7 +330,7 @@ private fun SearchSuggestions(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                IconButton(onClick = onClearHistory, modifier = Modifier.size(Space.target)) {
+                AnimatedIconButton(onClick = onClearHistory, modifier = Modifier.size(Space.target)) {
                     Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.search_history_clear))
                 }
             }

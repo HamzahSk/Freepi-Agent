@@ -39,7 +39,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -237,7 +236,7 @@ fun MoviePosterCard(
                 )
             }
             if (onRemove != null) {
-                FilledTonalIconButton(onClick = onRemove, modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs)) {
+                AnimatedFilledTonalIconButton(onClick = onRemove, modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs)) {
                     Icon(Icons.Filled.Favorite, stringResource(R.string.favorite_remove), modifier = Modifier.size(Space.icon))
                 }
             }

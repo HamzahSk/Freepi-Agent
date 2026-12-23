@@ -156,6 +156,7 @@ import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PlayerChromeMetrics
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.Stroke
+import com.moviro.app.ui.theme.pressBounce
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.util.findActivity
 import com.moviro.app.ui.util.formatMediaTime
@@ -838,7 +839,7 @@ internal fun SeekRoundButton(backward: Boolean, seconds: Int = 15, onClick: () -
     Box(
         Modifier
             .size(Space.target)
-            .pressScale(interactions)
+            .pressBounce(interactions)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactions,
@@ -971,7 +972,7 @@ private fun ControlIcon(
     val interactions = remember { MutableInteractionSource() }
     Column(
         Modifier.widthIn(min = Space.target).heightIn(min = Space.target)
-            .pressScale(interactions, enabled = enabled)
+            .pressBounce(interactions, enabled = enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, interactionSource = interactions, indication = ripple(bounded = true), role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.xs, vertical = Space.xs),

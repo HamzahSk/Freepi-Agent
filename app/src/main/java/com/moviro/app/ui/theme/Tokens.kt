@@ -18,6 +18,7 @@ object Space {
     val pickerHeight = 288.dp
     val downloadPickerHeight = 440.dp
     val previewMaxWidth = 560.dp
+    val splashLogo = 240.dp
 }
 
 internal object Stroke {

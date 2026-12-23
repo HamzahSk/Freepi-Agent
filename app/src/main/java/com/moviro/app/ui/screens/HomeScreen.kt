@@ -1,5 +1,6 @@
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedFilledTonalIconButton
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -37,9 +38,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -351,7 +350,7 @@ private fun BrandBar(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
                 Text(stringResource(R.string.hero_tagline), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
-            FilledTonalIconButton(
+            AnimatedFilledTonalIconButton(
                 onClick = onRefresh,
                 enabled = !refreshing,
                 modifier = Modifier.size(Space.target),
@@ -375,12 +374,11 @@ private fun BrandBar(
             }
             SourceLanguageMenu(sourceLanguages, languageFilter, onLanguageFilter, compact = true)
             val searchInteractions = remember { MutableInteractionSource() }
-            FilledTonalIconButton(
+            AnimatedFilledTonalIconButton(
                 onClick = onSearch,
                 interactionSource = searchInteractions,
-                modifier = Modifier
-                    .size(Space.target)
-                    .pressScale(searchInteractions),
+                // pressBounce is applied by AnimatedFilledTonalIconButton with this source.
+                modifier = Modifier.size(Space.target),
                 shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,

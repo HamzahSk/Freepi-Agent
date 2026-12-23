@@ -178,6 +178,10 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")
 
+    // Splash logo animation (res/raw/moviro_splash_lottie.json). Plays once
+    // on cold start; the static launcher icon remains the fallback.
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
+
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     testImplementation("junit:junit:4.13.2")

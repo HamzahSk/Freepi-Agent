@@ -2,7 +2,11 @@ package com.moviro.app.ui
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -86,6 +91,7 @@ import com.moviro.app.ui.screens.PlaybackSettingsScreen
 import com.moviro.app.ui.screens.SearchScreen
 import com.moviro.app.ui.screens.SettingsScreen
 import com.moviro.app.ui.screens.SettingsSummary
+import com.moviro.app.ui.screens.SplashScreen
 import com.moviro.app.ui.screens.StorageSettingsScreen
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
@@ -178,6 +184,10 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val language by container.appearance.language.collectAsStateWithLifecycleCompat()
     val animationsEnabled by container.appearance.animationsEnabled.collectAsStateWithLifecycleCompat()
+    // Cold-start splash (Lottie logo). rememberSaveable so rotation/process
+    // recreation mid-splash does not replay it; the app content below is
+    // already composed and loading while the splash is visible.
+    var splashVisible by rememberSaveable { mutableStateOf(true) }
     var playerDownloadOpen by remember { mutableStateOf(false) }
     if (playerDownloadOpen) {
         val playingDetail = sessions.active.value?.player?.state?.value?.detail
@@ -189,6 +199,7 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
             playerDownloadOpen = false
         }
     }
+    Box(Modifier.fillMaxSize()) {
     PlaybackHost(
         navController = navController,
         sessions = sessions,
@@ -484,6 +495,14 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
             )
         }
 
+    }
+    AnimatedVisibility(
+        visible = splashVisible,
+        exit = fadeOut(animationSpec = tween(Motion.SlowMs)) +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(Motion.SlowMs)),
+    ) {
+        SplashScreen { splashVisible = false }
+    }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedFilledTonalIconButton
+import com.moviro.app.ui.components.AnimatedIconButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -105,10 +107,10 @@ fun DetailScreen(
     }
     when {
         detail == null && state.loading -> DetailSkeleton {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+            AnimatedIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         }
         detail == null -> Column {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+            AnimatedIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
             if (state.error != null) ErrorState(state.error, onRetry) else EmptyState(stringResource(R.string.details_unavailable))
         }
         else -> {
@@ -133,7 +135,7 @@ fun DetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(Space.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalIconButton(
+                            AnimatedFilledTonalIconButton(
                                 onClick = onBack,
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -502,7 +504,7 @@ internal fun InlinePlayerSurface(
             }
             if (viewModel != null) PlayerServerNotice(viewModel, state.switchedServer, Modifier.align(Alignment.TopCenter).padding(Space.sm))
             if (!state.started && (viewModel != null || canStart)) {
-                IconButton(
+                AnimatedIconButton(
                     onClick = onFullscreen,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs).size(Space.target),
                 ) {
@@ -844,7 +846,7 @@ private fun EpisodesBottomSheet(
                         Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    IconButton(
+                    AnimatedIconButton(
                         onClick = { closeSheet() },
                         modifier = Modifier.size(Space.target),
                     ) {

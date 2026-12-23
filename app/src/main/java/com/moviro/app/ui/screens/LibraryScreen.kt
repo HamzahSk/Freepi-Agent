@@ -1,5 +1,6 @@
 package com.moviro.app.ui.screens
 
+import com.moviro.app.ui.components.AnimatedIconButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -176,7 +177,7 @@ private fun ProgressList(entries: List<WatchProgressEntity>, emptyMessage: Int, 
                             )
                         }
                     }
-                    IconButton(onClick = { onRemove(entry.id) }) { Icon(Icons.Filled.RemoveCircleOutline, stringResource(R.string.remove), tint = TextSecondary) }
+                    AnimatedIconButton(onClick = { onRemove(entry.id) }) { Icon(Icons.Filled.RemoveCircleOutline, stringResource(R.string.remove), tint = TextSecondary) }
                 }
             }
         }
