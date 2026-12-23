@@ -498,8 +498,8 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
     }
     AnimatedVisibility(
         visible = splashVisible,
-        exit = fadeOut(animationSpec = tween(Motion.SlowMs)) +
-            scaleOut(targetScale = 0.96f, animationSpec = tween(Motion.SlowMs)),
+        exit = fadeOut(animationSpec = tween(Motion.MediumMs)) +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(Motion.MediumMs)),
     ) {
         SplashScreen { splashVisible = false }
     }

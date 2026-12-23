@@ -1,6 +1,8 @@
 package com.moviro.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +52,7 @@ internal fun SplashScreen(onFinished: () -> Unit) {
     val progress by animateLottieCompositionAsState(
         composition = composition,
         iterations = 1,
-        speed = 1f,
+        speed = 1.4f,
         isPlaying = motionEnabled && composition != null,
     )
 
@@ -67,10 +70,14 @@ internal fun SplashScreen(onFinished: () -> Unit) {
     }
 
     val appName = stringResource(R.string.app_name)
+    // Tap anywhere to skip: the splash must never feel like a forced wait,
+    // and consuming the tap also stops touches leaking to content below.
+    val skipInteractions = remember { MutableInteractionSource() }
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .clickable(interactionSource = skipInteractions, indication = null) { onFinished() }
             .testTag("moviro-splash"),
         contentAlignment = Alignment.Center,
     ) {
@@ -93,4 +100,4 @@ internal fun SplashScreen(onFinished: () -> Unit) {
 }
 
 private const val SPLASH_TIMEOUT_MS = 4_000L
-private const val SPLASH_HOLD_MS = 200L
+private const val SPLASH_HOLD_MS = 80L

@@ -167,7 +167,7 @@ import java.text.NumberFormat
 
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
 private const val DEFAULT_SCREEN_BRIGHTNESS = 0.5f
-private const val GESTURE_INDICATOR_DELAY_MS = 800L
+private const val GESTURE_INDICATOR_DELAY_MS = 450L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
