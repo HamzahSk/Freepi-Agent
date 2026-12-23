@@ -35,6 +35,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 
@@ -44,7 +45,15 @@ class CsPluginStore(
     http: OkHttpClient,
     private val repositories: () -> List<ExtensionRepository>,
 ) {
-    private val http = http.withNetworkOptions { followSslRedirects(false) }
+    // Registry lists are still bounded by REPOSITORY_TIMEOUT at the call
+    // site, but a .cs3 bundle download must not inherit the shared 45s call
+    // / 20s read limits: one slow stall from the mirror used to abort the
+    // whole verified download. Integrity is unaffected (size + SHA-256).
+    private val http = http.withNetworkOptions {
+        followSslRedirects(false)
+        readTimeout(60, TimeUnit.SECONDS)
+        callTimeout(300, TimeUnit.SECONDS)
+    }
     private val registryLock = Mutex()
     private val bundleLock = Mutex()
     private val refreshFlight = SingleFlight<Pair<Boolean, String?>, CsRegistry>()

@@ -20,6 +20,9 @@ dist/
 # Node / JS tooling
 node_modules/
 
+# Python tooling (e.g. .github/skills/ui-ux-pro-max/scripts)
+__pycache__/
+
 # IDE
 .idea/
 *.iml

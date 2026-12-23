@@ -148,6 +148,8 @@ import com.moviro.app.ui.theme.CinemaGlass
 import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.CinemaScrimBottom
+import com.moviro.app.ui.theme.CinemaScrimDim
+import com.moviro.app.ui.theme.CinemaScrimSolid
 import com.moviro.app.ui.theme.CinemaScrimTop
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Motion
@@ -378,7 +380,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0x66000000)),
+                    .background(CinemaScrimDim),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -404,7 +406,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xCC000000))
+                    .background(CinemaScrimSolid)
                     .padding(Space.lg),
                 contentAlignment = Alignment.Center,
             ) {

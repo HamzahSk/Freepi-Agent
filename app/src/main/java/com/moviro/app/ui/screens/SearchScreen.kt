@@ -183,7 +183,8 @@ fun SearchScreen(
                                     keyboard?.hide()
                                     onSubmit()
                                 },
-                                modifier = Modifier.size(36.dp),
+                                // 36dp icon button was below the 48dp minimum touch target.
+                                modifier = Modifier.size(Space.target),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

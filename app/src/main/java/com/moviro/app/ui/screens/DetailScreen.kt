@@ -465,7 +465,12 @@ internal fun InlinePlayerSurface(
                                     .clip(CircleShape)
                                     .background(CinemaGlass)
                                     .border(Stroke.border, CinemaGlassBorder, CircleShape)
-                                    .clickable(interactionSource = playBadgeInteractions, indication = ripple()) {
+                                    .clickable(
+                                        interactionSource = playBadgeInteractions,
+                                        indication = ripple(),
+                                        role = Role.Button,
+                                        onClickLabel = stringResource(R.string.play),
+                                    ) {
                                         if (viewModel == null) onInlinePlay() else viewModel.start()
                                     },
                                 contentAlignment = Alignment.Center,

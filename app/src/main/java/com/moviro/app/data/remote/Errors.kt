@@ -48,6 +48,18 @@ private fun Throwable.isCertificateError(): Boolean = this is TlsVerificationExc
 
 internal fun Throwable.cancellationCause(): CancellationException? = causes().filterIsInstance<CancellationException>().firstOrNull()
 
+/**
+ * Extension (DEX) code runs in-process, so a provider bug can surface as an
+ * [Error] instead of an [Exception]. Most [VirtualMachineError]s must stay
+ * fatal, but a [StackOverflowError] from unbounded recursion inside the
+ * extension (e.g. NiceResponse `text`/`textLarge` delegating to each other)
+ * unwinds cleanly once caught: the thread stack is usable again and the
+ * failure can be reported like any other provider failure instead of
+ * crashing the whole app.
+ */
+internal fun Throwable.isFatalProviderError(): Boolean =
+    this is ThreadDeath || (this is VirtualMachineError && this !is StackOverflowError)
+
 internal fun Throwable.isNetworkTimeout(): Boolean = cancellationCause() == null && causes().any { error ->
     error is NetworkTimeoutException || error is SocketTimeoutException ||
         (error.javaClass == InterruptedIOException::class.java && error.message == "timeout")

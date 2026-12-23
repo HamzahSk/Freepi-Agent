@@ -363,13 +363,18 @@ class CsPluginRuntime(
                     providers
                 }
             } catch (error: Throwable) {
-                if (error is AdultExtensionBlockedException || (error !is Exception && error !is LinkageError)) throw error
+                // StackOverflowError from extension recursion is a failed
+                // plugin load, not a fatal VM error (see Errors.kt).
+                if (error is AdultExtensionBlockedException ||
+                    (error !is Exception && error !is LinkageError && error !is StackOverflowError)
+                ) throw error
                 error.cancellationCause()?.let { publish(id, Status.CANCELLED); throw it }
                 reportPluginError(id, Status.FAILED, stage, error)
                 throw when (error) {
                     is LinkageError, is ClassNotFoundException, is NoSuchMethodException, is NoSuchFieldException ->
                         ExtensionIncompatibleException(error)
                     is SourceException -> error
+                    is StackOverflowError -> ExtensionUnavailableException(error)
                     is Exception -> error.transportFailure() ?: ExtensionUnavailableException(error)
                     else -> error
                 }
@@ -390,7 +395,7 @@ private fun invokeSettings(id: String, callback: (Context) -> Unit, activity: Ac
     try {
         callback(activity)
     } catch (error: Throwable) {
-        if (error !is Exception && error !is LinkageError && error !is AssertionError) throw error
+        if (error !is Exception && error !is LinkageError && error !is AssertionError && error !is StackOverflowError) throw error
         error.cancellationCause()?.let { throw it }
         DiagnosticLog.record(DiagnosticArea.EXTENSIONS, error, source = SourceDiagnostic(DiagnosticOperation.OPEN_EXTENSION_SETTINGS, pluginId = id))
         throw if (error.causes().any { it is LinkageError || it is ReflectiveOperationException }) {

@@ -414,4 +414,37 @@ class CsCatalogTest {
         assertEquals(listOf("Original shelf"), home.shelves.map { it.title })
         assertTrue(home.filters.genres.any { it.name.contains("Healthy") })
     }
+
+    @Test fun `provider stack overflow on detail is a provider failure not a crash`(): Unit = runBlocking {
+        // Regression: an extension recursing inside load() (NiceResponse
+        // text/textLarge in moviro.log) threw StackOverflowError, which is
+        // neither Exception nor LinkageError and crashed the DETAIL screen.
+        val route = CsIdentity(plugin, "Bound", "opaque")
+        val overflow = StackOverflowError("Fixture recursion")
+        val provider = object : MainAPI() {
+            override var name = route.provider
+            override suspend fun load(url: String): LoadResponse? = throw overflow
+        }
+        val catalog = CsCatalogDataSource({ listOf(provider) }, { plugin })
+        val failure = runCatching { catalog.detail(route.slug(), false) }.exceptionOrNull() as CatalogDetailException
+        assertEquals(DetailFailure.PROVIDER_FAILURE, failure.reason)
+        assertSame(overflow, failure.cause)
+        assertEquals(R.string.error_detail_provider, failure.userMessage())
+    }
+
+    @Test fun `provider stack overflow on home does not hide another providers shelves`(): Unit = runBlocking {
+        val broken = object : MainAPI() {
+            override var name = "Broken"
+            override val hasMainPage = true
+            override val mainPage = listOf(MainPageData("Broken", "broken"))
+            override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse =
+                throw StackOverflowError("Fixture recursion")
+        }
+        val catalog = CsCatalogDataSource(object : CsProviderRegistry {
+            override suspend fun providers(id: String): List<MainAPI> = listOf(broken, Provider("Healthy"))
+        }, { plugin })
+        val home = catalog.home()
+        assertEquals(listOf("Original shelf"), home.shelves.map { it.title })
+        assertTrue(home.filters.genres.any { it.name.contains("Healthy") })
+    }
 }
