@@ -25,6 +25,11 @@ object Space {
     val deckCardHeight = 372.dp
     val bentoTileHeight = 204.dp
     val languagePillMinWidth = 76.dp
+    /** Detail glass sheet: poster, square action buttons, episode tiles. */
+    val detailPosterWidth = 92.dp
+    val detailActionSize = 52.dp
+    val detailEpisodeTileHeight = 64.dp
+    val detailProviderAvatar = 28.dp
 }
 
 internal object Stroke {
