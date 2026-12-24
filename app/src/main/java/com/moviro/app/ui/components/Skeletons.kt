@@ -6,7 +6,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,10 +55,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.moviro.app.R
+import com.moviro.app.ui.theme.CinemaGlass
+import com.moviro.app.ui.theme.CinemaGlassBorder
+import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaMuted
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.PosterRatio
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
+import com.moviro.app.ui.theme.VideoAspectRatio
 import com.moviro.app.ui.theme.SurfaceElevated
 import com.moviro.app.ui.theme.rememberMotionEnabled
 
@@ -285,39 +294,225 @@ fun HomeSkeleton(header: @Composable () -> Unit) {
     }
 }
 
+/**
+ * Loading placeholder that mirrors the detail glass-sheet layout: a
+ * full-bleed 16:9 player with glass back button, then the rounded-top
+ * sheet overlapping it with poster/title, action row, episode tiles,
+ * provider chips and synopsis lines. Every block fills its real shape.
+ */
 @Composable
-fun DetailSkeleton(backButton: @Composable () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+fun DetailSkeleton(onBack: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background),
+        contentPadding = PaddingValues(bottom = Space.xl),
+    ) {
         item {
-            Box(Modifier.fillMaxWidth().height(260.dp)) {
-                SkeletonLoading(stringResource(R.string.loading_details)) {
-                    Box(Modifier.fillMaxSize()) {
-                        SkeletonBlock(Modifier.fillMaxSize(), RectangleShape)
-                        Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.Bottom) {
-                            SkeletonBlock(Modifier.width(96.dp).aspectRatio(2f / 3f))
-                            Spacer(Modifier.width(16.dp))
-                            Column {
-                                SkeletonBlock(Modifier.fillMaxWidth().height(32.dp), RoundedCornerShape(8.dp))
-                                Spacer(Modifier.height(12.dp))
-                                SkeletonBlock(Modifier.fillMaxWidth(0.7f).height(14.dp), RoundedCornerShape(4.dp))
+            SkeletonLoading(stringResource(R.string.loading_details)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(VideoAspectRatio)
+                        .background(CinemaInk),
+                ) {
+                    SkeletonBlock(Modifier.fillMaxSize(), RectangleShape)
+                    Box(
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(CinemaGlass, CircleShape)
+                            .border(Stroke.hairline, CinemaGlassBorder, CircleShape),
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(Space.sm),
+                    ) {
+                        GlassBackButton(onBack = onBack)
+                    }
+                    SkeletonBlock(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(Space.sm)
+                            .width(112.dp)
+                            .height(Space.target),
+                        CircleShape,
+                    )
+                }
+            }
+        }
+        item {
+            val sheetShape = RoundedCornerShape(topStart = Space.xl, topEnd = Space.xl)
+            Surface(
+                shape = sheetShape,
+                color = colors.surface,
+                border = BorderStroke(
+                    Stroke.hairline,
+                    colors.outlineVariant.copy(alpha = 0.55f),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = -Space.lg),
+            ) {
+                SkeletonLoading(stringResource(R.string.loading_synopsis)) {
+                    Column(
+                        Modifier.padding(top = Space.lg, bottom = Space.sm),
+                        verticalArrangement = Arrangement.spacedBy(Space.gutter),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = Space.gutter),
+                            horizontalArrangement = Arrangement.spacedBy(Space.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SkeletonBlock(
+                                Modifier
+                                    .width(Space.detailPosterWidth)
+                                    .aspectRatio(PosterRatio),
+                                MaterialTheme.shapes.medium,
+                            )
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(Space.sm),
+                            ) {
+                                SkeletonBlock(
+                                    Modifier
+                                        .fillMaxWidth(0.9f)
+                                        .height(28.dp),
+                                    RoundedCornerShape(8.dp),
+                                )
+                                SkeletonBlock(
+                                    Modifier
+                                        .fillMaxWidth(0.6f)
+                                        .height(28.dp),
+                                    RoundedCornerShape(8.dp),
+                                )
+                                SkeletonBlock(
+                                    Modifier
+                                        .width(88.dp)
+                                        .height(24.dp),
+                                    MaterialTheme.shapes.small,
+                                )
+                                SkeletonBlock(
+                                    Modifier
+                                        .fillMaxWidth(0.7f)
+                                        .height(14.dp),
+                                    RoundedCornerShape(4.dp),
+                                )
                             }
+                        }
+                        Row(
+                            Modifier.padding(horizontal = Space.gutter),
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            repeat(3) {
+                                SkeletonBlock(
+                                    Modifier
+                                        .width(84.dp)
+                                        .height(32.dp),
+                                    CircleShape,
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Space.gutter),
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            SkeletonBlock(
+                                Modifier
+                                    .weight(1f)
+                                    .height(Space.detailActionSize),
+                                MaterialTheme.shapes.medium,
+                            )
+                            repeat(2) {
+                                SkeletonBlock(
+                                    Modifier.size(Space.detailActionSize),
+                                    MaterialTheme.shapes.medium,
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            SkeletonBlock(
+                                Modifier
+                                    .padding(horizontal = Space.gutter)
+                                    .width(120.dp)
+                                    .height(24.dp),
+                                RoundedCornerShape(6.dp),
+                            )
+                            Column(
+                                Modifier.padding(horizontal = Space.gutter),
+                                verticalArrangement = Arrangement.spacedBy(Space.sm),
+                            ) {
+                                repeat(2) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                                    ) {
+                                        repeat(4) {
+                                            SkeletonBlock(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .height(Space.detailEpisodeTileHeight),
+                                                MaterialTheme.shapes.medium,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            SkeletonBlock(
+                                Modifier
+                                    .padding(horizontal = Space.gutter)
+                                    .width(160.dp)
+                                    .height(24.dp),
+                                RoundedCornerShape(6.dp),
+                            )
+                            Row(
+                                Modifier.padding(horizontal = Space.gutter),
+                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                            ) {
+                                repeat(3) {
+                                    SkeletonBlock(
+                                        Modifier
+                                            .width(112.dp)
+                                            .height(Space.target),
+                                        MaterialTheme.shapes.medium,
+                                    )
+                                }
+                            }
+                        }
+                        Column(
+                            Modifier.padding(horizontal = Space.gutter),
+                            verticalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            SkeletonBlock(
+                                Modifier
+                                    .width(104.dp)
+                                    .height(24.dp),
+                                RoundedCornerShape(6.dp),
+                            )
+                            repeat(4) {
+                                SkeletonBlock(
+                                    Modifier
+                                        .fillMaxWidth(if (it == 3) 0.65f else 1f)
+                                        .height(14.dp),
+                                    RoundedCornerShape(4.dp),
+                                )
+                            }
+                        }
+                        Column {
+                            SectionHeader(stringResource(R.string.more_like_this))
+                            SkeletonPosterRow(stringResource(R.string.loading_shelf))
                         }
                     }
                 }
-                Box(Modifier.padding(8.dp)) { backButton() }
             }
         }
-        item {
-            SkeletonLoading(stringResource(R.string.loading_synopsis)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeletonBlock(Modifier.fillMaxWidth().height(48.dp))
-                    repeat(4) { SkeletonBlock(Modifier.fillMaxWidth(if (it == 3) 0.65f else 1f).height(14.dp), RoundedCornerShape(4.dp)) }
-                }
-            }
-        }
-        item { SectionHeader(stringResource(R.string.cast)); FilterSkeleton() }
-        item { SectionHeader(stringResource(R.string.stream_providers)); FilterSkeleton() }
-        item { SectionHeader(stringResource(R.string.more_like_this)); SkeletonPosterRow() }
     }
 }
 
