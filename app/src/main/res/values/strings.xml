@@ -8,7 +8,6 @@
     <string name="nav_settings">Settings</string>
     <string name="back">Back</string>
     <string name="search">Search</string>
-    <string name="refresh">Refresh</string>
     <string name="cancel">Cancel</string>
     <string name="clear">Clear</string>
     <string name="close">Close</string>
@@ -49,7 +48,6 @@
     <string name="hero_position">Pick %1$d of %2$d</string>
     <string name="continue_watching">Continue watching</string>
     <string name="continue_percent">%1$d%% watched</string>
-    <string name="popular">Popular now</string>
     <string name="trending_now">Trending now</string>
     <string name="trending_short">Trending</string>
     <string name="catalog_all">All</string>
@@ -393,7 +391,6 @@
     <string name="source_language_filter">Source language</string>
     <string name="all_source_languages">All languages</string>
     <string name="source_language_empty">No available catalog source matches this language. Choose another language or All languages in the header.</string>
-    <string name="home_refreshing">Refreshing catalog</string>
     <string name="source_settings_open">Open settings for %1$s</string>
     <string name="source_settings_open_failed">Could not open source settings. Tap the source icon to try again.</string>
     <string name="language_unknown">Unknown language</string>
