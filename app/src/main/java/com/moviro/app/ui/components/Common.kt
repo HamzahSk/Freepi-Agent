@@ -124,7 +124,7 @@ fun PosterImage(
                 onSuccess = { loading = false; failed = false },
                 onError = { loading = false; failed = true },
             )
-            if (loading) SkeletonBlock(Modifier.fillMaxSize())
+            if (loading) SkeletonBlock(Modifier.fillMaxSize(), shape)
         }
         if (failed) {
             Box(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -40,10 +41,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -87,7 +88,6 @@ fun SkeletonBlock(modifier: Modifier = Modifier, shape: Shape = MaterialTheme.sh
     val base = SurfaceElevated
     val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier.clip(shape).drawBehind {
-        val radius = CornerRadius(size.minDimension / 2)
         val span = size.width + size.height
         val offset = -size.height + progress.value * (span + size.height)
         val brush = Brush.linearGradient(
@@ -99,7 +99,10 @@ fun SkeletonBlock(modifier: Modifier = Modifier, shape: Shape = MaterialTheme.sh
             start = Offset(offset - size.width * 0.4f, 0f),
             end = Offset(offset + size.width * 0.4f, size.height),
         )
-        drawRoundRect(brush = brush, cornerRadius = radius)
+        // Fill the clipped shape exactly; the clip above owns the corners.
+        // (Drawing a round rect with radius = minDimension/2 here used to
+        // turn every banner into a capsule regardless of its shape.)
+        drawRect(brush = brush)
     })
 }
 
@@ -108,9 +111,9 @@ fun PosterSkeleton(modifier: Modifier = Modifier) {
     Column(modifier) {
         SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(PosterRatio))
         Spacer(Modifier.height(6.dp))
-        SkeletonBlock(Modifier.fillMaxWidth(0.9f).height(14.dp))
+        SkeletonBlock(Modifier.fillMaxWidth(0.9f).height(14.dp), RoundedCornerShape(4.dp))
         Spacer(Modifier.height(5.dp))
-        SkeletonBlock(Modifier.fillMaxWidth(0.55f).height(12.dp))
+        SkeletonBlock(Modifier.fillMaxWidth(0.55f).height(12.dp), RoundedCornerShape(4.dp))
     }
 }
 
@@ -175,7 +178,7 @@ fun HomeSkeleton(header: @Composable () -> Unit) {
                                 alpha = 0.55f
                                 translationX = -Space.deckPeek.toPx() * 0.72f
                             },
-                            MaterialTheme.shapes.large,
+                            MaterialTheme.shapes.extraLarge,
                         )
                         SkeletonBlock(
                             Modifier.fillMaxSize().graphicsLayer {
@@ -185,18 +188,18 @@ fun HomeSkeleton(header: @Composable () -> Unit) {
                                 alpha = 0.55f
                                 translationX = Space.deckPeek.toPx() * 0.72f
                             },
-                            MaterialTheme.shapes.large,
+                            MaterialTheme.shapes.extraLarge,
                         )
                         Box(Modifier.fillMaxSize()) {
-                            SkeletonBlock(Modifier.fillMaxSize(), MaterialTheme.shapes.large)
+                            SkeletonBlock(Modifier.fillMaxSize(), MaterialTheme.shapes.extraLarge)
                             Column(
                                 Modifier.align(Alignment.BottomStart)
                                     .padding(horizontal = Space.gutter, vertical = Space.gutter),
                                 verticalArrangement = Arrangement.spacedBy(Space.sm),
                             ) {
                                 SkeletonBlock(Modifier.width(120.dp).height(22.dp), CircleShape)
-                                SkeletonBlock(Modifier.fillMaxWidth(0.72f).height(34.dp))
-                                SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(34.dp))
+                                SkeletonBlock(Modifier.fillMaxWidth(0.72f).height(34.dp), RoundedCornerShape(8.dp))
+                                SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(34.dp), RoundedCornerShape(8.dp))
                                 SkeletonBlock(Modifier.width(148.dp).height(Space.target), CircleShape)
                             }
                         }
@@ -247,7 +250,7 @@ fun HomeSkeleton(header: @Composable () -> Unit) {
                             Modifier.align(Alignment.BottomStart).padding(Space.md),
                             verticalArrangement = Arrangement.spacedBy(Space.sm),
                         ) {
-                            SkeletonBlock(Modifier.fillMaxWidth(0.8f).height(20.dp))
+                            SkeletonBlock(Modifier.fillMaxWidth(0.8f).height(20.dp), RoundedCornerShape(6.dp))
                             SkeletonBlock(Modifier.fillMaxWidth().height(4.dp), CircleShape)
                         }
                     }
@@ -261,6 +264,7 @@ fun HomeSkeleton(header: @Composable () -> Unit) {
                         SkeletonBlock(
                             Modifier.align(Alignment.BottomStart).padding(Space.md)
                                 .fillMaxWidth(0.75f).height(20.dp),
+                            RoundedCornerShape(6.dp),
                         )
                     }
                 }
@@ -288,14 +292,14 @@ fun DetailSkeleton(backButton: @Composable () -> Unit) {
             Box(Modifier.fillMaxWidth().height(260.dp)) {
                 SkeletonLoading(stringResource(R.string.loading_details)) {
                     Box(Modifier.fillMaxSize()) {
-                        SkeletonBlock(Modifier.fillMaxSize())
+                        SkeletonBlock(Modifier.fillMaxSize(), RectangleShape)
                         Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.Bottom) {
                             SkeletonBlock(Modifier.width(96.dp).aspectRatio(2f / 3f))
                             Spacer(Modifier.width(16.dp))
                             Column {
-                                SkeletonBlock(Modifier.fillMaxWidth().height(32.dp))
+                                SkeletonBlock(Modifier.fillMaxWidth().height(32.dp), RoundedCornerShape(8.dp))
                                 Spacer(Modifier.height(12.dp))
-                                SkeletonBlock(Modifier.fillMaxWidth(0.7f).height(14.dp))
+                                SkeletonBlock(Modifier.fillMaxWidth(0.7f).height(14.dp), RoundedCornerShape(4.dp))
                             }
                         }
                     }
@@ -307,7 +311,7 @@ fun DetailSkeleton(backButton: @Composable () -> Unit) {
             SkeletonLoading(stringResource(R.string.loading_synopsis)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkeletonBlock(Modifier.fillMaxWidth().height(48.dp))
-                    repeat(4) { SkeletonBlock(Modifier.fillMaxWidth(if (it == 3) 0.65f else 1f).height(14.dp)) }
+                    repeat(4) { SkeletonBlock(Modifier.fillMaxWidth(if (it == 3) 0.65f else 1f).height(14.dp), RoundedCornerShape(4.dp)) }
                 }
             }
         }
