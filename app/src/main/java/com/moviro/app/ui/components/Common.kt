@@ -3,6 +3,7 @@ package com.moviro.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
@@ -42,6 +44,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
@@ -58,6 +61,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +76,8 @@ import com.moviro.app.data.IMAGE_CACHE_GENERATION
 import com.moviro.app.R
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.ui.theme.CinemaControl
+import com.moviro.app.ui.theme.CinemaGlass
+import com.moviro.app.ui.theme.CinemaGlassBorder
 import com.moviro.app.ui.theme.CinemaGold
 import com.moviro.app.ui.theme.CinemaTeal
 import com.moviro.app.ui.theme.CinemaTealDeep
@@ -86,6 +93,37 @@ import com.moviro.app.ui.theme.pressScale
 import androidx.compose.ui.text.style.TextAlign
 
 internal val PosterMinWidth = 104.dp
+
+/** Circular glass back button for dark player/backdrop areas in both themes. */
+@Composable
+fun GlassBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val description = stringResource(R.string.back)
+    Box(
+        modifier
+            .size(Space.target)
+            .pressScale(interactions)
+            .clip(CircleShape)
+            .background(CinemaGlass, CircleShape)
+            .border(Stroke.hairline, CinemaGlassBorder, CircleShape)
+            .clickable(
+                interactionSource = interactions,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onBack,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = null,
+            tint = CinemaText,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
 internal val ShelfPosterWidth = 128.dp
 internal val LocalImageCacheRevision = compositionLocalOf { 0L }
 
