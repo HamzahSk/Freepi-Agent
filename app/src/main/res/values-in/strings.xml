@@ -50,6 +50,9 @@
     <string name="continue_watching">Lanjut menonton</string>
     <string name="continue_percent">%1$d%% ditonton</string>
     <string name="popular">Sedang populer</string>
+    <string name="trending_now">Trending sekarang</string>
+    <string name="continue_empty_title">Belum ada tontonan</string>
+    <string name="continue_empty_body">Judul yang mulai kamu tonton akan menunggumu di sini.</string>
     <string name="new_releases">Rilisan terbaru</string>
     <string name="recommended">Rekomendasi untukmu</string>
     <string name="series_drama">Serial &amp; drama</string>
