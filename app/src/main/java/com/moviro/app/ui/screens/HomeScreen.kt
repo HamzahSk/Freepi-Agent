@@ -26,17 +26,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,9 +52,13 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,7 +108,6 @@ import com.moviro.app.ui.theme.CinemaTeal
 import com.moviro.app.ui.theme.CinemaTealDeep
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Motion
-import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
@@ -111,9 +118,10 @@ import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 
 /**
- * Midnight Cinema home: clear header (language + search only), a stacked
- * card-deck hero carousel, source chips, a continue/trending bento row and
- * poster shelves. Refresh is pull-to-refresh; there is no refresh button.
+ * Midnight Cinema home: compact glass header (brand, language, search and
+ * the source chips), a stacked card-deck hero carousel, catalog chips that
+ * jump to sections, a continue/trending bento row and poster shelves.
+ * Refresh is pull-to-refresh; there is no refresh button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +147,9 @@ internal fun HomeScreen(
     val header: @Composable () -> Unit = {
         BrandBar(
             onSearch = onSearch,
+            sourceId = sourceId,
+            sourceOptions = sourceOptions,
+            onSourceSelect = onSourceSelect,
             sourceLanguages = sourceLanguages,
             languageFilter = languageFilter,
             onLanguageFilter = onLanguageFilter,
@@ -171,9 +182,6 @@ internal fun HomeScreen(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-    }
-    val sourceChips: @Composable () -> Unit = {
-        SourceSelector(sourceId, sourceOptions, onSourceSelect)
     }
     val emptyMessage = if (languageFilter != null && sourceOptions.isEmpty()) {
         R.string.source_language_empty
@@ -223,12 +231,10 @@ internal fun HomeScreen(
                 )
                 state.error != null && state.data == null -> LazyColumn(Modifier.fillMaxSize()) {
                     item { header() }
-                    item { sourceChips() }
                     item { ErrorState(state.error, onRefresh) }
                 }
                 state.data == null -> LazyColumn(Modifier.fillMaxSize()) {
                     item { header() }
-                    item { sourceChips() }
                     item {
                         EmptyState(
                             stringResource(emptyMessage),
@@ -239,7 +245,6 @@ internal fun HomeScreen(
                 else -> HomeContent(
                     data = state.data,
                     header = header,
-                    sourceChips = sourceChips,
                     emptyMessage = emptyMessage,
                     refreshError = state.error,
                     continueWatching = continueWatching,
@@ -257,7 +262,6 @@ internal fun HomeScreen(
 private fun HomeContent(
     data: HomeData,
     header: @Composable () -> Unit,
-    sourceChips: @Composable () -> Unit,
     @androidx.annotation.StringRes emptyMessage: Int,
     @androidx.annotation.StringRes refreshError: Int?,
     continueWatching: List<WatchProgressEntity>,
@@ -274,7 +278,63 @@ private fun HomeContent(
     val trendingShelf = if (data.popular.isEmpty()) shelves.firstOrNull() else null
     val trending = data.popular.ifEmpty { trendingShelf?.movies ?: data.latest }
     val remainingShelves = if (trendingShelf != null) shelves.drop(1) else shelves
+    // Catalog chips jump to the real sections below; indices mirror the item
+    // emission order in this LazyColumn, so keep the two in sync.
+    val trendingLabel = stringResource(R.string.trending_now)
+    val newReleasesLabel = stringResource(R.string.new_releases)
+    val recommendedLabel = stringResource(R.string.recommended)
+    val seriesLabel = stringResource(R.string.series_drama)
+    val categoriesLabel = stringResource(R.string.browse_categories)
+    val catalogTargets = remember(
+        data, hasCatalogTitles, refreshError, trending, remainingShelves,
+        trendingLabel, newReleasesLabel, recommendedLabel, seriesLabel, categoriesLabel,
+    ) {
+        val targets = mutableListOf<Pair<String, Int>>()
+        var index = 1 // header
+        if (refreshError != null) index++
+        if (data.featured.isNotEmpty()) index++
+        if (hasCatalogTitles) index++ // catalog chips
+        if (hasCatalogTitles) index++ // bento row
+        if (!hasCatalogTitles && refreshError == null) index++ // empty state
+        if (trending.isNotEmpty()) {
+            targets += trendingLabel to index
+            index++
+        }
+        if (remainingShelves.isNotEmpty()) {
+            remainingShelves.forEach { shelf ->
+                targets += shelf.title to index
+                index++
+            }
+        } else if (shelves.isEmpty()) {
+            if (data.latest.isNotEmpty()) {
+                targets += newReleasesLabel to index
+            }
+            index++
+            if (data.recommended.isNotEmpty()) {
+                targets += recommendedLabel to index
+            }
+            index++
+            if (data.series.isNotEmpty()) {
+                targets += seriesLabel to index
+            }
+            index++
+        }
+        if (data.filters.genres.isNotEmpty()) {
+            targets += categoriesLabel to index
+        }
+        targets.distinctBy { it.first.lowercase() }
+    }
+    val listState = rememberLazyListState()
+    val listScope = rememberCoroutineScope()
+    val motionEnabled = rememberMotionEnabled()
+    var selectedCatalog by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(catalogTargets) {
+        if (selectedCatalog != null && catalogTargets.none { it.first == selectedCatalog }) {
+            selectedCatalog = null
+        }
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.md),
@@ -284,7 +344,22 @@ private fun HomeContent(
         if (data.featured.isNotEmpty()) item {
             HeroDeck(data.featured.take(5), onMovieClick)
         }
-        item { sourceChips() }
+        if (hasCatalogTitles) item {
+            CatalogChips(
+                targets = catalogTargets,
+                selected = selectedCatalog,
+                onSelect = { label, index ->
+                    selectedCatalog = label
+                    listScope.launch {
+                        if (motionEnabled) {
+                            listState.animateScrollToItem(index)
+                        } else {
+                            listState.scrollToItem(index)
+                        }
+                    }
+                },
+            )
+        }
         if (hasCatalogTitles) item {
             BentoRow(
                 continueEntry = continueWatching.firstOrNull(),
@@ -308,9 +383,7 @@ private fun HomeContent(
                 onSeeAll = trendingShelf?.path?.let { path -> { onBrowse(path, trendingShelf.title) } },
             )
         }
-        if (continueWatching.size > 1) item {
-            ContinueShelf(continueWatching.drop(1), onResume)
-        }
+        // Continue watching lives only in the bento tile; no duplicate shelf.
         if (remainingShelves.isNotEmpty()) {
             items(remainingShelves, contentType = { "shelf" }) { shelf ->
                 MovieRowSection(
@@ -370,13 +443,83 @@ private fun HomeContent(
     }
 }
 
+
 /**
- * Clear header: brand left, only the source-language pill and the teal
- * search button right. Refresh lives on pull-to-refresh, not a button.
+ * Catalog list chips where the source chips used to sit: "All" plus the
+ * real sections present in the current data. Tapping one scrolls home to
+ * that section; "All" returns to the top.
+ */
+@Composable
+private fun CatalogChips(
+    targets: List<Pair<String, Int>>,
+    selected: String?,
+    onSelect: (label: String?, index: Int) -> Unit,
+) {
+    val allLabel = stringResource(R.string.catalog_all)
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Space.gutter),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        item(key = "catalog-all") {
+            CatalogChip(
+                label = allLabel,
+                selected = selected == null,
+                onClick = { onSelect(null, 0) },
+            )
+        }
+        items(targets, key = { "catalog-${it.first}" }) { (label, index) ->
+            CatalogChip(
+                label = label,
+                selected = selected == label,
+                onClick = { onSelect(label, index) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CatalogChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) CinemaTealDeep else colors.surfaceContainer.copy(alpha = 0.85f),
+        animationSpec = Motion.contentTween(Motion.FastMs),
+        label = "Catalog chip container",
+    )
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        interactionSource = interactions,
+        shape = CircleShape,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = if (selected) {
+            { Icon(Icons.Filled.Check, null, modifier = Modifier.size(Space.gutter)) }
+        } else null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = containerColor,
+            selectedContainerColor = containerColor,
+            selectedLabelColor = CinemaText,
+            selectedLeadingIconColor = CinemaText,
+        ),
+        border = null,
+        modifier = Modifier
+            .heightIn(min = Space.target)
+            .pressScale(interactions, targetScale = 0.96f)
+            .animateContentSize(Motion.contentTween(Motion.FastMs)),
+    )
+}
+
+/**
+ * Compact two-row glass header: brand, language pill and search on top;
+ * the source chips (original pill style, horizontally scrollable) live in
+ * the second row of the same panel. No source dropdown, no refresh button.
  */
 @Composable
 private fun BrandBar(
     onSearch: () -> Unit,
+    sourceId: String,
+    sourceOptions: List<Pair<String, String>>,
+    onSourceSelect: (String) -> Unit,
     sourceLanguages: List<SourceLanguage>,
     languageFilter: String?,
     onLanguageFilter: (String?) -> Unit,
@@ -384,44 +527,55 @@ private fun BrandBar(
     onOpenSettings: (() -> Unit)?,
     settingsEnabled: Boolean,
 ) {
-    Row(
+    val shape = MaterialTheme.shapes.extraLarge
+    Column(
         Modifier.fillMaxWidth()
+            .padding(horizontal = Space.gutter, vertical = Space.sm)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f))
+            .border(
+                Stroke.hairline,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape,
+            )
             .animateContentSize(Motion.contentTween(Motion.FastMs))
-            .padding(horizontal = Space.gutter, vertical = Space.sm),
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = Space.xs),
     ) {
-        ActiveSourceIcon(sourceHeader, onOpenSettings, settingsEnabled)
-        Column(Modifier.weight(1f).padding(start = Space.xs)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.sm),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActiveSourceIcon(sourceHeader, onOpenSettings, settingsEnabled)
             Text(
                 stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 2.4.sp,
+                letterSpacing = 1.2.sp,
                 maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
-            Text(
-                stringResource(R.string.hero_tagline),
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            SourceLanguageMenu(sourceLanguages, languageFilter, onLanguageFilter, compact = true)
+            val searchInteractions = remember { MutableInteractionSource() }
+            AnimatedFilledTonalIconButton(
+                onClick = onSearch,
+                interactionSource = searchInteractions,
+                modifier = Modifier.size(Space.target),
+                shape = MaterialTheme.shapes.small,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = CinemaTealDeep,
+                    contentColor = CinemaText,
+                ),
+            ) {
+                Icon(Icons.Filled.Search, stringResource(R.string.search), modifier = Modifier.size(Space.icon))
+            }
         }
-        SourceLanguageMenu(sourceLanguages, languageFilter, onLanguageFilter, compact = true)
-        val searchInteractions = remember { MutableInteractionSource() }
-        AnimatedFilledTonalIconButton(
-            onClick = onSearch,
-            interactionSource = searchInteractions,
-            modifier = Modifier.size(Space.target),
-            shape = MaterialTheme.shapes.small,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = CinemaTealDeep,
-                contentColor = CinemaText,
-            ),
-        ) {
-            Icon(Icons.Filled.Search, stringResource(R.string.search), modifier = Modifier.size(Space.icon))
-        }
+        SourceSelector(
+            sourceId,
+            sourceOptions,
+            onSourceSelect,
+            contentPadding = PaddingValues(horizontal = Space.sm),
+        )
     }
 }
 
@@ -637,7 +791,7 @@ private fun HeroBanner(
 }
 
 /**
- * Bento pair under the chips: continue watching (wide) beside the top
+ * Bento pair under the catalog chips: continue watching (wide) beside the top
  * trending title. An empty history becomes a mascot placeholder tile so
  * the row never collapses or leaves a hole.
  */
@@ -649,50 +803,38 @@ private fun BentoRow(
     onMovieClick: (MovieCard) -> Unit,
 ) {
     if (continueEntry == null && trendingMovie == null) return
-    Column(Modifier.padding(horizontal = Space.gutter)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            BentoHeader(
-                title = stringResource(R.string.continue_watching),
-                modifier = Modifier.weight(1.35f),
-            )
-            if (trendingMovie != null) {
-                BentoHeader(
-                    title = stringResource(R.string.trending_now),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+    Row(
+        Modifier.padding(horizontal = Space.gutter).height(Space.bentoTileHeight),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+    ) {
+        if (continueEntry != null) {
+            ContinueTile(continueEntry, onResume, Modifier.weight(1.35f).fillMaxHeight())
+        } else {
+            ContinueEmptyTile(Modifier.weight(1.35f).fillMaxHeight())
         }
-        Spacer(Modifier.height(Space.sm))
-        Row(
-            Modifier.height(Space.bentoTileHeight),
-            horizontalArrangement = Arrangement.spacedBy(Space.md),
-        ) {
-            if (continueEntry != null) {
-                ContinueTile(continueEntry, onResume, Modifier.weight(1.35f).fillMaxHeight())
-            } else {
-                ContinueEmptyTile(Modifier.weight(1.35f).fillMaxHeight())
-            }
-            if (trendingMovie != null) {
-                TrendingTile(trendingMovie, onMovieClick, Modifier.weight(1f).fillMaxHeight())
-            }
+        if (trendingMovie != null) {
+            TrendingTile(trendingMovie, onMovieClick, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
+/** Small in-tile section label so bento titles never truncate outside. */
 @Composable
-private fun BentoHeader(title: String, modifier: Modifier = Modifier) {
+private fun BentoLabel(title: String, modifier: Modifier = Modifier) {
     Row(
-        modifier,
+        modifier
+            .background(CinemaGlass, CircleShape)
+            .border(Stroke.hairline, CinemaGlassBorder, CircleShape)
+            .padding(horizontal = Space.sm, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
-        Box(
-            Modifier.width(4.dp).height(20.dp).background(Primary, CircleShape),
-        )
+        Box(Modifier.width(3.dp).height(14.dp).background(CinemaTeal, CircleShape))
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.labelMedium,
+            color = CinemaText,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -731,6 +873,10 @@ private fun ContinueTile(
                     1f to CinemaInk,
                 ),
             ),
+        )
+        BentoLabel(
+            stringResource(R.string.continue_watching),
+            Modifier.align(Alignment.TopStart).padding(Space.sm),
         )
         Box(
             Modifier.align(Alignment.TopEnd).padding(Space.sm).size(36.dp)
@@ -779,8 +925,9 @@ private fun ContinueTile(
 @Composable
 private fun ContinueEmptyTile(modifier: Modifier = Modifier) {
     val shape = MaterialTheme.shapes.large
+    Box(modifier) {
     Column(
-        modifier
+        Modifier.fillMaxSize()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f))
             .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
@@ -808,6 +955,11 @@ private fun ContinueEmptyTile(modifier: Modifier = Modifier) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    BentoLabel(
+        stringResource(R.string.continue_watching),
+        Modifier.align(Alignment.TopStart).padding(Space.sm),
+    )
     }
 }
 
@@ -842,6 +994,10 @@ private fun TrendingTile(
                     1f to CinemaInk,
                 ),
             ),
+        )
+        BentoLabel(
+            stringResource(R.string.trending_short),
+            Modifier.align(Alignment.TopStart).padding(Space.sm),
         )
         RatingBadge(
             movie.rating,
