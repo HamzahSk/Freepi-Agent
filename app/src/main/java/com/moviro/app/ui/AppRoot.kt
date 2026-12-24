@@ -9,7 +9,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
@@ -94,7 +95,10 @@ import com.moviro.app.ui.screens.SettingsSummary
 import com.moviro.app.ui.screens.SplashScreen
 import com.moviro.app.ui.screens.StorageSettingsScreen
 import com.moviro.app.ui.theme.Motion
+import com.moviro.app.ui.theme.CinemaTealDeep
+import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Space
+import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
 import com.moviro.app.ui.theme.pressScale
 import com.moviro.app.ui.viewmodel.BrowseViewModel
@@ -509,16 +513,22 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
 @Composable
 internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        color = colors.surfaceContainer,
-        tonalElevation = 2.dp,
-        shadowElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth(),
+    // Floating frosted-glass pill dock; content scrolls beneath its margin.
+    Box(
+        Modifier.fillMaxWidth()
+            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            .padding(horizontal = Space.gutter, vertical = Space.sm),
     ) {
-        Column {
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
+        Surface(
+            color = colors.surfaceContainer.copy(alpha = 0.92f),
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 2.dp,
+            shadowElevation = 12.dp,
+            border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.55f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                Modifier.fillMaxWidth()
                     .padding(horizontal = Space.xs, vertical = Space.xs).selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -531,12 +541,12 @@ internal fun MainNavigation(currentRoute: String?, onSelect: (String) -> Unit) {
                         label = "Nav pill width",
                     )
                     val pillColor by animateColorAsState(
-                        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+                        targetValue = if (selected) CinemaTealDeep else Color.Transparent,
                         animationSpec = Motion.contentTween(Motion.FastMs),
                         label = "Nav pill color",
                     )
                     val iconTint by animateColorAsState(
-                        targetValue = if (selected) colors.onPrimaryContainer else TextSecondary,
+                        targetValue = if (selected) CinemaText else TextSecondary,
                         animationSpec = Motion.contentTween(Motion.FastMs),
                         label = "Nav icon tint",
                     )

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
@@ -25,13 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.moviro.app.ui.theme.CinemaTealDeep
+import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.pressScale
 
 /** Shared source control stays available through loading, empty and error states. */
 @Composable
-fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+fun SourceSelector(
+    selectedId: String,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(horizontal = Space.gutter),
+) {
     val list = rememberLazyListState()
     if (options.isEmpty()) return
     LaunchedEffect(selectedId, options) {
@@ -40,7 +48,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
     }
     LazyRow(
         state = list,
-        contentPadding = PaddingValues(horizontal = Space.gutter),
+        contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         items(options, key = { it.first }) { (id, name) ->
@@ -48,7 +56,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
             val colors = MaterialTheme.colorScheme
             val interactions = remember { MutableInteractionSource() }
             val containerColor by animateColorAsState(
-                targetValue = if (selected) colors.primaryContainer else colors.surfaceContainer,
+                targetValue = if (selected) CinemaTealDeep else colors.surfaceContainer.copy(alpha = 0.85f),
                 animationSpec = Motion.contentTween(Motion.FastMs),
                 label = "Source chip container",
             )
@@ -56,7 +64,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                 selected = selected,
                 onClick = { if (!selected) onSelect(id) },
                 interactionSource = interactions,
-                shape = MaterialTheme.shapes.small,
+                shape = CircleShape,
                 label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (selected) {
                     { Icon(Icons.Filled.Check, null, modifier = Modifier.size(Space.gutter)) }
@@ -64,13 +72,13 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = containerColor,
                     selectedContainerColor = containerColor,
-                    selectedLabelColor = colors.onPrimaryContainer,
-                    selectedLeadingIconColor = colors.onPrimaryContainer,
+                    selectedLabelColor = CinemaText,
+                    selectedLeadingIconColor = CinemaText,
                 ),
                 border = null,
                 modifier = Modifier
                     // FilterChip's built-in interaction minimum keeps the 48dp touch target.
-                    .heightIn(min = Space.chipHeight)
+                    .heightIn(min = Space.target)
                     .widthIn(max = 220.dp)
                     .pressScale(interactions, targetScale = 0.96f)
                     .animateContentSize(Motion.contentTween(Motion.FastMs)),

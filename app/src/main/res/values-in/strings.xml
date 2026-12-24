@@ -8,7 +8,6 @@
     <string name="nav_settings">Pengaturan</string>
     <string name="back">Kembali</string>
     <string name="search">Cari</string>
-    <string name="refresh">Segarkan</string>
     <string name="cancel">Batal</string>
     <string name="clear">Hapus</string>
     <string name="close">Tutup</string>
@@ -49,7 +48,11 @@
     <string name="hero_position">Pilihan %1$d dari %2$d</string>
     <string name="continue_watching">Lanjut menonton</string>
     <string name="continue_percent">%1$d%% ditonton</string>
-    <string name="popular">Sedang populer</string>
+    <string name="trending_now">Trending sekarang</string>
+    <string name="trending_short">Trending</string>
+    <string name="catalog_all">Semua</string>
+    <string name="continue_empty_title">Belum ada tontonan</string>
+    <string name="continue_empty_body">Judul yang mulai kamu tonton akan menunggumu di sini.</string>
     <string name="new_releases">Rilisan terbaru</string>
     <string name="recommended">Rekomendasi untukmu</string>
     <string name="series_drama">Serial &amp; drama</string>
@@ -388,7 +391,6 @@
     <string name="source_language_filter">Bahasa sumber</string>
     <string name="all_source_languages">Semua bahasa</string>
     <string name="source_language_empty">Tidak ada sumber katalog yang tersedia untuk bahasa ini. Pilih bahasa lain atau Semua bahasa di bagian atas.</string>
-    <string name="home_refreshing">Memuat ulang katalog</string>
     <string name="source_settings_open">Buka pengaturan untuk %1$s</string>
     <string name="source_settings_open_failed">Pengaturan sumber tidak dapat dibuka. Ketuk ikon sumber untuk mencoba lagi.</string>
     <string name="language_unknown">Bahasa tidak diketahui</string>

@@ -104,7 +104,7 @@ fun BrowseScreen(
                     }
                 }
             },
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,

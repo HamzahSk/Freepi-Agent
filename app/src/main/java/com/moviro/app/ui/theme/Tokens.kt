@@ -20,6 +20,11 @@ object Space {
     val previewMaxWidth = 560.dp
     val splashLogo = 252.dp
     val splashStage = 308.dp
+    /** Horizontal inset that lets neighbouring hero-deck cards peek in. */
+    val deckPeek = 40.dp
+    val deckCardHeight = 372.dp
+    val bentoTileHeight = 204.dp
+    val languagePillMinWidth = 76.dp
 }
 
 internal object Stroke {
@@ -77,6 +82,11 @@ internal val CinemaScrimDim = Color(0x66000000)
 /** Stronger dim behind the fullscreen player error overlay. */
 internal val CinemaScrimSolid = Color(0xCC000000)
 internal val CinemaAccent = Color(0xFFA6CEF8)
+/** Midnight Cinema teal: bright accent for dark surfaces and glows. */
+internal val CinemaTeal = Color(0xFF14B98A)
+/** Deeper teal that keeps white label text at AA contrast on filled controls. */
+internal val CinemaTealDeep = Color(0xFF0B7C66)
+internal val CinemaTealBright = Color(0xFF2DD4BF)
 internal val CinemaDanger = Color(0xFFFF6B6B)
 internal const val PosterRatio = 2f / 3f
 internal const val VideoAspectRatio = 16f / 9f

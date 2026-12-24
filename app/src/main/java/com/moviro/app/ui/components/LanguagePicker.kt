@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -16,7 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -84,12 +86,11 @@ internal fun SourceLanguageMenu(
         selectedValue = selectedKey,
         description = description,
         onSelect = onSelect,
-        compactIcon = when {
-            !compact || selectedKey == null -> null
-            selectedLanguage?.key == "mul" -> "🌐"
-            else -> selectedLanguage?.flag ?: "🌐"
-        },
-        compactVector = if (compact && selectedKey == null) Icons.Filled.Translate else null,
+        // Header pill: globe + short language code (e.g. ID), never a flag emoji.
+        compactVector = if (compact) Icons.Filled.Language else null,
+        compactLabel = if (compact) {
+            selectedLanguage?.key?.takeIf { it.length in 2..3 }?.uppercase()
+        } else null,
     )
 }
 
@@ -99,25 +100,32 @@ internal fun <T> FilterMenu(
     selectedValue: T,
     description: String,
     onSelect: (T) -> Unit,
-    compactIcon: String? = null,
     compactVector: ImageVector? = null,
+    compactLabel: String? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val compact = compactIcon != null || compactVector != null
+    val compact = compactVector != null
     Box(if (compact) Modifier else Modifier.fillMaxWidth()) {
         if (compact) {
             AnimatedFilledTonalIconButton(
                 onClick = { expanded = true },
-                modifier = Modifier.size(Space.target).semantics { contentDescription = description },
+                modifier = Modifier.height(Space.target).widthIn(min = Space.languagePillMinWidth)
+                    .semantics { contentDescription = description },
                 shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    compactIcon?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                Row(
+                    Modifier.padding(horizontal = Space.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     compactVector?.let { Icon(it, contentDescription = null, modifier = Modifier.size(Space.icon)) }
+                    compactLabel?.let {
+                        Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(Space.gutter))
                 }
             }
