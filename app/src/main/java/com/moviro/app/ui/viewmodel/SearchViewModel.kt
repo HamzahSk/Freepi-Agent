@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 private const val QUERY_KEY = "search.query"
 private const val GLOBAL_MODE_KEY = "search.global"
 internal const val SEARCH_MIN_QUERY_LENGTH = 2
-internal const val SEARCH_DEBOUNCE_MS = 450L
+internal const val SEARCH_DEBOUNCE_MS = 250L
 
 data class GlobalSearchUiState(
     val languageFilter: String?,

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MoviRo</string>
+    <string name="splash_tagline">Your movie buddy is ready!</string>
     <string name="nav_home">Home</string>
     <string name="nav_favorite">Favorites</string>
     <string name="nav_downloads">Downloads</string>

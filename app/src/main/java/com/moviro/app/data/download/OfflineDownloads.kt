@@ -121,7 +121,7 @@ class OfflineDownloads(private val context: Context, private val http: OkHttpCli
             }
             previous = samples
             emit(DownloadLibrary(rows, paused, indexFailed.value, removalPending.value, loading = !indexLoaded.value && !indexFailed.value))
-            delay(750)
+            delay(400)
         }
     }.distinctUntilChanged()
 

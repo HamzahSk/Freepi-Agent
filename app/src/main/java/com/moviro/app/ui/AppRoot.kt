@@ -184,7 +184,7 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
     val themeMode by container.appearance.theme.collectAsStateWithLifecycleCompat()
     val language by container.appearance.language.collectAsStateWithLifecycleCompat()
     val animationsEnabled by container.appearance.animationsEnabled.collectAsStateWithLifecycleCompat()
-    // Cold-start splash (Lottie logo). rememberSaveable so rotation/process
+    // Cold-start splash (animated cat mascot logo). rememberSaveable so rotation/process
     // recreation mid-splash does not replay it; the app content below is
     // already composed and loading while the splash is visible.
     var splashVisible by rememberSaveable { mutableStateOf(true) }
@@ -498,8 +498,8 @@ fun AppRoot(downloadDetailRequests: Flow<String> = emptyFlow()) {
     }
     AnimatedVisibility(
         visible = splashVisible,
-        exit = fadeOut(animationSpec = tween(Motion.SlowMs)) +
-            scaleOut(targetScale = 0.96f, animationSpec = tween(Motion.SlowMs)),
+        exit = fadeOut(animationSpec = tween(Motion.MediumMs)) +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(Motion.MediumMs)),
     ) {
         SplashScreen { splashVisible = false }
     }

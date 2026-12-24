@@ -1,5 +1,6 @@
 package com.moviro.app.ui.player
 
+import com.moviro.app.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -192,8 +193,8 @@ internal fun SwipeIndicator(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(Motion.contentTween(Motion.FastMs)),
+        exit = fadeOut(Motion.contentTween(Motion.FastMs)),
         modifier = modifier,
     ) {
         Row(

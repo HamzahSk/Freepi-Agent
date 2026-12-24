@@ -837,7 +837,7 @@ class PlayerViewModel(
                     val buffering = player.playbackState == Player.STATE_BUFFERING
                     // Only publish when something actually changed, so a
                     // paused/static player does not recompose every
-                    // collector twice a second for identical values.
+                    // collector five times a second for identical values.
                     if (position != state.positionMs || duration != state.durationMs ||
                         playing != state.isPlaying || buffering != state.buffering
                     ) {
@@ -850,13 +850,14 @@ class PlayerViewModel(
                     }
                     if (player.isPlaying && player.playerError == null) {
                         saveTick++
-                        if (saveTick >= 4) {
+                        // Every 10th tick at 200ms keeps the ~2s progress-save cadence.
+                        if (saveTick >= 10) {
                             saveTick = 0
                             saveProgress()
                         } else history?.capture(position, player.duration, ended = false, write = false)
                     }
                 }
-                delay(500)
+                delay(200)
             }
         }
     }

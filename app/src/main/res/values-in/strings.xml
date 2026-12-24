@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MoviRo</string>
+    <string name="splash_tagline">Teman nontonmu sudah siap!</string>
     <string name="nav_home">Beranda</string>
     <string name="nav_favorite">Favorit</string>
     <string name="nav_downloads">Unduhan</string>

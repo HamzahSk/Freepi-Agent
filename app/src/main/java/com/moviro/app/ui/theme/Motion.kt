@@ -2,15 +2,17 @@ package com.moviro.app.ui.theme
 
 import android.animation.ValueAnimator
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -21,7 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 /** Motion tokens shared across interactive cards, navigation, and transitions. */
 internal object Motion {
     const val FastMs = 160
-    const val MediumMs = 240
+    const val MediumMs = 200
     const val SlowMs = 360
     const val ShimmerMs = 1250
     const val PressScale = 0.965f
@@ -38,6 +40,16 @@ internal object Motion {
     fun <T> iconPressSpring() = spring<T>(
         dampingRatio = 0.55f,
         stiffness = Spring.StiffnessMedium,
+    )
+
+    /**
+     * Fast press-in attack (~70ms to target): press feedback must register
+     * the moment the finger lands, not after a soft spring settles. The
+     * release keeps its own spring, so only the attack gets faster.
+     */
+    fun <T> pressAttackSpring() = spring<T>(
+        dampingRatio = 0.9f,
+        stiffness = Spring.StiffnessHigh,
     )
 
     fun <T> indicatorSpring() = spring<T>(
@@ -68,17 +80,7 @@ internal fun Modifier.pressScale(
     enabled: Boolean = true,
     targetScale: Float = Motion.PressScale,
 ): Modifier = composed {
-    val motionEnabled = rememberMotionEnabled()
-    val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (enabled && motionEnabled && pressed) targetScale else 1f,
-        animationSpec = Motion.pressSpring(),
-        label = "Press scale",
-    )
-    this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
+    pressAnimatable(interactions, enabled, targetScale, Motion.pressSpring())
 }
 
 /**
@@ -92,15 +94,29 @@ internal fun Modifier.pressBounce(
     enabled: Boolean = true,
     targetScale: Float = Motion.IconPressScale,
 ): Modifier = composed {
+    pressAnimatable(interactions, enabled, targetScale, Motion.iconPressSpring())
+}
+
+private fun Modifier.pressAnimatable(
+    interactions: InteractionSource,
+    enabled: Boolean,
+    targetScale: Float,
+    releaseSpec: AnimationSpec<Float>,
+): Modifier = composed {
     val motionEnabled = rememberMotionEnabled()
     val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (enabled && motionEnabled && pressed) targetScale else 1f,
-        animationSpec = Motion.iconPressSpring(),
-        label = "Icon press bounce",
-    )
+    val animatable = remember { Animatable(1f) }
+    LaunchedEffect(pressed, enabled, motionEnabled, targetScale) {
+        if (!enabled || !motionEnabled) {
+            animatable.snapTo(1f)
+        } else if (pressed) {
+            animatable.animateTo(targetScale, Motion.pressAttackSpring())
+        } else {
+            animatable.animateTo(1f, releaseSpec)
+        }
+    }
     this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        scaleX = animatable.value
+        scaleY = animatable.value
     }
 }
