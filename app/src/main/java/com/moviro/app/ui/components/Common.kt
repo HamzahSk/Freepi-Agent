@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +58,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,10 +72,11 @@ import com.moviro.app.R
 import com.moviro.app.data.model.SubtitleTrack
 import com.moviro.app.ui.theme.CinemaControl
 import com.moviro.app.ui.theme.CinemaGold
+import com.moviro.app.ui.theme.CinemaTeal
+import com.moviro.app.ui.theme.CinemaTealDeep
 import com.moviro.app.ui.theme.CinemaInk
 import com.moviro.app.ui.theme.CinemaText
 import com.moviro.app.ui.theme.Motion
-import com.moviro.app.ui.theme.Primary
 import com.moviro.app.ui.theme.SurfaceElevated
 import com.moviro.app.ui.theme.Stroke
 import com.moviro.app.ui.theme.TextSecondary
@@ -195,7 +194,7 @@ fun MoviePosterCard(
                 .fillMaxWidth()
                 .aspectRatio(PosterRatio)
                 .clip(shape)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
+                .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
         ) {
             PosterImage(
                 url = movie.poster,
@@ -231,7 +230,7 @@ fun MoviePosterCard(
                         .padding(Space.sm)
                         .height(4.dp)
                         .clip(CircleShape),
-                    color = CinemaText,
+                    color = CinemaGold,
                     trackColor = CinemaControl,
                 )
             }
@@ -283,7 +282,7 @@ fun SectionHeader(
             Modifier
                 .width(4.dp)
                 .height(20.dp)
-                .background(Primary, CircleShape),
+                .background(CinemaTeal, CircleShape),
         )
         Text(
             text = title,
@@ -292,14 +291,14 @@ fun SectionHeader(
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onClickSeeAll != null) {
-            TextButton(onClick = onClickSeeAll, shape = CircleShape) {
+            TextButton(onClick = onClickSeeAll, shape = CircleShape, modifier = Modifier.heightIn(min = Space.target)) {
                 Text(seeAllLabel ?: stringResource(R.string.see_all))
                 Spacer(Modifier.width(Space.xs))
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = Primary,
-                    modifier = Modifier.size(15.dp),
+                    tint = CinemaTeal,
+                    modifier = Modifier.size(Space.gutter),
                 )
             }
         }
@@ -383,7 +382,7 @@ fun MovieGrid(
 fun LoadingState(message: String = stringResource(R.string.loading), modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = Primary, strokeWidth = 3.dp)
+            CircularProgressIndicator(color = CinemaTeal, strokeWidth = 3.dp)
             Spacer(Modifier.height(12.dp))
             Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         }
@@ -398,7 +397,7 @@ fun ErrorState(
 ) {
     EmptyState(stringResource(message), modifier, title = stringResource(R.string.something_wrong), icon = Icons.Filled.CloudOff) {
         if (onRetry != null) {
-            androidx.compose.material3.FilledTonalButton(onClick = onRetry) {
+            androidx.compose.material3.FilledTonalButton(onClick = onRetry, shape = CircleShape, modifier = Modifier.heightIn(min = Space.target)) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(Space.icon))
                 Spacer(Modifier.width(Space.sm))
                 Text(stringResource(R.string.retry))
@@ -420,7 +419,8 @@ fun EmptyState(
             Box(
                 Modifier
                     .size(68.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), CircleShape),
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f), CircleShape)
+                    .border(Stroke.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 IconWell(icon)
@@ -443,17 +443,17 @@ fun ChipLabel(
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+        targetValue = if (selected) CinemaTealDeep else colors.surfaceContainer.copy(alpha = 0.85f),
         animationSpec = Motion.contentTween(Motion.FastMs),
         label = "Chip container",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        targetValue = if (selected) CinemaText else colors.onSurface,
         animationSpec = Motion.contentTween(Motion.FastMs),
         label = "Chip label",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.5f) else colors.outlineVariant,
+        targetValue = if (selected) CinemaTeal.copy(alpha = 0.5f) else colors.outlineVariant.copy(alpha = 0.55f),
         animationSpec = Motion.contentTween(Motion.FastMs),
         label = "Chip border",
     )
@@ -469,7 +469,7 @@ fun ChipLabel(
             selectedContainerColor = containerColor,
             selectedLabelColor = labelColor,
         ),
-        border = FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = borderColor),
+        border = if (selected) null else FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = borderColor),
         modifier = modifier
             .heightIn(min = Space.target)
             .pressScale(interactions, enabled = enabled, targetScale = 0.96f)

@@ -57,7 +57,7 @@ fun PageHeading(
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trailingContent != null) Box(Modifier.align(Alignment.Top)) { trailingContent() }
@@ -73,8 +73,8 @@ fun IconWell(
 ) {
     Box(
         modifier
-            .size(42.dp)
-            .background(containerColor, MaterialTheme.shapes.small),
+            .size(44.dp)
+            .background(containerColor, MaterialTheme.shapes.medium),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(Space.icon))
@@ -115,7 +115,7 @@ fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit, description
     Row(
         Modifier.fillMaxWidth().heightIn(min = Space.target)
             .pressScale(interactions)
-            .clip(MaterialTheme.shapes.small)
+            .clip(MaterialTheme.shapes.medium)
             .background(backgroundColor)
             .selectable(selected = selected, interactionSource = interactions, indication = ripple(), role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = Space.md, vertical = Space.sm),

@@ -26,14 +26,14 @@ fun SectionCard(icon: ImageVector, title: String, subtitle: String, content: @Co
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer,
+        color = colors.surfaceContainer.copy(alpha = 0.85f),
         border = BorderStroke(Stroke.hairline, colors.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column(Modifier.fillMaxWidth().padding(Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
                 IconWell(icon)
                 Column(Modifier.weight(1f)) {
-                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
             }
