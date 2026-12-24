@@ -50,6 +50,9 @@
     <string name="continue_watching">Continue watching</string>
     <string name="continue_percent">%1$d%% watched</string>
     <string name="popular">Popular now</string>
+    <string name="trending_now">Trending now</string>
+    <string name="continue_empty_title">Nothing to continue yet</string>
+    <string name="continue_empty_body">Titles you start watching will wait for you here.</string>
     <string name="new_releases">New releases</string>
     <string name="recommended">Recommended for you</string>
     <string name="series_drama">Series &amp; drama</string>
