@@ -34,7 +34,12 @@ import com.moviro.app.ui.theme.pressScale
 
 /** Shared source control stays available through loading, empty and error states. */
 @Composable
-fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+fun SourceSelector(
+    selectedId: String,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(horizontal = Space.gutter),
+) {
     val list = rememberLazyListState()
     if (options.isEmpty()) return
     LaunchedEffect(selectedId, options) {
@@ -43,7 +48,7 @@ fun SourceSelector(selectedId: String, options: List<Pair<String, String>>, onSe
     }
     LazyRow(
         state = list,
-        contentPadding = PaddingValues(horizontal = Space.gutter),
+        contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         items(options, key = { it.first }) { (id, name) ->
