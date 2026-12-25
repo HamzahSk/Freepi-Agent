@@ -477,43 +477,6 @@ internal fun InlinePlayerSurface(
                         ),
                     ),
             )
-            GlassBackButton(
-                onBack = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(Space.sm),
-            )
-            if (!sourceLabel.isNullOrBlank()) {
-                Surface(
-                    shape = CircleShape,
-                    color = CinemaGlass,
-                    contentColor = CinemaText,
-                    border = BorderStroke(Stroke.hairline, CinemaGlassBorder),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(Space.sm)
-                        .heightIn(min = Space.target),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = Space.md, vertical = Space.sm),
-                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .background(CinemaTealDeep, CircleShape),
-                        )
-                        Text(
-                            sourceLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
             if (viewModel != null && state.error != null && !state.resolving) {
                 Surface(
                     Modifier
@@ -560,7 +523,7 @@ internal fun InlinePlayerSurface(
                     onClick = onFullscreen,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(Space.sm),
+                        .padding(end = Space.sm, bottom = Space.lg + Space.sm),
                 )
             }
             if (viewModel != null && state.started && state.error == null) {
@@ -660,6 +623,10 @@ internal fun InlinePlayerSurface(
                                 }
                             }
                             if (busy && !state.offline && state.activeServer == null) {
+                                // Top-center row between back and source
+                                // pill: clear of the play disc, and inside
+                                // AnimatedVisibility so it hides with the
+                                // rest of the controls.
                                 Surface(
                                     shape = CircleShape,
                                     color = CinemaGlass,
@@ -667,10 +634,13 @@ internal fun InlinePlayerSurface(
                                     border = BorderStroke(Stroke.hairline, CinemaGlassBorder),
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
-                                        .padding(top = Space.target + Space.md),
+                                        .padding(top = Space.sm),
                                 ) {
                                     TextButton(
-                                        onClick = viewModel::cancelStreamLoading,
+                                        onClick = {
+                                            interact()
+                                            viewModel.cancelStreamLoading()
+                                        },
                                         modifier = Modifier.heightIn(min = Space.target),
                                     ) {
                                         Text(stringResource(R.string.cancel), color = CinemaText)
@@ -692,7 +662,16 @@ internal fun InlinePlayerSurface(
                                             ),
                                         ),
                                     )
-                                    .padding(horizontal = Space.sm, vertical = Space.xs),
+                                    // Bottom padding clears the glass sheet
+                                    // overlapping the player's lower edge
+                                    // (sheet offset -Space.lg) so seek bar,
+                                    // times and fullscreen stay fully visible.
+                                    .padding(
+                                        start = Space.sm,
+                                        end = Space.sm,
+                                        top = Space.xs,
+                                        bottom = Space.lg + Space.sm,
+                                    ),
                             ) {
                                 val seekLabel = stringResource(R.string.player_seek)
                                 PlayerSeekBar(
@@ -739,6 +718,47 @@ internal fun InlinePlayerSurface(
                                 }
                             }
                         }
+                    }
+                }
+            }
+            // Back + source chrome render AFTER the full-size tap-to-toggle
+            // controls layer, otherwise that layer swallows their taps (the back
+            // button looked dead). They stay tappable whether controls show
+            // or hide; taps elsewhere still toggle the controls.
+            GlassBackButton(
+                onBack = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(Space.sm),
+            )
+            if (!sourceLabel.isNullOrBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = CinemaGlass,
+                    contentColor = CinemaText,
+                    border = BorderStroke(Stroke.hairline, CinemaGlassBorder),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(Space.sm)
+                        .heightIn(min = Space.target),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .background(CinemaTealDeep, CircleShape),
+                        )
+                        Text(
+                            sourceLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
