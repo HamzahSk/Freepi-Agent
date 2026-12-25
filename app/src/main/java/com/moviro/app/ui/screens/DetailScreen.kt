@@ -21,14 +21,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.PlayArrow
@@ -99,8 +97,9 @@ import com.moviro.app.ui.viewmodel.PlayerViewModel
 /**
  * Detail page as a "glass sheet": the inline player runs full-bleed at the
  * top with a clean overlay (glass back button, source pill, centered
- * seek/play controls), and all content rises over it in a rounded-top
- * sheet. The sheet uses theme surface colors so it stays in sync with the
+ * seek/play controls, seek bar hugging the player's bottom edge), and all
+ * content follows below it across a straight edge. The sheet uses theme
+ * surface colors so it stays in sync with the
  * dark Midnight Cinema theme and the light mint theme; only the player
  * area stays dark in both, like players generally do.
  */
@@ -176,24 +175,16 @@ fun DetailScreen(
                     )
                 }
                 item(key = "sheet") {
-                    val sheetShape = RoundedCornerShape(
-                        topStart = Space.xl,
-                        topEnd = Space.xl,
-                    )
+                    // Straight player/sheet boundary: no rounded top
+                    // corners and no overlap over the player.
                     Surface(
-                        shape = sheetShape,
+                        shape = RectangleShape,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            Stroke.hairline,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .offset(y = -Space.lg),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            Modifier.padding(top = Space.lg, bottom = Space.sm),
-                            verticalArrangement = Arrangement.spacedBy(Space.gutter),
+                            Modifier.padding(top = Space.gutter, bottom = Space.sm),
+                            verticalArrangement = Arrangement.spacedBy(Space.md),
                         ) {
                             DetailTitleBlock(playbackDetail, detail.genres)
                             val playLabel = when {
@@ -368,16 +359,11 @@ private fun DetailMessageState(onBack: () -> Unit, error: Int?, onRetry: () -> U
             )
         }
         Surface(
-            shape = RoundedCornerShape(topStart = Space.xl, topEnd = Space.xl),
+            shape = RectangleShape,
             color = colors.surface,
-            border = BorderStroke(
-                Stroke.hairline,
-                colors.outlineVariant.copy(alpha = 0.55f),
-            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .offset(y = -Space.lg),
+                .weight(1f),
         ) {
             if (error != null) {
                 ErrorState(error, onRetry)
@@ -523,7 +509,7 @@ internal fun InlinePlayerSurface(
                     onClick = onFullscreen,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = Space.sm, bottom = Space.lg + Space.sm),
+                        .padding(end = Space.sm, bottom = Space.sm),
                 )
             }
             if (viewModel != null && state.started && state.error == null) {
@@ -661,18 +647,41 @@ internal fun InlinePlayerSurface(
                                                 CinemaInk.copy(alpha = 0.88f),
                                             ),
                                         ),
-                                    )
-                                    // Bottom padding clears the glass sheet
-                                    // overlapping the player's lower edge
-                                    // (sheet offset -Space.lg) so seek bar,
-                                    // times and fullscreen stay fully visible.
-                                    .padding(
-                                        start = Space.sm,
-                                        end = Space.sm,
-                                        top = Space.xs,
-                                        bottom = Space.lg + Space.sm,
                                     ),
                             ) {
+                                // Times + fullscreen sit above the seek
+                                // bar, which hugs the player's bottom
+                                // edge full-width (its 48dp canvas above
+                                // the track stays the touch area).
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = Space.sm, end = Space.sm),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        formatMediaTime(position),
+                                        color = CinemaText,
+                                        style = MaterialTheme.typography.labelMedium
+                                            .copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        formatMediaTime(state.durationMs),
+                                        color = CinemaMuted,
+                                        style = MaterialTheme.typography.labelMedium
+                                            .copy(fontFeatureSettings = "tnum"),
+                                    )
+                                    Spacer(Modifier.width(Space.xs))
+                                    PlayerGlassIconButton(
+                                        icon = Icons.Filled.Fullscreen,
+                                        description = stringResource(
+                                            R.string.player_open_fullscreen,
+                                        ),
+                                        onClick = { interact(); onFullscreen() },
+                                    )
+                                }
                                 val seekLabel = stringResource(R.string.player_seek)
                                 PlayerSeekBar(
                                     positionMs = position,
@@ -688,34 +697,8 @@ internal fun InlinePlayerSurface(
                                         interact()
                                     },
                                     modifier = Modifier.fillMaxWidth(),
+                                    trackAtBottom = true,
                                 )
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        formatMediaTime(position),
-                                        color = CinemaText,
-                                        style = MaterialTheme.typography.labelMedium
-                                            .copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    Spacer(Modifier.width(Space.xs))
-                                    Text(
-                                        formatMediaTime(state.durationMs),
-                                        color = CinemaMuted,
-                                        style = MaterialTheme.typography.labelMedium
-                                            .copy(fontFeatureSettings = "tnum"),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    PlayerGlassIconButton(
-                                        icon = Icons.Filled.Fullscreen,
-                                        description = stringResource(
-                                            R.string.player_open_fullscreen,
-                                        ),
-                                        onClick = { interact(); onFullscreen() },
-                                    )
-                                }
                             }
                         }
                     }
