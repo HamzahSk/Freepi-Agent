@@ -339,31 +339,36 @@ fun DetailSkeleton(onBack: () -> Unit) {
                             .height(Space.target),
                         CircleShape,
                     )
-                    // Times + fullscreen above the seek bar, which hugs
-                    // the player's bottom edge like the real controls.
-                    Column(
+                    // One bottom row like the real controls: position
+                    // time, flexible seek bar, duration, fullscreen,
+                    // padded off the player's edges.
+                    Row(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .padding(
+                                start = Space.gutter,
+                                end = Space.gutter,
+                                bottom = Space.sm,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     ) {
-                        Row(
-                            Modifier.padding(horizontal = Space.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SkeletonBlock(
-                                Modifier.width(72.dp).height(14.dp),
-                                RoundedCornerShape(4.dp),
-                            )
-                            Spacer(Modifier.weight(1f))
-                            SkeletonBlock(
-                                Modifier.size(Space.target),
-                                CircleShape,
-                            )
-                        }
-                        Spacer(Modifier.height(Space.xs))
                         SkeletonBlock(
-                            Modifier.fillMaxWidth().height(4.dp),
-                            RectangleShape,
+                            Modifier.width(36.dp).height(14.dp),
+                            RoundedCornerShape(4.dp),
+                        )
+                        SkeletonBlock(
+                            Modifier.weight(1f).height(4.dp),
+                            RoundedCornerShape(2.dp),
+                        )
+                        SkeletonBlock(
+                            Modifier.width(36.dp).height(14.dp),
+                            RoundedCornerShape(4.dp),
+                        )
+                        SkeletonBlock(
+                            Modifier.size(Space.target),
+                            CircleShape,
                         )
                     }
                 }
