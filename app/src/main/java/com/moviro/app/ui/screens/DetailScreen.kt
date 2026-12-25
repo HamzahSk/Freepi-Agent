@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -636,7 +634,13 @@ internal fun InlinePlayerSurface(
                             var scrubbing by remember(viewModel) { mutableStateOf(false) }
                             var target by remember(viewModel) { mutableLongStateOf(0L) }
                             val position = if (scrubbing) target else state.positionMs
-                            Column(
+                            // One bottom row inside the player, like the
+                            // approved concept: position time, flexible
+                            // seek bar, duration, fullscreen — padded off
+                            // the edges so the thumb stays whole and the
+                            // bar never hugs the player's bottom edge.
+                            // The seek canvas keeps its 48dp touch height.
+                            Row(
                                 Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
@@ -647,41 +651,29 @@ internal fun InlinePlayerSurface(
                                                 CinemaInk.copy(alpha = 0.88f),
                                             ),
                                         ),
+                                    )
+                                    .padding(
+                                        start = Space.gutter,
+                                        end = Space.gutter,
+                                        // Top padding only stretches the
+                                        // scrim gradient upward; controls
+                                        // sit Space.sm off the bottom so
+                                        // time labels and fullscreen line
+                                        // up low with the seek track while
+                                        // the thumb stays whole.
+                                        top = Space.lg,
+                                        bottom = Space.sm,
                                     ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
                             ) {
-                                // Times + fullscreen sit above the seek
-                                // bar, which hugs the player's bottom
-                                // edge full-width (its 48dp canvas above
-                                // the track stays the touch area).
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = Space.sm, end = Space.sm),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        formatMediaTime(position),
-                                        color = CinemaText,
-                                        style = MaterialTheme.typography.labelMedium
-                                            .copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        formatMediaTime(state.durationMs),
-                                        color = CinemaMuted,
-                                        style = MaterialTheme.typography.labelMedium
-                                            .copy(fontFeatureSettings = "tnum"),
-                                    )
-                                    Spacer(Modifier.width(Space.xs))
-                                    PlayerGlassIconButton(
-                                        icon = Icons.Filled.Fullscreen,
-                                        description = stringResource(
-                                            R.string.player_open_fullscreen,
-                                        ),
-                                        onClick = { interact(); onFullscreen() },
-                                    )
-                                }
+                                Text(
+                                    formatMediaTime(position),
+                                    color = CinemaText,
+                                    style = MaterialTheme.typography.labelMedium
+                                        .copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Medium,
+                                )
                                 val seekLabel = stringResource(R.string.player_seek)
                                 PlayerSeekBar(
                                     positionMs = position,
@@ -696,8 +688,20 @@ internal fun InlinePlayerSurface(
                                         scrubbing = false
                                         interact()
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    trackAtBottom = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    formatMediaTime(state.durationMs),
+                                    color = CinemaMuted,
+                                    style = MaterialTheme.typography.labelMedium
+                                        .copy(fontFeatureSettings = "tnum"),
+                                )
+                                PlayerGlassIconButton(
+                                    icon = Icons.Filled.Fullscreen,
+                                    description = stringResource(
+                                        R.string.player_open_fullscreen,
+                                    ),
+                                    onClick = { interact(); onFullscreen() },
                                 )
                             }
                         }
