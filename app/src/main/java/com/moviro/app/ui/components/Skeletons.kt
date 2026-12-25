@@ -341,6 +341,35 @@ fun DetailSkeleton(onBack: () -> Unit) {
                             .height(Space.target),
                         CircleShape,
                     )
+                    // Seek bar + times + fullscreen, padded clear of the
+                    // sheet overlap exactly like the real player controls.
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                start = Space.sm,
+                                end = Space.sm,
+                                bottom = Space.lg + Space.sm,
+                            ),
+                    ) {
+                        SkeletonBlock(
+                            Modifier.fillMaxWidth().height(4.dp),
+                            CircleShape,
+                        )
+                        Spacer(Modifier.height(Space.xs))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SkeletonBlock(
+                                Modifier.width(72.dp).height(14.dp),
+                                RoundedCornerShape(4.dp),
+                            )
+                            Spacer(Modifier.weight(1f))
+                            SkeletonBlock(
+                                Modifier.size(Space.target),
+                                CircleShape,
+                            )
+                        }
+                    }
                 }
             }
         }
