@@ -271,6 +271,8 @@ internal fun PlayerSeekBar(
         val inset = PlayerChromeMetrics.seekThumbActive.toPx() / 2f
         val startX = inset
         val endX = size.width - inset
+        // Track stays vertically centered in the 48dp canvas, so the
+        // thumb is always drawn whole inside the player.
         val centerY = size.height / 2f
         val thumbX = startX + (endX - startX) * fraction
         val activeColor = if (enabled) CinemaAccent else CinemaText.copy(alpha = 0.34f)
