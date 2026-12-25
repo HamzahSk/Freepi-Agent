@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -341,24 +339,17 @@ fun DetailSkeleton(onBack: () -> Unit) {
                             .height(Space.target),
                         CircleShape,
                     )
-                    // Seek bar + times + fullscreen, padded clear of the
-                    // sheet overlap exactly like the real player controls.
+                    // Times + fullscreen above the seek bar, which hugs
+                    // the player's bottom edge like the real controls.
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(
-                                start = Space.sm,
-                                end = Space.sm,
-                                bottom = Space.lg + Space.sm,
-                            ),
+                            .fillMaxWidth(),
                     ) {
-                        SkeletonBlock(
-                            Modifier.fillMaxWidth().height(4.dp),
-                            CircleShape,
-                        )
-                        Spacer(Modifier.height(Space.xs))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.padding(horizontal = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             SkeletonBlock(
                                 Modifier.width(72.dp).height(14.dp),
                                 RoundedCornerShape(4.dp),
@@ -369,27 +360,25 @@ fun DetailSkeleton(onBack: () -> Unit) {
                                 CircleShape,
                             )
                         }
+                        Spacer(Modifier.height(Space.xs))
+                        SkeletonBlock(
+                            Modifier.fillMaxWidth().height(4.dp),
+                            RectangleShape,
+                        )
                     }
                 }
             }
         }
         item {
-            val sheetShape = RoundedCornerShape(topStart = Space.xl, topEnd = Space.xl)
             Surface(
-                shape = sheetShape,
+                shape = RectangleShape,
                 color = colors.surface,
-                border = BorderStroke(
-                    Stroke.hairline,
-                    colors.outlineVariant.copy(alpha = 0.55f),
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = -Space.lg),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 SkeletonLoading(stringResource(R.string.loading_synopsis)) {
                     Column(
-                        Modifier.padding(top = Space.lg, bottom = Space.sm),
-                        verticalArrangement = Arrangement.spacedBy(Space.gutter),
+                        Modifier.padding(top = Space.gutter, bottom = Space.sm),
+                        verticalArrangement = Arrangement.spacedBy(Space.md),
                     ) {
                         Row(
                             Modifier.padding(horizontal = Space.gutter),
@@ -409,13 +398,13 @@ fun DetailSkeleton(onBack: () -> Unit) {
                                 SkeletonBlock(
                                     Modifier
                                         .fillMaxWidth(0.9f)
-                                        .height(28.dp),
+                                        .height(24.dp),
                                     RoundedCornerShape(8.dp),
                                 )
                                 SkeletonBlock(
                                     Modifier
                                         .fillMaxWidth(0.6f)
-                                        .height(28.dp),
+                                        .height(24.dp),
                                     RoundedCornerShape(8.dp),
                                 )
                                 SkeletonBlock(
@@ -439,8 +428,8 @@ fun DetailSkeleton(onBack: () -> Unit) {
                             repeat(3) {
                                 SkeletonBlock(
                                     Modifier
-                                        .width(84.dp)
-                                        .height(32.dp),
+                                        .width(72.dp)
+                                        .height(28.dp),
                                     CircleShape,
                                 )
                             }
@@ -474,19 +463,19 @@ fun DetailSkeleton(onBack: () -> Unit) {
                             )
                             Column(
                                 Modifier.padding(horizontal = Space.gutter),
-                                verticalArrangement = Arrangement.spacedBy(Space.sm),
+                                verticalArrangement = Arrangement.spacedBy(Space.xs),
                             ) {
-                                repeat(2) {
+                                repeat(3) {
                                     Row(
                                         Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
                                     ) {
-                                        repeat(4) {
+                                        repeat(6) {
                                             SkeletonBlock(
                                                 Modifier
                                                     .weight(1f)
                                                     .height(Space.detailEpisodeTileHeight),
-                                                MaterialTheme.shapes.medium,
+                                                MaterialTheme.shapes.small,
                                             )
                                         }
                                     }

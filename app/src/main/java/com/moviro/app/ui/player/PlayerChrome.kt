@@ -193,6 +193,7 @@ internal fun PlayerSeekBar(
     onScrubTo: (Long) -> Unit,
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    trackAtBottom: Boolean = false,
 ) {
     val duration = durationMs.coerceAtLeast(1L)
     val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -271,7 +272,10 @@ internal fun PlayerSeekBar(
         val inset = PlayerChromeMetrics.seekThumbActive.toPx() / 2f
         val startX = inset
         val endX = size.width - inset
-        val centerY = size.height / 2f
+        // Bottom-aligned variant (inline detail player): the visual track
+        // hugs the player's bottom edge while the 48dp canvas above it
+        // stays the touch area, so scrubbing keeps a full-size target.
+        val centerY = if (trackAtBottom) size.height - trackHeight / 2f else size.height / 2f
         val thumbX = startX + (endX - startX) * fraction
         val activeColor = if (enabled) CinemaAccent else CinemaText.copy(alpha = 0.34f)
         val trackColor = CinemaText.copy(alpha = if (enabled) 0.26f else 0.14f)
