@@ -114,7 +114,7 @@ internal fun DetailTitleBlock(detail: MovieDetail, genres: List<String>) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier.padding(horizontal = Space.gutter),
-        verticalArrangement = Arrangement.spacedBy(Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.md),
@@ -140,7 +140,7 @@ internal fun DetailTitleBlock(detail: MovieDetail, genres: List<String>) {
                 Text(
                     detail.title,
                     Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 detail.series?.let { series ->
@@ -154,7 +154,7 @@ internal fun DetailTitleBlock(detail: MovieDetail, genres: List<String>) {
                             Text(
                                 label,
                                 Modifier.padding(horizontal = Space.sm, vertical = Space.xs),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -212,7 +212,7 @@ internal fun DetailTitleBlock(detail: MovieDetail, genres: List<String>) {
                     ) {
                         Text(
                             genre,
-                            Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+                            Modifier.padding(horizontal = Space.sm, vertical = Space.xs),
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary,
                         )
@@ -252,13 +252,13 @@ internal fun DetailActionRow(
                 interactionSource = playInteractions,
                 shape = MaterialTheme.shapes.medium,
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
-                contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.md),
+                contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = Space.detailActionSize)
                     .pressScale(playInteractions, enabled = playEnabled),
             ) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp))
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(Space.icon))
                 Text(
                     stringResource(playLabel),
                     Modifier.padding(start = Space.sm),
@@ -335,7 +335,7 @@ private fun DetailSquareAction(
         label = "Detail action icon scale",
     )
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.small,
         color = container.copy(alpha = if (enabled) 1f else 0.45f),
         contentColor = content.copy(alpha = if (enabled) 1f else 0.45f),
         border = BorderStroke(
@@ -361,7 +361,7 @@ private fun DetailSquareAction(
                 icon,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(Space.icon)
                     .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
             )
         }
@@ -424,7 +424,7 @@ internal fun DetailProgressCard(
     ) {
         Column(
             Modifier.padding(horizontal = Space.md, vertical = Space.sm),
-            verticalArrangement = Arrangement.spacedBy(Space.sm),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
             if (progress.positionMs > 0 && progress.durationMs > 0) {
                 Text(label, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
@@ -432,7 +432,7 @@ internal fun DetailProgressCard(
                     progress = { (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
+                        .height(4.dp)
                         .clip(CircleShape),
                     color = CinemaGold,
                     trackColor = colors.surfaceContainerHighest,
@@ -523,12 +523,12 @@ internal fun EpisodePicker(
             Box(
                 Modifier
                     .width(4.dp)
-                    .height(20.dp)
+                    .height(18.dp)
                     .background(CinemaTeal, CircleShape),
             )
             Text(
                 stringResource(R.string.episodes),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = colors.onBackground,
                 modifier = Modifier
                     .weight(1f)
@@ -552,11 +552,11 @@ internal fun EpisodePicker(
                         ),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+                        Modifier.padding(horizontal = Space.sm, vertical = Space.xs),
                         horizontalArrangement = Arrangement.spacedBy(Space.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(seasonLabel, style = MaterialTheme.typography.labelLarge)
+                        Text(seasonLabel, style = MaterialTheme.typography.labelMedium)
                         if (series.seasons.size > 1) {
                             Icon(
                                 Icons.Filled.ExpandMore,
@@ -591,7 +591,7 @@ internal fun EpisodePicker(
                 .padding(horizontal = Space.gutter)
                 .selectableGroup()
                 .animateContentSize(Motion.contentTween(Motion.FastMs)),
-            verticalArrangement = Arrangement.spacedBy(Space.sm),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
             // Window the grid around the preferred episode so a season
             // with hundreds of episodes does not compose every tile; the
@@ -599,18 +599,18 @@ internal fun EpisodePicker(
             val preferredIndex = season.episodes
                 .indexOfFirst { it.slug == preferredSlug }
                 .coerceAtLeast(0)
-            val windowStart = (preferredIndex / 4 * 4 - 8)
-                .coerceIn(0, (season.episodes.size - 32).coerceAtLeast(0))
-            val visibleEpisodes = season.episodes.drop(windowStart).take(32)
-            visibleEpisodes.chunked(4).forEachIndexed { rowIndex, rowEpisodes ->
+            val windowStart = (preferredIndex / 6 * 6 - 12)
+                .coerceIn(0, (season.episodes.size - 36).coerceAtLeast(0))
+            val visibleEpisodes = season.episodes.drop(windowStart).take(36)
+            visibleEpisodes.chunked(6).forEachIndexed { rowIndex, rowEpisodes ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 ) {
                     rowEpisodes.forEachIndexed { columnIndex, episode ->
                         EpisodeTile(
                             episode = episode,
-                            fallbackNumber = windowStart + rowIndex * 4 + columnIndex + 1,
+                            fallbackNumber = windowStart + rowIndex * 6 + columnIndex + 1,
                             active = episode.slug == activeSlug,
                             last = episode.slug == lastSlug,
                             current = episode.slug == activeSlug ||
@@ -624,7 +624,7 @@ internal fun EpisodePicker(
                             onOpenEpisode = onOpenEpisode,
                         )
                     }
-                    repeat(4 - rowEpisodes.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(6 - rowEpisodes.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -711,7 +711,7 @@ private fun EpisodeTile(
         modifier = modifier
             .height(Space.detailEpisodeTileHeight)
             .pressScale(interactions, enabled = enabled)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.small)
             .selectable(
                 current,
                 interactionSource = interactions,
@@ -722,10 +722,10 @@ private fun EpisodeTile(
             )
             .semantics { contentDescription = description },
     ) {
-        Box(Modifier.padding(horizontal = Space.sm, vertical = Space.sm)) {
+        Box(Modifier.padding(horizontal = Space.xs, vertical = Space.xs)) {
             Text(
                 number.toString(),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center),
@@ -739,7 +739,7 @@ private fun EpisodeTile(
                     Icon(
                         Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(Space.gutter),
+                        modifier = Modifier.size(Space.md),
                     )
                     Box(
                         Modifier
@@ -804,7 +804,7 @@ internal fun DetailProviderRow(
                         ),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+                        Modifier.padding(horizontal = Space.sm, vertical = Space.xs),
                         horizontalArrangement = Arrangement.spacedBy(Space.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
