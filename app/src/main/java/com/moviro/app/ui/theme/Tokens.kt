@@ -30,6 +30,8 @@ object Space {
     val detailActionSize = 48.dp
     val detailEpisodeTileHeight = 48.dp
     val detailProviderAvatar = 24.dp
+    /** Peeking donation cat overlay on Home. */
+    val catPeekSize = 76.dp
 }
 
 internal object Stroke {

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Peeking donation cat for the home screen: same black chubby mascot as
+     the splash (amber/teal eyes), pleading face, paws gripping the edge.
+     Drawn facing forward; the right-edge placement mirrors it in Compose. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="76dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Ears -->
+    <path
+        android:fillColor="#2F3038"
+        android:pathData="M38,78 L30,26 Q32,16 42,22 L78,46 Q60,58 38,78 Z" />
+    <path
+        android:fillColor="#2F3038"
+        android:pathData="M162,78 L170,26 Q168,16 158,22 L122,46 Q140,58 162,78 Z" />
+    <path
+        android:fillColor="#EEC1BC"
+        android:pathData="M44,66 L40,36 L64,52 Q54,58 44,66 Z" />
+    <path
+        android:fillColor="#EEC1BC"
+        android:pathData="M156,66 L160,36 L136,52 Q146,58 156,66 Z" />
+    <!-- Head -->
+    <path
+        android:fillColor="#2F3038"
+        android:pathData="M100,38 m-66,0 a66,58 0 1,0 132,0 a66,58 0 1,0 -132,0" />
+    <!-- Cream muzzle -->
+    <path
+        android:fillColor="#FCFBFB"
+        android:pathData="M100,128 m-34,0 a34,26 0 1,0 68,0 a34,26 0 1,0 -68,0" />
+    <!-- Pleading brows, slanted up toward the middle -->
+    <path
+        android:pathData="M52,74 Q66,64 82,70"
+        android:strokeWidth="5"
+        android:strokeColor="#C7C8C9"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M148,74 Q134,64 118,70"
+        android:strokeWidth="5"
+        android:strokeColor="#C7C8C9"
+        android:strokeLineCap="round" />
+    <!-- Big watery eyes looking up: amber left, teal right -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68,96 m-17,0 a17,19 0 1,0 34,0 a17,19 0 1,0 -34,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M132,96 m-17,0 a17,19 0 1,0 34,0 a17,19 0 1,0 -34,0" />
+    <path
+        android:fillColor="#F7AF52"
+        android:pathData="M68,90 m-11,0 a11,13 0 1,0 22,0 a11,13 0 1,0 -22,0" />
+    <path
+        android:fillColor="#14B98A"
+        android:pathData="M132,90 m-11,0 a11,13 0 1,0 22,0 a11,13 0 1,0 -22,0" />
+    <path
+        android:fillColor="#131014"
+        android:pathData="M68,88 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
+    <path
+        android:fillColor="#131014"
+        android:pathData="M132,88 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
+    <!-- Tear-shine highlights -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M63,82 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M127,82 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.85"
+        android:pathData="M73,97 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.85"
+        android:pathData="M137,97 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <!-- Blush -->
+    <path
+        android:fillColor="#F2A7A0"
+        android:fillAlpha="0.55"
+        android:pathData="M48,118 m-9,0 a9,5.5 0 1,0 18,0 a9,5.5 0 1,0 -18,0" />
+    <path
+        android:fillColor="#F2A7A0"
+        android:fillAlpha="0.55"
+        android:pathData="M152,118 m-9,0 a9,5.5 0 1,0 18,0 a9,5.5 0 1,0 -18,0" />
+    <!-- Nose and small pleading mouth -->
+    <path
+        android:fillColor="#E88B93"
+        android:pathData="M93,120 Q100,116 107,120 Q104,127 100,127 Q96,127 93,120 Z" />
+    <path
+        android:pathData="M100,127 Q100,133 93,133 M100,127 Q100,133 107,133"
+        android:strokeWidth="3.4"
+        android:strokeColor="#4D4E57"
+        android:strokeLineCap="round" />
+    <!-- Whiskers -->
+    <path
+        android:pathData="M30,112 L8,106 M32,124 L10,126 M170,112 L192,106 M168,124 L190,126"
+        android:strokeWidth="3"
+        android:strokeColor="#C7C8C9"
+        android:strokeLineCap="round" />
+    <!-- Paws gripping the edge -->
+    <path
+        android:fillColor="#2F3038"
+        android:pathData="M40,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
+    <path
+        android:fillColor="#2F3038"
+        android:pathData="M160,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
+    <path
+        android:pathData="M33,158 L33,168 M47,158 L47,168 M153,158 L153,168 M167,158 L167,168"
+        android:strokeWidth="3"
+        android:strokeColor="#C7C8C9"
+        android:strokeLineCap="round" />
+</vector>
