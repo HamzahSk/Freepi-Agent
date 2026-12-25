@@ -531,4 +531,9 @@
     <string name="settings_clear_stream_cache_short">Clear stream cache</string>
     <string name="settings_clear_image_cache_short">Clear image cache</string>
     <string name="settings_clear_all_cache_short">Clear all</string>
+    <string name="donation_cat_description">MoviRo cat peeking in. Tap to support the app with a donation.</string>
+    <string name="donation_title">Support MoviRo</string>
+    <string name="donation_message">Meow… if MoviRo makes your movie nights better, a small donation helps keep it alive. Scan the QRIS below with any payment app. Thank you so much!</string>
+    <string name="donation_qris_description">QRIS donation code</string>
+    <string name="donation_qris_unavailable">The donation QR code could not be loaded.</string>
 </resources>
