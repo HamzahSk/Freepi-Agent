@@ -83,6 +83,15 @@ class ExtensionStore(private val dataDir: File = desktopDataDir()) {
 
     fun fileByName(name: String): File = File(extensionDir, name)
 
+    /** True when [file] is a copy inside the extension folder. */
+    fun isStored(file: File): Boolean =
+        file.absoluteFile.parentFile?.absolutePath == extensionDir.absolutePath
+
+    /** Deletes [file] only when it is our stored copy, never a user original. */
+    fun forgetIfStored(file: File) {
+        if (isStored(file)) forget(file)
+    }
+
     companion object {
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -91,12 +100,22 @@ class ExtensionStore(private val dataDir: File = desktopDataDir()) {
 }
 
 /** Startup arguments for the GUI (CI screenshot and manual testing). */
-data class GuiArgs(val cs3Files: List<File>, val showExtensions: Boolean = false, val repositoryUrl: String? = null)
+data class GuiArgs(
+    val cs3Files: List<File>,
+    val showExtensions: Boolean = false,
+    val repositoryUrl: String? = null,
+    val showDownloads: Boolean = false,
+    val showExtensionSettings: Boolean = false,
+    val showCloudflare: Boolean = false,
+)
 
 fun parseGuiArgs(args: Array<String>): GuiArgs {
     val files = mutableListOf<File>()
     var showExtensions = false
     var repositoryUrl: String? = null
+    var showDownloads = false
+    var showExtensionSettings = false
+    var showCloudflare = false
     var i = 0
     while (i < args.size) {
         when (args[i]) {
@@ -110,6 +129,20 @@ fun parseGuiArgs(args: Array<String>): GuiArgs {
                 showExtensions = true
                 i++
             }
+            "--downloads-screen" -> {
+                showDownloads = true
+                i++
+            }
+            "--extension-settings-screen" -> {
+                showExtensions = true
+                showExtensionSettings = true
+                i++
+            }
+            "--cloudflare-screen" -> {
+                showExtensions = true
+                showCloudflare = true
+                i++
+            }
             "--repository" -> {
                 repositoryUrl = args.getOrNull(i + 1)?.takeUnless { it.startsWith("--") }
                     ?: throw IllegalArgumentException("Usage: --repository <url>")
@@ -119,7 +152,7 @@ fun parseGuiArgs(args: Array<String>): GuiArgs {
             else -> i++
         }
     }
-    return GuiArgs(files, showExtensions, repositoryUrl)
+    return GuiArgs(files, showExtensions, repositoryUrl, showDownloads, showExtensionSettings, showCloudflare)
 }
 
 /**

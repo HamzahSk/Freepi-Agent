@@ -6,7 +6,7 @@ name: Desktop Windows
 
 on:
   push:
-    branches: [feat/desktop-adapt, feat/desktop-runtime, feat/desktop-ui-player, feat/desktop-repository]
+    branches: [feat/desktop-adapt, feat/desktop-runtime, feat/desktop-ui-player, feat/desktop-repository, feat/desktop-complete]
   pull_request:
     branches: [main]
     paths:
@@ -122,37 +122,57 @@ jobs:
           & $exe --smoke-repository 2>&1 | Tee-Object -FilePath smoke-log.txt -Append
           if ($LASTEXITCODE -ne 0) { throw "Repository smoke test failed; see smoke-log artifact" }
 
+      - name: Smoke test downloads
+        shell: pwsh
+        run: |
+          $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          & $exe --smoke-downloads 2>&1 | Tee-Object -FilePath smoke-log.txt -Append
+          if ($LASTEXITCODE -ne 0) { throw "Downloads smoke test failed; see smoke-log artifact" }
+
+      - name: Smoke test Cloudflare browser
+        shell: pwsh
+        run: |
+          $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          & $exe --smoke-cloudflare 2>&1 | Tee-Object -FilePath smoke-log.txt -Append
+          if ($LASTEXITCODE -ne 0) { throw "Cloudflare browser smoke test failed; see smoke-log artifact" }
+
       # Best-effort GUI screenshot: windows-latest has a desktop session, but
       # rendering is not guaranteed, so this never gates the job. The smoke
       # CLI above is the actual proof.
-      - name: GUI screenshot (best effort)
+      - name: GUI screenshots (best effort)
         if: always()
         continue-on-error: true
         shell: pwsh
         run: |
           $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
           $cs3 = Get-ChildItem -Path . -Filter *.cs3 | Select-Object -First 1
-          $args = @()
-          if ($cs3) { $args = @("--cs3", $cs3.FullName) }
-          $proc = Start-Process -FilePath $exe -ArgumentList $args -PassThru
-          # Give the extension load + catalog + posters time to render so the
-          # screenshot shows the real home screen, not an empty shell.
-          Start-Sleep -Seconds 40
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
-          $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-          $bmp.Save("$PWD/desktop-screenshot.png")
-          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-          # Second screenshot: extensions screen with the repository list.
-          $proc = Start-Process -FilePath $exe -ArgumentList @("--extensions-screen") -PassThru
-          Start-Sleep -Seconds 40
-          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
-          $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-          $bmp.Save("$PWD/extensions-screenshot.png")
-          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          function Capture-Screen([string]$Name, [string[]]$AppArgs, [int]$WaitSeconds) {
+            if ($AppArgs.Count -gt 0) {
+              $proc = Start-Process -FilePath $exe -ArgumentList $AppArgs -PassThru
+            } else {
+              $proc = Start-Process -FilePath $exe -PassThru
+            }
+            Start-Sleep -Seconds $WaitSeconds
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+            $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bmp.Save("$PWD/$Name")
+            $gfx.Dispose(); $bmp.Dispose()
+            # Kill the whole tree: sandboxed extension workers are children.
+            & taskkill.exe /PID $proc.Id /T /F 2>$null | Out-Null
+            Start-Sleep -Seconds 3
+          }
+          $homeArgs = @()
+          if ($cs3) { $homeArgs = @("--cs3", $cs3.FullName) }
+          Capture-Screen "desktop-screenshot.png" $homeArgs 40
+          Capture-Screen "extensions-screenshot.png" @("--extensions-screen") 40
+          Capture-Screen "downloads-screenshot.png" @("--downloads-screen") 15
+          $settingsArgs = @("--extension-settings-screen")
+          if ($cs3) { $settingsArgs += @("--cs3", $cs3.FullName) }
+          Capture-Screen "extension-settings-screenshot.png" $settingsArgs 40
+          Capture-Screen "cloudflare-screenshot.png" @("--cloudflare-screen") 15
 
       - name: Upload smoke evidence
         if: always()
@@ -163,4 +183,7 @@ jobs:
             smoke-log.txt
             desktop-screenshot.png
             extensions-screenshot.png
+            downloads-screenshot.png
+            extension-settings-screenshot.png
+            cloudflare-screenshot.png
           if-no-files-found: warn

@@ -16,6 +16,10 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.json:json:20250517")
     implementation("com.squareup.okhttp3:okhttp:5.3.2")
+    // Windows Job Object containment for extension worker processes
+    // (kill-on-close / process + memory limits). Same version :desktop
+    // already uses for libmpv; implementation-only, not public API.
+    implementation("net.java.dev.jna:jna:5.17.0")
     testImplementation("junit:junit:4.13.2")
 }
 

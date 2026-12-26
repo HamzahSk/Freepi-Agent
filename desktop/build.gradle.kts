@@ -30,7 +30,13 @@ compose.desktop {
             packageName = "MoviRoDesktop"
             packageVersion = "0.1.0"
             // dex2jar writes the converted jar through the zip file system
-            modules("jdk.zipfs")
+            modules(
+                "jdk.zipfs",
+                // Edge/CDP Cloudflare clearance uses java.net.http.WebSocket.
+                "java.net.http",
+                // TLS to extension/provider hosts from worker JVMs.
+                "jdk.crypto.ec",
+            )
         }
     }
 }

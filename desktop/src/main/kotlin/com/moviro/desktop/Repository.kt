@@ -71,14 +71,51 @@ data class RepoExtension(
     val icon: String get() = iconUrl.replace("%size%", "64")
 }
 
-/** A repository plus its fetched plugin list (or the fetch error). */
+/**
+ * A repository plus its fetched plugin list (or the fetch error).
+ *
+ * Desktop policy (Windows only, no toggle): 18+ extensions — the same
+ * definition Android uses, `tvTypes` containing "NSFW" — are removed from
+ * [plugins] before anything can display, count, search or install them.
+ * Only their internal names are retained in [adultInternalNames], solely so
+ * copies installed before this policy can be purged; they are never shown.
+ */
 data class RepoSnapshot(
     val repository: ExtensionRepository,
     val title: String = repository.name,
     val plugins: List<RepoExtension>? = null,
     val error: String? = null,
     val fromCache: Boolean = false,
+    val adultFiltered: Int = 0,
+    val adultInternalNames: Set<String> = emptySet(),
 )
+
+/** Splits a parsed list into displayable extensions and 18+ internal names. */
+fun splitAdultExtensions(
+    plugins: List<RepoExtension>,
+): Pair<List<RepoExtension>, Set<String>> =
+    plugins.filterNot { it.isAdult } to
+        plugins.filter { it.isAdult }.map { it.internalName }.toSet()
+
+const val ADULT_EXTENSION_MESSAGE =
+    "Ekstensi 18+ tidak tersedia di MoviRo Desktop Windows."
+
+/**
+ * True when a .cs3 bundle's own manifest.json declares `tvTypes` containing
+ * NSFW. Most bundles do not carry tvTypes (that field lives in the
+ * repository listing), so a false result for a manually chosen file is not
+ * proof it is non-adult; the loaded providers' supported types are checked
+ * after load as the second line of defence.
+ */
+fun bundleIsAdult(file: File): Boolean = runCatching {
+    ZipFile(file).use { zip ->
+        val entry = zip.getEntry("manifest.json") ?: return@use false
+        if (entry.size !in 1..65536) return@use false
+        val metadata = JSONObject(zip.getInputStream(entry).readBytes().decodeToString())
+        metadata.optJSONArray("tvTypes").strings()
+            .any { it.trim().equals("NSFW", ignoreCase = true) }
+    }
+}.getOrDefault(false)
 
 /** What desktop remembers about one installed repository extension. */
 data class InstalledRecord(
@@ -89,6 +126,8 @@ data class InstalledRecord(
     val fileHash: String,
     val fileSize: Long,
     val fileName: String,
+    /** Recorded so a pre-policy adult install can be purged at startup. */
+    val isAdult: Boolean = false,
 ) {
     fun matches(extension: RepoExtension): Boolean =
         version == extension.version && fileHash == extension.fileHash && fileSize == extension.fileSize
@@ -231,6 +270,7 @@ class RepositoryStore(private val dataDir: File = desktopDataDir()) {
                 fileHash = item.getString("fileHash"),
                 fileSize = item.getLong("fileSize"),
                 fileName = item.getString("fileName"),
+                isAdult = item.optBoolean("isAdult"),
             )
         }
     }.getOrDefault(emptyMap())
@@ -249,6 +289,26 @@ class RepositoryStore(private val dataDir: File = desktopDataDir()) {
         persistInstalled(all)
     }
 
+    /**
+     * Removes installed records that are 18+ under the desktop policy:
+     * either recorded as adult, or matched by internal name against a
+     * repository snapshot's filtered adult list (legacy records written
+     * before the policy carry no flag). Returns the removed records so the
+     * caller can unload and delete their files.
+     */
+    @Synchronized
+    fun purgeAdultInstalled(snapshots: List<RepoSnapshot>): List<InstalledRecord> {
+        val adultKeys = snapshots.flatMap { snapshot ->
+            snapshot.adultInternalNames.map { installedKey(snapshot.repository.url, it) }
+        }.toSet()
+        val all = installed().toMutableMap()
+        val removed = all.filter { (key, record) -> record.isAdult || key in adultKeys }
+        if (removed.isEmpty()) return emptyList()
+        removed.keys.forEach { all.remove(it) }
+        persistInstalled(all)
+        return removed.values.toList()
+    }
+
     private fun persistInstalled(all: Map<String, InstalledRecord>) {
         dataDir.mkdirs()
         val json = JSONObject()
@@ -262,7 +322,8 @@ class RepositoryStore(private val dataDir: File = desktopDataDir()) {
                     .put("version", record.version)
                     .put("fileHash", record.fileHash)
                     .put("fileSize", record.fileSize)
-                    .put("fileName", record.fileName),
+                    .put("fileName", record.fileName)
+                    .put("isAdult", record.isAdult),
             )
         }
         installedFile.writeText(json.toString())
@@ -273,21 +334,45 @@ class RepositoryStore(private val dataDir: File = desktopDataDir()) {
         val file = File(cacheDir, "${repository.id}.json")
         if (!file.isFile || file.length() > MAX_LIST_BYTES * MAX_PLUGIN_LISTS) return null
         val wrapper = JSONObject(file.readText())
-        val plugins = parsePluginList(wrapper.getJSONArray("plugins").toString())
+        // Old caches may still list 18+ extensions; filter on read too.
+        val (visible, adultNames) = splitAdultExtensions(
+            parsePluginList(wrapper.getJSONArray("plugins").toString()),
+        )
+        val allAdultNames = adultNames +
+            wrapper.optJSONArray("adultInternalNames").strings()
         RepoSnapshot(
             repository = repository,
             title = wrapper.optString("name").takeIf { it.isNotBlank() } ?: repository.name,
-            plugins = plugins,
+            plugins = visible,
             fromCache = true,
+            adultFiltered = allAdultNames.size,
+            adultInternalNames = allAdultNames,
         )
     }.getOrNull()
 
     fun cacheSnapshot(snapshot: RepoSnapshot, rawPluginsJson: String) {
         runCatching {
             cacheDir.mkdirs()
+            // Never persist 18+ listings; keep only their internal names
+            // so a pre-policy install can still be purged while offline.
+            val raw = JSONArray(rawPluginsJson)
+            val visible = JSONArray()
+            val adultNames = snapshot.adultInternalNames.toMutableSet()
+            repeat(raw.length()) { index ->
+                val item = raw.getJSONObject(index)
+                val adult = item.optJSONArray("tvTypes").strings()
+                    .any { it.trim().equals("NSFW", ignoreCase = true) }
+                if (adult) {
+                    adultNames += item.optString("internalName")
+                } else {
+                    visible.put(item)
+                }
+            }
             File(cacheDir, "${snapshot.repository.id}.json").writeText(
                 JSONObject().put("name", snapshot.title)
-                    .put("plugins", JSONArray(rawPluginsJson)).toString(),
+                    .put("plugins", visible)
+                    .put("adultInternalNames", JSONArray(adultNames.toList()))
+                    .toString(),
             )
         }
     }
@@ -308,10 +393,15 @@ class RepositoryClient(
             }
             repeat(list.length()) { combined.put(list.getJSONObject(it)) }
         }
+        val (visible, adultNames) = splitAdultExtensions(
+            parsePluginList(combined.toString()),
+        )
         val snapshot = RepoSnapshot(
             repository = repository,
             title = manifest.title ?: repository.name,
-            plugins = parsePluginList(combined.toString()),
+            plugins = visible,
+            adultFiltered = adultNames.size,
+            adultInternalNames = adultNames,
         )
         store.cacheSnapshot(snapshot, combined.toString())
         return snapshot
@@ -323,6 +413,9 @@ class RepositoryClient(
      * agree with the listing, before the file enters the extension folder.
      */
     fun install(repository: ExtensionRepository, extension: RepoExtension): InstalledRecord {
+        // Desktop policy: 18+ extensions cannot be installed at all, even
+        // when this is called directly with a hand-built listing.
+        require(!extension.isAdult) { ADULT_EXTENSION_MESSAGE }
         require(extension.apiVersion == 1) { "apiVersion ekstensi tidak didukung." }
         val bytes = fetchBytes(extension.url, extension.fileSize)
         require(bytes.size.toLong() == extension.fileSize) { "Ukuran ekstensi tidak cocok." }
@@ -344,6 +437,7 @@ class RepositoryClient(
             fileHash = extension.fileHash,
             fileSize = extension.fileSize,
             fileName = file.name,
+            isAdult = extension.isAdult,
         ).also { store.recordInstalled(it) }
     }
 
@@ -360,6 +454,10 @@ class RepositoryClient(
             val dex = zip.getEntry("classes.dex") ?: error("classes.dex tidak ada di ekstensi.")
             require(dex.size in 8..MAX_PLUGIN_BYTES)
             val metadata = JSONObject(zip.getInputStream(manifest).readBytes().decodeToString())
+            require(
+                metadata.optJSONArray("tvTypes").strings()
+                    .none { it.trim().equals("NSFW", ignoreCase = true) },
+            ) { ADULT_EXTENSION_MESSAGE }
             require(metadata.getInt("version") == extension.version) { "Versi bundle tidak cocok." }
             require(metadata.getString("name") == extension.name) { "Nama bundle tidak cocok." }
             require(

@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,22 +64,14 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.lagradost.cloudstream3.AnimeLoadResponse
-import com.lagradost.cloudstream3.AnimeSearchResponse
-import com.lagradost.cloudstream3.Episode
-import com.lagradost.cloudstream3.HomePageList
-import com.lagradost.cloudstream3.LiveStreamLoadResponse
-import com.lagradost.cloudstream3.LoadResponse
-import com.lagradost.cloudstream3.MainAPI
-import com.lagradost.cloudstream3.MovieLoadResponse
-import com.lagradost.cloudstream3.MovieSearchResponse
-import com.lagradost.cloudstream3.SearchResponse
-import com.lagradost.cloudstream3.TvSeriesLoadResponse
-import com.lagradost.cloudstream3.TvSeriesSearchResponse
-import com.lagradost.cloudstream3.utils.DrmExtractorLink
-import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.moviro.pluginruntime.DesktopLinks
-import com.moviro.pluginruntime.DesktopPluginLoader
+import com.moviro.pluginruntime.LoadedSandboxExtension
+import com.moviro.pluginruntime.SandboxDetail
+import com.moviro.pluginruntime.SandboxItem
+import com.moviro.pluginruntime.SandboxLink
+import com.moviro.pluginruntime.SandboxLinks
+import com.moviro.pluginruntime.SandboxProvider
+import com.moviro.pluginruntime.SandboxShelf
+import com.moviro.pluginruntime.SandboxedPluginLoader
 import com.moviro.shared.AppInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -103,8 +96,9 @@ internal val ErrorRed = Color(0xFFF87171)
 private sealed interface Screen {
     data object Home : Screen
     data object Extensions : Screen
+    data object Downloads : Screen
     data class Search(val query: String) : Screen
-    data class Detail(val item: SearchResponse) : Screen
+    data class Detail(val item: SandboxItem) : Screen
     data class Player(val request: PlaybackRequest) : Screen
 }
 
@@ -200,15 +194,9 @@ internal fun PosterImage(
     }
 }
 
-private fun SearchResponse.yearLabel(): String? = when (this) {
-    is MovieSearchResponse -> year?.toString()
-    is TvSeriesSearchResponse -> year?.toString()
-    is AnimeSearchResponse -> year?.toString()
-    else -> null
-}
 
 @Composable
-private fun PosterCard(item: SearchResponse, api: MainAPI?, onClick: () -> Unit) {
+private fun PosterCard(item: SandboxItem, api: SandboxProvider?, onClick: () -> Unit) {
     Column(
         modifier = Modifier.width(148.dp).clickable { onClick() },
     ) {
@@ -216,7 +204,7 @@ private fun PosterCard(item: SearchResponse, api: MainAPI?, onClick: () -> Unit)
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(14.dp)),
         ) {
-            PosterImage(item.posterUrl, posterHeaders(api, item.posterHeaders.orEmpty()), Modifier.fillMaxSize())
+            PosterImage(item.posterUrl, posterHeaders(api, item.posterHeaders), Modifier.fillMaxSize())
             item.score?.let { score ->
                 Box(
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
@@ -229,12 +217,12 @@ private fun PosterCard(item: SearchResponse, api: MainAPI?, onClick: () -> Unit)
             }
         }
         Label(item.name, size = 13, bold = true, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
-        val meta = listOfNotNull(item.yearLabel(), item.quality?.name).joinToString(" · ")
+        val meta = listOfNotNull(item.year?.toString(), item.quality).joinToString(" · ")
         if (meta.isNotBlank()) Label(meta, size = 11, color = TextMuted, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
-private fun posterHeaders(api: MainAPI?, headers: Map<String, String>): Map<String, String> {
+private fun posterHeaders(api: SandboxProvider?, headers: Map<String, String>): Map<String, String> {
     if (headers.keys.any { it.equals("referer", true) || it.equals("referrer", true) }) return headers
     val base = api?.mainUrl.orEmpty()
     return if (base.startsWith("http://") || base.startsWith("https://")) {
@@ -281,19 +269,37 @@ private fun DesktopApp(
     startupFiles: List<File>,
     showExtensions: Boolean = false,
     startupRepository: String? = null,
+    showDownloads: Boolean = false,
+    showExtensionSettings: Boolean = false,
+    showCloudflare: Boolean = false,
     onToggleFullscreen: () -> Unit,
 ) {
-    val loader = remember { DesktopPluginLoader() }
+    // Phase 5: extensions run in sandboxed worker processes, never in-process.
+    val loader = remember { SandboxedPluginLoader() }
     val store = remember { ExtensionStore() }
     val repositoryStore = remember { RepositoryStore() }
     val repositoryClient = remember { RepositoryClient(repositoryStore, store) }
+    val downloadManager = remember { DownloadManager() }
+    val clearanceService = remember { CloudflareClearanceService() }
     val scope = rememberCoroutineScope()
+    val downloads by downloadManager.downloads.collectAsState()
 
-    var providers by remember { mutableStateOf<List<MainAPI>>(emptyList()) }
-    var selected by remember { mutableStateOf<MainAPI?>(null) }
-    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
-    var shelves by remember { mutableStateOf<List<HomePageList>>(emptyList()) }
-    var searchResults by remember { mutableStateOf<List<SearchResponse>>(emptyList()) }
+    var providers by remember { mutableStateOf<List<SandboxProvider>>(emptyList()) }
+    var loadedExtensions by remember { mutableStateOf<List<LoadedSandboxExtension>>(emptyList()) }
+    var selected by remember { mutableStateOf<SandboxProvider?>(null) }
+    // The startup screen is state from the first frame: loading the catalog
+    // must not bounce Extensions/Downloads screenshots back to Home.
+    var screen by remember {
+        mutableStateOf<Screen>(
+            when {
+                showDownloads -> Screen.Downloads
+                showExtensions -> Screen.Extensions
+                else -> Screen.Home
+            },
+        )
+    }
+    var shelves by remember { mutableStateOf<List<SandboxShelf>>(emptyList()) }
+    var searchResults by remember { mutableStateOf<List<SandboxItem>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var busyLabel by remember { mutableStateOf<String?>(null) }
@@ -301,19 +307,68 @@ private fun DesktopApp(
     var snapshots by remember { mutableStateOf<List<RepoSnapshot>>(emptyList()) }
     var installedRecords by remember { mutableStateOf<Map<String, InstalledRecord>>(emptyMap()) }
     var repositoryBusy by remember { mutableStateOf(false) }
-
-    fun refreshProviders(preferred: MainAPI? = null) {
-        providers = loader.providers
-        selected = preferred ?: selected?.takeIf { it in providers } ?: providers.firstOrNull()
+    var settingsDialog by remember {
+        mutableStateOf<SettingsDialogState?>(
+            if (showExtensionSettings) {
+                SettingsDialogState(
+                    title = "Memuat ekstensi...",
+                    message = "Menunggu ekstensi termuat di proses sandbox-nya.",
+                    busy = true,
+                )
+            } else {
+                null
+            },
+        )
+    }
+    var cloudflareDialog by remember {
+        mutableStateOf<CloudflareDialogState?>(
+            if (showCloudflare) {
+                CloudflareDialogState(
+                    initialUrl = "",
+                    status = clearanceService.isWebView2Available().reason,
+                )
+            } else {
+                null
+            },
+        )
     }
 
-    fun loadCatalog(api: MainAPI) {
+    fun refreshProviders(preferred: SandboxProvider? = null) {
+        loadedExtensions = loader.extensions
+        providers = loader.providers
+        selected = preferred ?: selected?.takeIf { current ->
+            providers.any { it.extensionId == current.extensionId && it.name == current.name }
+        } ?: providers.firstOrNull()
+    }
+
+    /**
+     * Desktop policy: 18+ extensions are off entirely on Windows. Copies
+     * installed before the policy are unloaded, their files deleted and
+     * their installed records removed. Runs at startup (from cache, before
+     * anything loads) and again after every repository refresh.
+     */
+    suspend fun purgeAdultExtensions(currentSnapshots: List<RepoSnapshot>) {
+        val removed = withContext(Dispatchers.IO) {
+            repositoryStore.purgeAdultInstalled(currentSnapshots)
+        }
+        if (removed.isEmpty()) return
+        for (record in removed) {
+            val file = store.fileByName(record.fileName)
+            withContext(Dispatchers.IO) { loader.unload(file) }
+            withContext(Dispatchers.IO) { store.forget(file) }
+        }
+        installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
+        refreshProviders()
+        if (providers.isEmpty()) shelves = emptyList()
+    }
+
+    fun loadCatalog(api: SandboxProvider, navigateToHome: Boolean = true) {
         scope.launch {
             loading = true
             error = null
-            screen = Screen.Home
+            if (navigateToHome) screen = Screen.Home
             try {
-                shelves = withTimeout(90_000) { withContext(Dispatchers.IO) { loader.mainPage(api) } }
+                shelves = withTimeout(90_000) { loader.mainPage(api) }
             } catch (t: Throwable) {
                 shelves = emptyList()
                 error = friendlyError(t)
@@ -323,17 +378,80 @@ private fun DesktopApp(
         }
     }
 
+    /** Replays a stored clearance for a provider host into its worker. */
+    suspend fun applyStoredClearance(extension: LoadedSandboxExtension) {
+        for (provider in extension.providers) {
+            val clearance = clearanceService.clearanceFor(provider.mainUrl) ?: continue
+            runCatching {
+                loader.setCloudflareClearance(
+                    clearance.host,
+                    clearance.cookieHeader,
+                    clearance.userAgent,
+                )
+            }
+        }
+    }
+
+    fun openExtensionSettings(extension: LoadedSandboxExtension) {
+        val title = extension.manifestName ?: extension.file.name
+        settingsDialog = SettingsDialogState(
+            title = title,
+            message = "Menjalankan openSettings di proses worker (PID ${extension.processId})...",
+            hasSettings = extension.settings.hasSettings,
+            busy = true,
+        )
+        scope.launch {
+            try {
+                val info = withTimeout(90_000) { loader.openSettings(extension.file) }
+                settingsDialog = SettingsDialogState(
+                    title = title,
+                    message = info.message
+                        ?: if (info.hasSettings) {
+                            "Callback settings ekstensi sudah dijalankan di worker."
+                        } else {
+                            "Ekstensi ini tidak menyediakan settings."
+                        },
+                    hasSettings = info.hasSettings,
+                )
+            } catch (t: Throwable) {
+                settingsDialog = SettingsDialogState(
+                    title = title,
+                    message = friendlyError(t),
+                    hasSettings = extension.settings.hasSettings,
+                )
+            }
+        }
+    }
+
     fun addExtensions(files: List<File>, thenCatalog: Boolean = true) {
         if (files.isEmpty()) return
         scope.launch {
-            busyLabel = "Memuat ekstensi..."
+            busyLabel = "Memuat ekstensi di proses sandbox..."
             error = null
-            var lastProvider: MainAPI? = null
+            var lastProvider: SandboxProvider? = null
             val failures = mutableListOf<String>()
             for (file in files) {
                 try {
+                    // 18+ is off entirely on desktop: refuse a bundle whose
+                    // manifest declares NSFW before any code runs, and
+                    // delete our stored copy of one installed earlier.
+                    if (withContext(Dispatchers.IO) { bundleIsAdult(file) }) {
+                        withContext(Dispatchers.IO) { store.forgetIfStored(file) }
+                        failures += "${file.name}: $ADULT_EXTENSION_MESSAGE"
+                        continue
+                    }
                     val remembered = withContext(Dispatchers.IO) { store.remember(file) }
-                    val loaded = withTimeout(120_000) { loader.load(remembered) }
+                    val loaded = withTimeout(150_000) { loader.load(remembered) }
+                    // Manual .cs3 files usually carry no tvTypes in their
+                    // manifest, so also check what the loaded providers
+                    // declare; an NSFW provider is unloaded and deleted.
+                    if (loaded.providers.any { it.isAdult }) {
+                        withContext(Dispatchers.IO) { loader.unload(remembered) }
+                        withContext(Dispatchers.IO) { store.forget(remembered) }
+                        failures += "${file.name}: $ADULT_EXTENSION_MESSAGE"
+                        continue
+                    }
+                    applyStoredClearance(loaded)
                     lastProvider = loaded.providers.firstOrNull() ?: lastProvider
                 } catch (t: Throwable) {
                     failures += "${file.name}: ${friendlyError(t)}"
@@ -342,8 +460,75 @@ private fun DesktopApp(
             refreshProviders(lastProvider)
             busyLabel = null
             if (failures.isNotEmpty()) error = failures.joinToString("\n")
+            if (showExtensionSettings && settingsDialog?.busy == true) {
+                val first = loadedExtensions.firstOrNull()
+                if (first == null) {
+                    settingsDialog = SettingsDialogState(
+                        title = "Belum ada ekstensi termuat",
+                        message = "Pasang atau tambahkan ekstensi dulu, lalu buka Settings-nya " +
+                            "dari daftar ekstensi terpasang.",
+                        hasSettings = false,
+                    )
+                } else {
+                    openExtensionSettings(first)
+                }
+            }
             val api = selected
-            if (thenCatalog && api != null) loadCatalog(api) else loading = false
+            if (thenCatalog && api != null) {
+                // Preserve Extensions/Downloads startup screens (screenshot fix).
+                loadCatalog(api, navigateToHome = screen == Screen.Home)
+            } else {
+                loading = false
+            }
+        }
+    }
+
+    fun solveCloudflare(url: String) {
+        val current = cloudflareDialog ?: CloudflareDialogState(url, "")
+        cloudflareDialog = current.copy(
+            initialUrl = url,
+            status = "Membuka Microsoft Edge... selesaikan challenge di jendela browser.",
+            busy = true,
+        )
+        scope.launch {
+            val result = clearanceService.requestClearance(url)
+            result.fold(
+                onSuccess = { clearance ->
+                    runCatching {
+                        loader.setCloudflareClearance(
+                            clearance.host,
+                            clearance.cookieHeader,
+                            clearance.userAgent,
+                        )
+                    }
+                    cloudflareDialog = CloudflareDialogState(
+                        initialUrl = url,
+                        status = "Clearance untuk ${clearance.host} tertangkap dan diteruskan " +
+                            "ke semua ekstensi. Memuat ulang katalog...",
+                    )
+                    selected?.let { loadCatalog(it, navigateToHome = screen == Screen.Home) }
+                },
+                onFailure = { failure ->
+                    cloudflareDialog = CloudflareDialogState(
+                        initialUrl = url,
+                        status = "Gagal: ${friendlyError(failure)}",
+                    )
+                },
+            )
+        }
+    }
+
+    fun enqueueDownload(title: String, url: String, headers: Map<String, String>, subtitles: List<Pair<String, String>>) {
+        try {
+            downloadManager.enqueue(title, url, headers, subtitles)
+            error = null
+            busyLabel = "Unduhan ditambahkan: $title"
+            scope.launch {
+                delay(2_500)
+                if (busyLabel?.startsWith("Unduhan ditambahkan") == true) busyLabel = null
+            }
+        } catch (t: Throwable) {
+            error = friendlyError(t)
         }
     }
 
@@ -352,7 +537,6 @@ private fun DesktopApp(
             repositoryBusy = true
             try {
                 val repositories = withContext(Dispatchers.IO) { repositoryStore.repositories() }
-                // Show cache instantly, then replace with fresh lists.
                 snapshots = repositories.map { repository ->
                     snapshots.firstOrNull { it.repository.url == repository.url }
                         ?: withContext(Dispatchers.IO) { repositoryStore.cachedSnapshot(repository) }
@@ -368,6 +552,7 @@ private fun DesktopApp(
                         (cached ?: RepoSnapshot(repository)).copy(error = friendlyError(t))
                     }
                 }
+                purgeAdultExtensions(snapshots)
             } finally {
                 repositoryBusy = false
             }
@@ -379,13 +564,13 @@ private fun DesktopApp(
             repositoryBusy = true
             error = null
             try {
-                // Fetch first; only a link that parses as a repository is saved.
                 val candidate = ExtensionRepository.fromUrl(url)
                 val snapshot = withContext(Dispatchers.IO) {
                     repositoryClient.fetchRepository(candidate)
                 }
                 withContext(Dispatchers.IO) { repositoryStore.add(url) }
                 snapshots = snapshots.filterNot { it.repository.url == candidate.url } + snapshot
+                purgeAdultExtensions(snapshots)
             } catch (t: Throwable) {
                 error = friendlyError(t)
             } finally {
@@ -402,6 +587,10 @@ private fun DesktopApp(
     }
 
     fun installExtension(entry: RepoEntry) {
+        if (entry.extension.isAdult) {
+            error = ADULT_EXTENSION_MESSAGE
+            return
+        }
         scope.launch {
             repositoryBusy = true
             busyLabel = "Memasang ${entry.extension.name}..."
@@ -412,14 +601,14 @@ private fun DesktopApp(
                     repositoryClient.install(entry.repository, entry.extension)
                 }
                 installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
-                // Update path: drop the old bundle from the runtime first.
                 if (previous != null && previous.fileName != record.fileName) {
-                    loader.unload(store.fileByName(previous.fileName))
+                    withContext(Dispatchers.IO) { loader.unload(store.fileByName(previous.fileName)) }
                     withContext(Dispatchers.IO) { store.forget(store.fileByName(previous.fileName)) }
                 }
                 val file = store.fileByName(record.fileName)
-                loader.unload(file)
-                val loaded = withTimeout(120_000) { loader.load(file) }
+                withContext(Dispatchers.IO) { loader.unload(file) }
+                val loaded = withTimeout(150_000) { loader.load(file) }
+                applyStoredClearance(loaded)
                 refreshProviders(loaded.providers.firstOrNull())
             } catch (t: Throwable) {
                 error = friendlyError(t)
@@ -437,7 +626,7 @@ private fun DesktopApp(
             error = null
             try {
                 val file = store.fileByName(record.fileName)
-                loader.unload(file)
+                withContext(Dispatchers.IO) { loader.unload(file) }
                 withContext(Dispatchers.IO) {
                     store.forget(file)
                     repositoryStore.removeInstalled(record.repositoryUrl, record.internalName)
@@ -463,140 +652,225 @@ private fun DesktopApp(
 
     LaunchedEffect(Unit) {
         installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
-        if (showExtensions) screen = Screen.Extensions
+        // Purge pre-policy 18+ installs from cache before anything loads;
+        // the refresh below repeats it against the live listings.
+        val cachedSnapshots = withContext(Dispatchers.IO) {
+            repositoryStore.repositories().mapNotNull { repositoryStore.cachedSnapshot(it) }
+        }
+        if (cachedSnapshots.isNotEmpty()) {
+            snapshots = cachedSnapshots
+            purgeAdultExtensions(cachedSnapshots)
+        }
         startupRepository?.let { addRepository(it) }
         refreshRepositories()
         val remembered = withContext(Dispatchers.IO) { store.remembered() }
         val initial = (remembered + startupFiles).distinctBy { it.absolutePath }
         if (initial.isEmpty()) {
             loading = false
+            if (showExtensionSettings) {
+                settingsDialog = SettingsDialogState(
+                    title = "Belum ada ekstensi termuat",
+                    message = "Pasang atau tambahkan ekstensi dulu, lalu buka Settings-nya " +
+                        "dari daftar ekstensi terpasang.",
+                    hasSettings = false,
+                )
+            }
         } else {
             addExtensions(initial)
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
-        // Compact header: brand, source chips, search, add extension.
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Label("MoviRo", size = 26, bold = true)
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Accent))
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    DisposableEffect(Unit) {
+        onDispose {
+            downloadManager.close()
+            Thread { loader.close() }.apply { isDaemon = true }.start()
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(providers) { api ->
-                    SourceChip(api.name, selected === api) {
-                        selected = api
-                        loadCatalog(api)
-                    }
-                }
-            }
-            Box(
-                modifier = Modifier.width(280.dp).clip(RoundedCornerShape(999.dp))
-                    .background(Surface).border(1.dp, SurfaceHigh, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                if (query.isEmpty()) Label("Cari judul...", size = 13, color = TextMuted)
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = TextMain, fontSize = 13.sp),
-                    cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            PillButton("Cari", enabled = selected != null && query.isNotBlank() && busyLabel == null) {
-                val api = selected ?: return@PillButton
-                val text = query.trim()
-                scope.launch {
-                    loading = true
-                    error = null
-                    screen = Screen.Search(text)
-                    try {
-                        searchResults = withTimeout(90_000) {
-                            withContext(Dispatchers.IO) { loader.search(api, text) }
+                Label("MoviRo", size = 26, bold = true)
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Accent))
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(providers) { api ->
+                        SourceChip(api.name, selected?.extensionId == api.extensionId && selected?.name == api.name) {
+                            selected = api
+                            loadCatalog(api)
                         }
-                    } catch (t: NotImplementedError) {
-                        searchResults = emptyList()
-                        error = "Source ${api.name} tidak mendukung pencarian."
-                    } catch (t: Throwable) {
-                        searchResults = emptyList()
-                        error = friendlyError(t)
-                    } finally {
-                        loading = false
+                    }
+                }
+                Box(
+                    modifier = Modifier.width(240.dp).clip(RoundedCornerShape(999.dp))
+                        .background(Surface).border(1.dp, SurfaceHigh, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    if (query.isEmpty()) Label("Cari judul...", size = 13, color = TextMuted)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = TextMain, fontSize = 13.sp),
+                        cursorBrush = SolidColor(Accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                PillButton("Cari", enabled = selected != null && query.isNotBlank() && busyLabel == null) {
+                    val api = selected ?: return@PillButton
+                    val text = query.trim()
+                    scope.launch {
+                        loading = true
+                        error = null
+                        screen = Screen.Search(text)
+                        try {
+                            if (!api.hasSearch) {
+                                searchResults = emptyList()
+                                error = "Source ${api.name} tidak mendukung pencarian."
+                            } else {
+                                searchResults = withTimeout(90_000) { loader.search(api, text) }
+                            }
+                        } catch (t: Throwable) {
+                            searchResults = emptyList()
+                            error = if (t.message?.contains("NotImplemented") == true) {
+                                "Source ${api.name} tidak mendukung pencarian."
+                            } else {
+                                friendlyError(t)
+                            }
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
+                PillButton("Unduhan", enabled = busyLabel == null) {
+                    screen = Screen.Downloads
+                }
+                PillButton("Ekstensi", enabled = busyLabel == null, primary = true) {
+                    screen = Screen.Extensions
+                }
+            }
+
+            busyLabel?.let { Label(it, size = 13, color = Accent, modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)) }
+            error?.let { message ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(ErrorRed.copy(alpha = 0.14f))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Label(message, size = 13, color = ErrorRed, modifier = Modifier.weight(1f))
+                    selected?.let { api ->
+                        PillButton("Selesaikan Cloudflare") {
+                            cloudflareDialog = CloudflareDialogState(
+                                initialUrl = api.mainUrl,
+                                status = clearanceService.isWebView2Available().reason,
+                            )
+                        }
                     }
                 }
             }
-            PillButton("Ekstensi", enabled = busyLabel == null, primary = true) {
-                screen = Screen.Extensions
-            }
-        }
 
-        busyLabel?.let { Label(it, size = 13, color = Accent, modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)) }
-        error?.let {
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(ErrorRed.copy(alpha = 0.14f))
-                    .padding(12.dp),
-            ) {
-                Label(it, size = 13, color = ErrorRed)
-            }
-        }
-
-        Box(Modifier.fillMaxSize()) {
-            when {
-                loading && screen !is Screen.Player && screen !is Screen.Extensions -> SkeletonHome()
-                screen is Screen.Extensions -> ExtensionsContent(
-                    snapshots = snapshots,
-                    installed = installedRecords,
-                    busy = repositoryBusy,
-                    onBack = { screen = Screen.Home },
-                    onAddRepository = ::addRepository,
-                    onRemoveRepository = ::removeRepository,
-                    onRefresh = ::refreshRepositories,
-                    onInstall = ::installExtension,
-                    onUninstall = ::uninstallExtension,
-                    onAddFiles = ::pickExtensionFiles,
-                )
-                providers.isEmpty() -> EmptyExtensions(
-                    onFiles = { files -> addExtensions(files) },
-                    onOpenExtensions = { screen = Screen.Extensions },
-                )
-                else -> when (val current = screen) {
-                    Screen.Extensions -> Unit
-                    Screen.Home -> HomeContent(
-                        api = selected,
-                        shelves = shelves,
-                        onOpen = { screen = Screen.Detail(it) },
-                        onRetry = { selected?.let(::loadCatalog) },
-                    )
-                    is Screen.Search -> SearchContent(
-                        api = selected,
-                        query = current.query,
-                        results = searchResults,
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    loading && screen !is Screen.Player &&
+                        screen !is Screen.Extensions && screen !is Screen.Downloads -> SkeletonHome()
+                    screen is Screen.Extensions -> ExtensionsContent(
+                        snapshots = snapshots,
+                        installed = installedRecords,
+                        loadedExtensions = loadedExtensions,
+                        busy = repositoryBusy,
                         onBack = { screen = Screen.Home },
-                        onOpen = { screen = Screen.Detail(it) },
+                        onAddRepository = ::addRepository,
+                        onRemoveRepository = ::removeRepository,
+                        onRefresh = ::refreshRepositories,
+                        onInstall = ::installExtension,
+                        onUninstall = ::uninstallExtension,
+                        onAddFiles = ::pickExtensionFiles,
+                        onOpenSettings = ::openExtensionSettings,
+                        onOpenCloudflare = {
+                            cloudflareDialog = CloudflareDialogState(
+                                initialUrl = selected?.mainUrl.orEmpty(),
+                                status = clearanceService.isWebView2Available().reason,
+                            )
+                        },
                     )
-                    is Screen.Detail -> DetailContent(
-                        loader = loader,
-                        api = selected,
-                        item = current.item,
+                    screen is Screen.Downloads -> DownloadsContent(
+                        downloads = downloads,
                         onBack = { screen = Screen.Home },
-                        onOpenRelated = { screen = Screen.Detail(it) },
-                        onPlay = { screen = Screen.Player(it) },
+                        onPause = downloadManager::pause,
+                        onResume = downloadManager::resume,
+                        onCancel = downloadManager::cancel,
+                        onDelete = downloadManager::delete,
+                        onPlay = { item ->
+                            val file = File(item.filePath)
+                            screen = Screen.Player(
+                                PlaybackRequest(
+                                    title = item.title,
+                                    url = file.toURI().toString(),
+                                    subtitles = item.subtitles.mapNotNull { subtitle ->
+                                        subtitle.filePath?.let { path ->
+                                            subtitle.lang to File(path).toURI().toString()
+                                        }
+                                    },
+                                ),
+                            )
+                        },
                     )
-                    is Screen.Player -> PlayerContent(
-                        request = current.request,
-                        onBack = { screen = Screen.Home },
-                        onToggleFullscreen = onToggleFullscreen,
+                    providers.isEmpty() -> EmptyExtensions(
+                        onFiles = { files -> addExtensions(files) },
+                        onOpenExtensions = { screen = Screen.Extensions },
                     )
+                    else -> when (val current = screen) {
+                        Screen.Extensions, Screen.Downloads -> Unit
+                        Screen.Home -> HomeContent(
+                            api = selected,
+                            shelves = shelves,
+                            onOpen = { screen = Screen.Detail(it) },
+                            onRetry = { selected?.let { loadCatalog(it) } },
+                        )
+                        is Screen.Search -> SearchContent(
+                            api = selected,
+                            query = current.query,
+                            results = searchResults,
+                            onBack = { screen = Screen.Home },
+                            onOpen = { screen = Screen.Detail(it) },
+                        )
+                        is Screen.Detail -> DetailContent(
+                            loader = loader,
+                            api = selected,
+                            item = current.item,
+                            onBack = { screen = Screen.Home },
+                            onOpenRelated = { screen = Screen.Detail(it) },
+                            onPlay = { screen = Screen.Player(it) },
+                            onDownload = ::enqueueDownload,
+                        )
+                        is Screen.Player -> PlayerContent(
+                            request = current.request,
+                            onBack = { screen = Screen.Home },
+                            onToggleFullscreen = onToggleFullscreen,
+                            onDownload = ::enqueueDownload,
+                        )
+                    }
                 }
             }
+        }
+
+        settingsDialog?.let { state ->
+            SettingsDialog(state = state, onClose = { settingsDialog = null })
+        }
+        cloudflareDialog?.let { state ->
+            CloudflareDialog(
+                state = state,
+                onSolve = ::solveCloudflare,
+                onClose = { if (!state.busy) cloudflareDialog = null },
+            )
         }
     }
 }
@@ -628,9 +902,9 @@ private fun EmptyExtensions(onFiles: (List<File>) -> Unit, onOpenExtensions: () 
 
 @Composable
 private fun HomeContent(
-    api: MainAPI?,
-    shelves: List<HomePageList>,
-    onOpen: (SearchResponse) -> Unit,
+    api: SandboxProvider?,
+    shelves: List<SandboxShelf>,
+    onOpen: (SandboxItem) -> Unit,
     onRetry: () -> Unit,
 ) {
     if (shelves.isEmpty()) {
@@ -644,7 +918,7 @@ private fun HomeContent(
         }
         return
     }
-    val hero = shelves.firstOrNull()?.list?.firstOrNull()
+    val hero = shelves.firstOrNull()?.items?.firstOrNull()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 36.dp),
@@ -656,7 +930,7 @@ private fun HomeContent(
                     Modifier.fillMaxWidth().padding(horizontal = 28.dp).height(320.dp)
                         .clip(RoundedCornerShape(24.dp)),
                 ) {
-                    PosterImage(hero.posterUrl, posterHeaders(api, hero.posterHeaders.orEmpty()), Modifier.fillMaxSize())
+                    PosterImage(hero.posterUrl, posterHeaders(api, hero.posterHeaders), Modifier.fillMaxSize())
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.horizontalGradient(
@@ -669,7 +943,7 @@ private fun HomeContent(
                     ) {
                         Label(api?.name ?: "MoviRo", size = 12, color = Accent, bold = true)
                         Label(hero.name, size = 38, bold = true, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
-                        val meta = listOfNotNull(hero.yearLabel(), hero.score?.let { "★ $it" }, hero.quality?.name)
+                        val meta = listOfNotNull(hero.year?.toString(), hero.score?.let { "★ $it" }, hero.quality)
                             .joinToString(" · ")
                         if (meta.isNotBlank()) Label(meta, size = 13, color = Gold, modifier = Modifier.padding(top = 8.dp))
                         Spacer(Modifier.height(18.dp))
@@ -691,7 +965,7 @@ private fun HomeContent(
                     contentPadding = PaddingValues(horizontal = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(shelf.list) { item ->
+                    items(shelf.items) { item ->
                         PosterCard(item, api) { onOpen(item) }
                     }
                 }
@@ -702,11 +976,11 @@ private fun HomeContent(
 
 @Composable
 private fun SearchContent(
-    api: MainAPI?,
+    api: SandboxProvider?,
     query: String,
-    results: List<SearchResponse>,
+    results: List<SandboxItem>,
     onBack: () -> Unit,
-    onOpen: (SearchResponse) -> Unit,
+    onOpen: (SandboxItem) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -730,51 +1004,25 @@ private fun SearchContent(
     }
 }
 
-private data class EpisodeChoice(
-    val label: String,
-    val data: String,
-    val episode: Episode?,
-)
-
-private fun LoadResponse.episodeChoices(): List<EpisodeChoice> = when (this) {
-    is TvSeriesLoadResponse -> episodes.orEmpty().map { episode ->
-        EpisodeChoice(episodeLabel(episode), episode.data, episode)
-    }
-    is AnimeLoadResponse -> episodes.orEmpty().flatMap { (dub, episodes) ->
-        episodes.orEmpty().map { episode ->
-            EpisodeChoice("${dub.name} · ${episodeLabel(episode)}", episode.data, episode)
-        }
-    }
-    else -> emptyList()
-}
-
-private fun episodeLabel(episode: Episode): String {
-    val season = episode.season?.takeIf { it >= 0 }
-    val number = episode.episode?.toString() ?: "?"
-    val base = if (season != null) "S$season E$number" else "E$number"
-    return listOf(base, episode.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
-}
-
-private fun LoadResponse.playableData(): String? = when (this) {
-    is MovieLoadResponse -> dataUrl
-    is LiveStreamLoadResponse -> dataUrl
-    else -> episodeChoices().firstOrNull()?.data
-}?.takeIf { it.isNotBlank() }
+private fun SandboxDetail.playableData(): String? =
+    dataUrl?.takeIf { it.isNotBlank() }
+        ?: episodes.firstOrNull { it.data.isNotBlank() }?.data
 
 @Composable
 private fun DetailContent(
-    loader: DesktopPluginLoader,
-    api: MainAPI?,
-    item: SearchResponse,
+    loader: SandboxedPluginLoader,
+    api: SandboxProvider?,
+    item: SandboxItem,
     onBack: () -> Unit,
-    onOpenRelated: (SearchResponse) -> Unit,
+    onOpenRelated: (SandboxItem) -> Unit,
     onPlay: (PlaybackRequest) -> Unit,
+    onDownload: (String, String, Map<String, String>, List<Pair<String, String>>) -> Unit,
 ) {
-    var detail by remember(item.url) { mutableStateOf<LoadResponse?>(null) }
+    var detail by remember(item.url) { mutableStateOf<SandboxDetail?>(null) }
     var loading by remember(item.url) { mutableStateOf(true) }
     var error by remember(item.url) { mutableStateOf<String?>(null) }
     var selectedData by remember(item.url) { mutableStateOf<String?>(null) }
-    var links by remember(item.url) { mutableStateOf<DesktopLinks?>(null) }
+    var links by remember(item.url) { mutableStateOf<SandboxLinks?>(null) }
     var resolving by remember(item.url) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -787,7 +1035,7 @@ private fun DetailContent(
         loading = true
         error = null
         try {
-            detail = withTimeout(90_000) { withContext(Dispatchers.IO) { loader.loadDetail(api, item.url) } }
+            detail = withTimeout(90_000) { loader.loadDetail(api, item.url) }
             selectedData = detail?.playableData()
         } catch (t: Throwable) {
             error = friendlyError(t)
@@ -796,17 +1044,15 @@ private fun DetailContent(
         }
     }
 
-    fun resolveAndPlay(data: String?) {
+    fun resolveLinks(data: String?, action: (SandboxLink, SandboxLinks) -> Unit) {
         if (api == null || data.isNullOrBlank()) return
         scope.launch {
             resolving = true
             error = null
             try {
-                val resolved = withTimeout(120_000) {
-                    withContext(Dispatchers.IO) { loader.loadLinks(api, data) }
-                }
+                val resolved = withTimeout(120_000) { loader.loadLinks(api, data) }
                 links = resolved
-                val playable = resolved.links.filterNot { it is DrmExtractorLink }
+                val playable = resolved.links.filterNot { it.isDrm }
                 val first = playable.firstOrNull()
                 if (first == null) {
                     error = if (resolved.links.isNotEmpty()) {
@@ -815,7 +1061,7 @@ private fun DetailContent(
                         "Tidak ada link streaming dari source ini."
                     }
                 } else {
-                    onPlay(first.toPlaybackRequest(detail?.name ?: item.name, resolved))
+                    action(first, resolved)
                 }
             } catch (t: Throwable) {
                 error = friendlyError(t)
@@ -824,6 +1070,21 @@ private fun DetailContent(
             }
         }
     }
+
+    fun resolveAndPlay(data: String?) =
+        resolveLinks(data) { first, resolved ->
+            onPlay(first.toPlaybackRequest(detail?.name ?: item.name, resolved))
+        }
+
+    fun resolveAndDownload(data: String?) =
+        resolveLinks(data) { first, resolved ->
+            onDownload(
+                detail?.name ?: item.name,
+                first.url,
+                first.headers,
+                resolved.subtitles.map { (it.lang.ifBlank { "Subtitle" }) to it.url },
+            )
+        }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -856,7 +1117,7 @@ private fun DetailContent(
             ) {
                 PosterImage(
                     response.backgroundPosterUrl ?: response.posterUrl ?: item.posterUrl,
-                    posterHeaders(api, response.posterHeaders.orEmpty()),
+                    posterHeaders(api, response.posterHeaders),
                     Modifier.fillMaxSize(),
                 )
                 Box(
@@ -872,7 +1133,7 @@ private fun DetailContent(
                 Box(Modifier.width(180.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp))) {
                     PosterImage(
                         response.posterUrl ?: item.posterUrl,
-                        posterHeaders(api, response.posterHeaders.orEmpty()),
+                        posterHeaders(api, response.posterHeaders),
                         Modifier.fillMaxSize(),
                     )
                 }
@@ -882,21 +1143,21 @@ private fun DetailContent(
                         response.year?.toString(),
                         response.score?.let { "★ $it" },
                         response.duration?.let { "$it mnt" },
-                        response.type.name,
+                        response.type,
                     ).joinToString(" · ")
                     if (meta.isNotBlank()) Label(meta, size = 13, color = Gold, modifier = Modifier.padding(top = 10.dp))
-                    if (!response.tags.isNullOrEmpty()) {
+                    if (response.tags.isNotEmpty()) {
                         LazyRow(
                             modifier = Modifier.padding(top = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(response.tags.orEmpty()) { tag -> SourceChip(tag, selected = false) {} }
+                            items(response.tags) { tag -> SourceChip(tag, selected = false) {} }
                         }
                     }
                     if (!response.plot.isNullOrBlank()) {
                         Label(response.plot.orEmpty(), size = 14, color = TextMuted, modifier = Modifier.padding(top = 16.dp))
                     }
-                    val cast = response.actors.orEmpty().mapNotNull { it.actor?.name }.filter { it.isNotBlank() }
+                    val cast = response.cast.filter { it.isNotBlank() }
                     if (cast.isNotEmpty()) {
                         Label("Pemeran: ${cast.take(8).joinToString(", ")}", size = 12, color = TextMuted, modifier = Modifier.padding(top = 12.dp))
                     }
@@ -907,12 +1168,16 @@ private fun DetailContent(
                             enabled = !resolving && !selectedData.isNullOrBlank(),
                             primary = true,
                         ) { resolveAndPlay(selectedData) }
+                        PillButton(
+                            "⬇ Unduh",
+                            enabled = !resolving && !selectedData.isNullOrBlank(),
+                        ) { resolveAndDownload(selectedData) }
                         if (selectedData.isNullOrBlank()) {
                             Label("Pilih episode dulu atau source tidak memberi data putar.", size = 12, color = TextMuted)
                         }
                     }
                     links?.let { resolved ->
-                        val playable = resolved.links.filterNot { it is DrmExtractorLink }
+                        val playable = resolved.links.filterNot { it.isDrm }
                         if (playable.size > 1) {
                             Label("Pilih server/kualitas:", size = 13, bold = true, modifier = Modifier.padding(top = 18.dp))
                             LazyRow(
@@ -925,12 +1190,30 @@ private fun DetailContent(
                                     }
                                 }
                             }
+                            Label("Unduh dari server/kualitas:", size = 13, bold = true, modifier = Modifier.padding(top = 14.dp))
+                            LazyRow(
+                                modifier = Modifier.padding(top = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(playable) { link ->
+                                    SourceChip("⬇ " + linkLabel(link), selected = false) {
+                                        onDownload(
+                                            response.name,
+                                            link.url,
+                                            link.headers,
+                                            resolved.subtitles.map {
+                                                (it.lang.ifBlank { "Subtitle" }) to it.url
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            val episodes = response.episodeChoices().filter { it.data.isNotBlank() }
+            val episodes = response.episodes.filter { it.data.isNotBlank() }
             if (episodes.isNotEmpty()) {
                 Spacer(Modifier.height(28.dp))
                 Label("Episode", size = 20, bold = true)
@@ -941,7 +1224,7 @@ private fun DetailContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         row.forEach { choice ->
-                            val number = choice.episode?.episode?.toString() ?: "•"
+                            val number = choice.episode?.toString() ?: "•"
                             Box(
                                 modifier = Modifier.weight(1f).height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
@@ -965,7 +1248,7 @@ private fun DetailContent(
                 }
             }
 
-            val related = response.recommendations.orEmpty().filter { it.url.isNotBlank() }
+            val related = response.recommendations.filter { it.url.isNotBlank() }
             if (related.isNotEmpty()) {
                 Spacer(Modifier.height(30.dp))
                 Label("Judul serupa", size = 20, bold = true)
@@ -981,18 +1264,18 @@ private fun DetailContent(
     }
 }
 
-private fun linkLabel(link: ExtractorLink): String =
+private fun linkLabel(link: SandboxLink): String =
     listOf(link.source, link.name, if (link.quality > 0) "${link.quality}p" else "")
         .filter { it.isNotBlank() }
         .distinct()
         .joinToString(" · ")
         .ifBlank { linkHost(link.url) }
 
-private fun ExtractorLink.toPlaybackRequest(title: String, resolved: DesktopLinks): PlaybackRequest =
+private fun SandboxLink.toPlaybackRequest(title: String, resolved: SandboxLinks): PlaybackRequest =
     PlaybackRequest(
         title = title,
         url = url,
-        headers = getAllHeaders().filterValues { it.isNotBlank() },
+        headers = headers.filterValues { it.isNotBlank() },
         subtitles = resolved.subtitles.map { subtitle ->
             (subtitle.lang.ifBlank { "Subtitle" }) to subtitle.url
         },
@@ -1036,6 +1319,7 @@ private fun PlayerContent(
     request: PlaybackRequest,
     onBack: () -> Unit,
     onToggleFullscreen: () -> Unit,
+    onDownload: (String, String, Map<String, String>, List<Pair<String, String>>) -> Unit,
 ) {
     val canvas = remember { Canvas() }
     var player by remember { mutableStateOf<MpvPlayer?>(null) }
@@ -1089,6 +1373,11 @@ private fun PlayerContent(
             PillButton("← Kembali", onClick = onBack)
             Label(request.title, size = 18, bold = true, maxLines = 1, modifier = Modifier.weight(1f))
             Label(linkHost(request.url), size = 12, color = TextMuted)
+            if (request.url.startsWith("http://") || request.url.startsWith("https://")) {
+                PillButton("⬇ Unduh") {
+                    onDownload(request.title, request.url, request.headers, request.subtitles)
+                }
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             SwingPanel(
@@ -1161,6 +1450,9 @@ fun main(args: Array<String>) {
                 startupFiles = guiArgs.cs3Files,
                 showExtensions = guiArgs.showExtensions,
                 startupRepository = guiArgs.repositoryUrl,
+                showDownloads = guiArgs.showDownloads,
+                showExtensionSettings = guiArgs.showExtensionSettings,
+                showCloudflare = guiArgs.showCloudflare,
                 onToggleFullscreen = {
                     windowState.placement =
                         if (windowState.placement == WindowPlacement.Fullscreen) {

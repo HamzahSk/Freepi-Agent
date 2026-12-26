@@ -130,10 +130,92 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
    mengambil repository bawaan, memasang ekstensi terkecil yang cocok
    lewat jalur repository, memuatnya, dan mensyaratkan katalog tidak
    kosong; screenshot kedua menunjukkan layar Ekstensi berisi daftar.
+   **Ekstensi 18+ dimatikan total khusus desktop Windows** (tidak ada
+   toggle; Android tidak berubah): definisinya sama dengan Android,
+   yaitu `tvTypes` berisi `NSFW`. Ekstensi 18+ disaring dari daftar
+   repository saat fetch maupun dari cache lama, jadi tidak tampil di
+   daftar/pencarian dan tidak ikut hitungan jumlah; jalur Pasang
+   menolaknya walau dipanggil langsung; salinan yang terpasang sebelum
+   kebijakan ini dilepas dari runtime, file-nya dihapus, dan catatan
+   terpasangnya dibersihkan saat start (dari cache) dan setiap refresh
+   repository. File `.cs3` manual yang manifest-nya menyatakan
+   `tvTypes: ["NSFW"]` ditolak sebelum kodenya jalan; karena kebanyakan
+   bundle tidak membawa `tvTypes` di manifest (field itu ada di listing
+   repository), provider yang setelah termuat menyatakan tipe `NSFW`
+   juga langsung dilepas dan file tersimpannya dihapus — batasannya,
+   kode ekstensi manual seperti itu sempat berjalan sekali di worker
+   sandbox-nya sebelum terdeteksi. Smoke repository mencetak jumlah
+   tersaring (`adultFiltered`) dan membuktikan install 18+ ditolak.
    Batasan fase 4: belum ada settings ekstensi, resources ekstensi,
    Cloudflare WebView clearance, favorit/progres/unduhan desktop, atau
    isolasi proses/sandbox (ekstensi tetap kode tepercaya seperti di
    Android).
+
+5. **Sandbox proses, settings, unduhan, Cloudflare** (fase ini): semua
+   sisa fase sebelumnya diselesaikan.
+   - **Isolasi proses ekstensi**: tiap `.cs3` berjalan di worker JVM
+     terpisah (satu proses per ekstensi) yang di-spawn dari runtime Java
+     aplikasi sendiri; host hanya bertukar DTO lewat IPC JSON
+     stdin/stdout untuk muat, katalog, cari, detail, link, settings, dan
+     clearance. Worker dibatasi heap 256 MB + metaspace 128 MB, timeout
+     request membunuh worker (restart hanya pada muat berikutnya),
+     environment dibersihkan, working directory/`user.home`/tmp diarahkan
+     ke folder per ekstensi `~/.moviro-desktop/sandbox/<sha256-.cs3>/`
+     (prefs/files/cache/jar konversi di dalamnya, awet antar-restart),
+     dan di Windows Job Object diterapkan bila bisa (kill-on-close,
+     batas jumlah proses dan memori; statusnya dilaporkan di log/UI).
+     **Batasan jujur**: ini containment crash/resource, bukan sandbox
+     keamanan — worker memakai token pengguna yang sama, jadi tetap bisa
+     membaca file pengguna dan memakai jaringan seperti host. Ekstensi
+     tetap harus dari sumber tepercaya, sama seperti di Android.
+     API di luar jalur UI (mis. subtitle provider online, resources
+     ekstensi) belum lewat IPC.
+   - **Settings ekstensi**: tombol Settings per ekstensi terpasang
+     menjalankan callback `openSettings` (permukaan yang sama dengan
+     Android) di dalam worker dan menampilkan hasilnya. Dialog settings
+     Android (fragment/preference screen AndroidX) tidak bisa dirender
+     di desktop; bila callback mencoba membuka UI Android atau ekstensi
+     tidak menyediakan settings, itu dikatakan apa adanya. Nilai yang
+     disimpan ekstensi lewat SharedPreferences awet per ekstensi di
+     folder sandbox-nya.
+   - **Unduhan**: tombol Unduh di detail (link pertama atau per
+     server/kualitas) dan di player; layar Unduhan berisi antrean awet
+     antar-start dengan progres, jeda/lanjut/batal/hapus, dan putar
+     hasil unduhan. File langsung (MP4 dll.) dilanjutkan dengan HTTP
+     Range bila server mendukung; HLS memilih varian bandwidth tertinggi,
+     mengunduh segmen berurutan (termasuk dekripsi AES-128 dan byte-range
+     bila ada), lalu menggabungkannya menjadi file `.ts` — bukan MP4,
+     dan playlist live tanpa `#EXT-X-ENDLIST` ditolak jujur. Header/
+     referer/user-agent link diteruskan; subtitle yang menyertai link
+     ikut diunduh. Header unduhan tersimpan bersama antrean agar bisa
+     dilanjutkan (token bisa kedaluwarsa; mengantre ulang URL yang sama
+     memperbarui header-nya).
+   - **Cloudflare**: `CloudflareKiller` tidak lagi pass-through. Tombol
+     "Selesaikan Cloudflare" (layar Ekstensi dan banner error) membuka
+     jendela Microsoft Edge — mesin Chromium yang sama dengan runtime
+     WebView2 — dengan profil khusus MoviRo; pengguna menyelesaikan
+     challenge manual, lalu cookie `cf_clearance` + user-agent persis
+     ditangkap lewat DevTools Protocol, tersimpan per host, dan
+     diteruskan ke semua worker ekstensi (dan worker yang dimuat
+     kemudian). Cookie terikat user-agent + IP, jadi keduanya selalu
+     dipakai bersama; clearance kedaluwarsa dibuang. Ini bukan WebView2
+     COM ter-embed (loader DLL-nya tidak ada bawaan Windows dan binding
+     COM-nya rapuh); jendelanya top-level terpisah. Challenge tidak
+     diselesaikan otomatis/dipalsukan.
+   - **Bukti CI**: smoke `--smoke-test`/`--smoke-repository` kini lewat
+     worker sandbox dan mencetak PID worker vs host, isolation, dan
+     status settings; `--smoke-downloads` membuktikan unduhan MP4 + HLS
+     + jeda/lanjut/hapus melawan server HTTP lokal; `--smoke-cloudflare`
+     membuktikan Edge/CDP bisa inisialisasi, navigasi, dan membaca
+     cookie/user-agent (bukan membuktikan challenge asli lolos).
+     Screenshot CI: Beranda, Ekstensi, Unduhan, dialog Settings, dan
+     dialog Cloudflare (`desktop-screenshot.png`,
+     `extensions-screenshot.png`, `downloads-screenshot.png`,
+     `extension-settings-screenshot.png`, `cloudflare-screenshot.png`)
+     di artifact `smoke-log`. Layar awal dari argumen GUI kini
+     dipertahankan saat katalog termuat, jadi screenshot Ekstensi tidak
+     lagi tertimpa Beranda.
+
 
 ## Lisensi
 
