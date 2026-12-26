@@ -699,7 +699,7 @@ class SandboxedPluginLoader(
         /**
          * Worker classpath: host `java.class.path` first (dev/Gradle runs),
          * plus every jar beside this loader's code source (packaged
-         * jpackage layout: app/*.jar, where java.class.path is often empty
+         * jpackage layout: jars under app/, where java.class.path is often empty
          * or launcher-managed), plus the optional
          * `-Dmoviro.sandbox.classpath=<path-list>` escape hatch.
          * Non-existent entries are dropped; JVM wildcard entries are kept.
