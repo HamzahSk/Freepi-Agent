@@ -1,6 +1,8 @@
 package com.moviro.desktop
 
+import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.moviro.pluginruntime.DesktopPluginLoader
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -52,12 +54,64 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
                 println("SMOKE source name=${api.name} mainUrl=${api.mainUrl}")
             }
             val api = loaded.providers.first()
-            val sections = withTimeout(60_000) { loader.mainPageTitles(api) }
-            val itemCount = sections.sumOf { it.second.size }
-            println("SMOKE catalog sections=${sections.size} items=$itemCount")
-            sections.flatMap { (section, titles) -> titles.map { section to it } }
+            val shelves = withTimeout(60_000) { loader.mainPage(api) }
+            val itemCount = shelves.sumOf { it.list.size }
+            println("SMOKE catalog sections=${shelves.size} items=$itemCount")
+            shelves.flatMap { shelf -> shelf.list.map { shelf.name to it } }
                 .take(5)
-                .forEach { (section, title) -> println("SMOKE item [$section] $title") }
+                .forEach { (section, item) -> println("SMOKE item [$section] ${item.name}") }
+
+            // Detail + links + player proof. External links may be dead from
+            // the runner; that is reported honestly but does not fail the
+            // smoke. libmpv failing to initialize DOES fail it.
+            val firstItem = shelves.firstOrNull()?.list?.firstOrNull()
+            if (firstItem != null) {
+                try {
+                    val detail = withTimeout(90_000) { loader.loadDetail(api, firstItem.url) }
+                    println(
+                        "SMOKE detail name=${detail.name} type=${detail.type} " +
+                            "poster=${detail.posterUrl != null} plot=${!detail.plot.isNullOrBlank()}",
+                    )
+                    val data = when (detail) {
+                        is com.lagradost.cloudstream3.MovieLoadResponse -> detail.dataUrl
+                        is com.lagradost.cloudstream3.LiveStreamLoadResponse -> detail.dataUrl
+                        is com.lagradost.cloudstream3.TvSeriesLoadResponse ->
+                            detail.episodes.orEmpty().firstOrNull()?.data
+                        is com.lagradost.cloudstream3.AnimeLoadResponse ->
+                            detail.episodes.orEmpty().values.firstOrNull()
+                                ?.firstOrNull()?.data
+                        else -> null
+                    }
+                    if (data.isNullOrBlank()) {
+                        println("SMOKE links skipped: detail has no playable data")
+                    } else {
+                        val resolved = withTimeout(120_000) { loader.loadLinks(api, data) }
+                        val playable = resolved.links.filterNot { it is DrmExtractorLink }
+                        println(
+                            "SMOKE links total=${resolved.links.size} playable=${playable.size} " +
+                                "subtitles=${resolved.subtitles.size} " +
+                                "hosts=${playable.map { linkHost(it.url) }.distinct().joinToString(",")}",
+                        )
+                        val firstLink = playable.firstOrNull()
+                        if (firstLink != null) {
+                            smokePlayer(
+                                PlaybackRequest(
+                                    title = detail.name,
+                                    url = firstLink.url,
+                                    headers = firstLink.getAllHeaders()
+                                        .filterValues { it.isNotBlank() },
+                                    subtitles = resolved.subtitles.map {
+                                        (it.lang.ifBlank { "Subtitle" }) to it.url
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                } catch (t: Throwable) {
+                    if (t is MpvInitException) throw t
+                    println("SMOKE detail/links unavailable: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
 
             smoke.query?.let { query ->
                 try {
@@ -71,7 +125,7 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
                 }
             }
 
-            if (sections.isNotEmpty() && itemCount > 0) {
+            if (shelves.isNotEmpty() && itemCount > 0) {
                 println("SMOKE OK")
                 0
             } else {
@@ -95,4 +149,38 @@ fun smokeMain(args: Array<String>): Boolean {
         exitProcess(2)
     } ?: return false
     exitProcess(runSmokeTest(smoke))
+}
+
+
+/** Marker so libmpv initialization failure fails the smoke honestly. */
+class MpvInitException(cause: Throwable) : RuntimeException(cause.message, cause)
+
+/**
+ * Initializes libmpv headless and tries the first real stream link for a
+ * few seconds. A dead external link is reported, not fatal; libmpv itself
+ * failing to initialize is fatal.
+ */
+suspend fun smokePlayer(request: PlaybackRequest) {
+    val player = try {
+        MpvPlayer.create()
+    } catch (t: Throwable) {
+        throw MpvInitException(t)
+    }
+    player.use { mpv ->
+        println("SMOKE player libmpv initialized dll=${MpvPlayer.findDll()?.name}")
+        try {
+            mpv.load(request)
+            delay(5_000)
+            val state = mpv.state()
+            println(
+                "SMOKE player host=${linkHost(request.url)} loaded=${state.loaded} " +
+                    "position=${state.positionSeconds} duration=${state.durationSeconds}",
+            )
+            if (!state.loaded) {
+                println("SMOKE player link did not load within 5s (external link may be dead)")
+            }
+        } catch (t: Throwable) {
+            println("SMOKE player load failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
 }

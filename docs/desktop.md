@@ -62,8 +62,43 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
    lalu Invidious), mengupload log-nya sebagai artifact `smoke-log`,
    dan mencoba screenshot GUI sebagai bukti tambahan (tidak menggagalkan
    job bila sesi desktop runner tidak merender; bukti utamanya log smoke).
-3. **UI + player**: Beranda/detail bersama dari `:shared`, player libmpv,
-   favorit/progres tersinkron secara format data.
+3. **UI + player** (fase ini): Beranda Midnight Cinema desktop nyata —
+   header kompak (chip source dari ekstensi termuat, pencarian, tombol
+   tambah ekstensi), hero dari item pertama katalog, shelf per section
+   dengan poster (HTTP + cache memori/disk, header Referer/User-Agent
+   provider diteruskan), skeleton mengikuti bentuk kartu, state
+   kosong/error jujur. Ekstensi `.cs3` yang dipilih disalin ke
+   `~/.moviro-desktop/extensions` dan dimuat otomatis saat start
+   berikutnya; argumen `--cs3 <path>` memuat ekstensi saat GUI dibuka
+   (dipakai screenshot CI). Detail bergaya Glass Sheet kompak: backdrop,
+   poster, meta tahun/rating/durasi/genre, sinopsis, pemeran, grid tile
+   episode, tombol Tonton, pilihan server/kualitas bila link lebih dari
+   satu, judul serupa. Pencarian grid poster; provider tanpa `search`
+   menampilkan pesan jujur.
+   Player: libmpv ter-embed di window lewat JNA + `wid` dari SwingPanel
+   (bukan window terpisah), kontrol play/pause, seek bar satu baris di
+   bawah player (waktu kiri, bar tengah, durasi + fullscreen kanan),
+   volume, fullscreen window. Header `ExtractorLink` diteruskan ke mpv
+   (`http-header-fields`, `referrer`, `user-agent`) dan subtitle lewat
+   `sub-add`. DLL `libmpv-2.dll` dari build mpv-dev shinchiro
+   (build Windows yang ditautkan mpv.io), terpin versi
+   `20261210`/`afd386480c` + SHA-256 arsip, diunduh dan dibundel CI di
+   samping exe; untuk development lokal set `MOVIRO_LIBMPV` ke path DLL.
+   DLL tersebut berlisensi GPLv3 (FFmpeg dibangun `--enable-gpl`),
+   berbeda dari kode MoviRo sendiri — distribusi publik aplikasi desktop
+   wajib menyertakan pemberitahuan lisensi + tawaran source sesuai GPL
+   untuk komponen itu. Link DRM ditolak jujur (tidak ada DRM support).
+   Smoke CI diperluas: setelah katalog, item pertama di-`load()` detail,
+   `loadLinks()` dihitung dan host-nya dicetak (tanpa URL penuh), lalu
+   libmpv diinisialisasi headless dan mencoba `loadfile` link pertama
+   ±5 detik — link eksternal mati dilaporkan apa adanya dan tidak
+   menggagalkan job, kegagalan inisialisasi libmpv menggagalkan.
+   Screenshot CI membuka GUI dengan `--cs3` ekstensi smoke dan menunggu
+   katalog+poster termuat, jadi buktinya Beranda berisi poster.
+   Batasan fase 3: belum ada favorit/progres/unduhan desktop, settings
+   ekstensi, resources ekstensi, Cloudflare WebView clearance, atau
+   isolasi proses/sandbox (ekstensi tetap kode tepercaya seperti di
+   Android); embed `wid` bergantung driver GPU Windows pengguna.
 
 ## Lisensi
 

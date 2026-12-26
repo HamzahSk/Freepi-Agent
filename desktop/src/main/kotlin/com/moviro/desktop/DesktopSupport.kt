@@ -1,0 +1,185 @@
+package com.moviro.desktop
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.security.MessageDigest
+import javax.imageio.ImageIO
+
+/** User data root shared by extension storage, image cache and converted jars. */
+fun desktopDataDir(): File = File(System.getProperty("user.home"), ".moviro-desktop")
+
+/**
+ * Copies chosen .cs3 files into the app data folder and remembers them, so
+ * the next launch reloads the same sources without asking again. The copy
+ * also means moving/deleting the original download does not break MoviRo.
+ */
+class ExtensionStore(private val dataDir: File = desktopDataDir()) {
+    private val extensionDir = File(dataDir, "extensions").apply { mkdirs() }
+    private val indexFile = File(dataDir, "extensions.txt")
+
+    fun remembered(): List<File> {
+        val indexed = if (indexFile.isFile) {
+            indexFile.readLines().map { File(it.trim()) }
+        } else {
+            emptyList()
+        }
+        val discovered = extensionDir.listFiles { file ->
+            file.isFile && file.extension.equals("cs3", ignoreCase = true)
+        }?.toList().orEmpty()
+        return (indexed + discovered)
+            .filter { it.isFile }
+            .distinctBy { it.absolutePath }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    fun remember(source: File): File {
+        require(source.isFile) { "Extension file not found: ${source.absolutePath}" }
+        val hash = sha256(source.readBytes()).take(16)
+        val safeName = source.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(extensionDir, "$hash-$safeName")
+        if (!target.isFile || target.length() != source.length()) {
+            source.copyTo(target, overwrite = true)
+        }
+        val all = (remembered() + target).distinctBy { it.absolutePath }
+        indexFile.parentFile?.mkdirs()
+        indexFile.writeText(all.joinToString("\n") { it.absolutePath })
+        return target
+    }
+
+    companion object {
+        fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+    }
+}
+
+/** Startup arguments for the GUI (CI screenshot and manual testing). */
+data class GuiArgs(val cs3Files: List<File>)
+
+fun parseGuiArgs(args: Array<String>): GuiArgs {
+    val files = mutableListOf<File>()
+    var i = 0
+    while (i < args.size) {
+        when (args[i]) {
+            "--cs3" -> {
+                val path = args.getOrNull(i + 1)?.takeUnless { it.startsWith("--") }
+                    ?: throw IllegalArgumentException("Usage: --cs3 <path.cs3>")
+                files += File(path)
+                i += 2
+            }
+            else -> i++
+        }
+    }
+    return GuiArgs(files)
+}
+
+/**
+ * Small poster cache: memory first, then disk under the app data folder.
+ * Provider poster headers (Referer/User-Agent) are forwarded because many
+ * poster CDNs reject hotlinks without them.
+ */
+object PosterCache {
+    private val memory = mutableMapOf<String, ImageBitmap>()
+    private val diskDir = File(desktopDataDir(), "posters").apply { mkdirs() }
+
+    fun cacheKey(url: String, headers: Map<String, String>): String {
+        val headerPart = headers.entries
+            .sortedBy { it.key.lowercase() }
+            .joinToString("&") { "${it.key.lowercase()}=${it.value}" }
+        return ExtensionStore.sha256("$url\n$headerPart".toByteArray())
+    }
+
+    suspend fun load(url: String?, headers: Map<String, String>): ImageBitmap? {
+        if (url.isNullOrBlank()) return null
+        val key = cacheKey(url, headers)
+        synchronized(memory) { memory[key]?.let { return it } }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val cached = File(diskDir, "$key.img")
+                val bytes = if (cached.isFile && cached.length() > 0) {
+                    cached.readBytes()
+                } else {
+                    download(url, headers).also { downloaded ->
+                        if (downloaded.isNotEmpty()) cached.writeBytes(downloaded)
+                    }
+                }
+                val image = ImageIO.read(bytes.inputStream()) ?: return@runCatching null
+                image.toComposeImageBitmap().also { bitmap ->
+                    synchronized(memory) {
+                        if (memory.size > 160) memory.clear()
+                        memory[key] = bitmap
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    private fun download(url: String, headers: Map<String, String>): ByteArray {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 20_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty(
+            "User-Agent",
+            headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.value
+                ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MoviRoDesktop/0.1",
+        )
+        headers.forEach { (name, value) ->
+            if (!name.equals("user-agent", true) && value.isNotBlank()) {
+                connection.setRequestProperty(name, value)
+            }
+        }
+        return connection.inputStream.use { input ->
+            val bytes = input.readBytes()
+            require(bytes.size <= 12 * 1024 * 1024) { "Poster too large" }
+            bytes
+        }
+    }
+}
+
+@Composable
+fun rememberPoster(url: String?, headers: Map<String, String>): ImageBitmap? {
+    var bitmap by remember(url, headers) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url, headers) {
+        bitmap = PosterCache.load(url, headers)
+    }
+    return bitmap
+}
+
+fun formatPlaybackTime(seconds: Double): String {
+    if (!seconds.isFinite() || seconds < 0) return "0:00"
+    val total = seconds.toLong()
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val secs = total % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, secs)
+    } else {
+        "%d:%02d".format(minutes, secs)
+    }
+}
+
+/** Host only, for smoke logs that must not leak full stream URLs/tokens. */
+fun linkHost(url: String): String = runCatching {
+    URI(url).host ?: "unknown-host"
+}.getOrDefault("unknown-host")
+
+fun friendlyError(error: Throwable): String {
+    val message = error.message?.takeIf { it.isNotBlank() }
+    return when (error) {
+        is NotImplementedError -> "Source ini tidak mendukung fitur tersebut."
+        else -> listOf(error.javaClass.simpleName, message).filterNotNull().joinToString(": ")
+    }
+}
