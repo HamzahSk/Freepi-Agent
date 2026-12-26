@@ -22,6 +22,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Fixed
+- Runtime ekstensi MoviRo Desktop: plugin `.cs3` kini diterima sebagai `BasePlugin` (supertype asli ekstensi di library upstream), bukan di-cast ke stub host `Plugin` yang selalu gagal dengan `ClassCastException`; ekstensi bentuk lama yang mewarisi `Plugin` tetap menerima `load(context)`. Modul `:app` tidak disentuh.
+
 ### Added
 - Smoke test Windows CI untuk MoviRo Desktop: mode `--smoke-test <file.cs3> [--query teks]` menjalankan aplikasi desktop tanpa window (muat ekstensi, cetak source, ambil katalog + pencarian, exit non-zero bila gagal), dan workflow desktop menjalankannya di runner Windows dengan ekstensi publik resmi (InternetArchive/Dailymotion/Invidious) lalu mengupload log + screenshot GUI best-effort sebagai artifact `smoke-log`. Modul `:app` tidak disentuh.
 - Runtime ekstensi MoviRo Desktop (fase 2): modul `:plugin-runtime` baru mengonversi `.cs3` (dex) ke jar JVM dengan dex2jar (cache per SHA-256), memuatnya lewat classloader terisolasi, dan mendaftarkan provider-nya memakai library CloudStream upstream varian JVM yang sama dengan Android; stub `android.*` minimal dan bridge host ditulis sendiri. UI desktop kini bisa memilih file `.cs3`, menampilkan source terdaftar, memuat katalog, dan mencari judul, dengan error tampil apa adanya. Modul `:app` tidak disentuh, jadi APK Android tidak berubah. Batasan: belum ada player/UI katalog penuh, settings/resources ekstensi, atau Cloudflare WebView clearance (lihat `docs/desktop.md`).

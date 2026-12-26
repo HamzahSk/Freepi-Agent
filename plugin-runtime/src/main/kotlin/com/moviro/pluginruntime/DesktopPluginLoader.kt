@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.extractorApis
@@ -32,7 +33,7 @@ data class Cs3Manifest(
 data class LoadedExtension(
     val file: File,
     val manifest: Cs3Manifest,
-    val plugin: Plugin,
+    val plugin: BasePlugin,
     val providers: List<MainAPI>,
     val extractors: List<ExtractorApi>,
 )
@@ -109,10 +110,12 @@ class DesktopPluginLoader(
         val beforeExtractors = extractorApis.toList()
         val loader = URLClassLoader(arrayOf(jar.toURI().toURL()), javaClass.classLoader)
         try {
-            val instance = loader.loadClass(manifest.pluginClassName)
-                .getDeclaredConstructor().newInstance() as Plugin
+            val instance = asBasePlugin(
+                loader.loadClass(manifest.pluginClassName)
+                    .getDeclaredConstructor().newInstance(),
+            )
             instance.filename = file.absolutePath
-            withTimeout(30_000) { instance.load(context) }
+            withTimeout(30_000) { invokeLoad(instance, context) }
 
             val providers = APIHolder.allProviders.toList() - beforeProviders.toSet()
             val extractors = extractorApis.toList() - beforeExtractors.toSet()
@@ -146,6 +149,21 @@ class DesktopPluginLoader(
     }
 
     companion object {
+        /**
+         * Extensions extend the upstream library's [BasePlugin] directly —
+         * there is no `Plugin` class in the library jar or in the .cs3 dex.
+         * `Plugin` is only the host-side bridge subclass, so casting a loaded
+         * extension to it always fails. Accept the real supertype.
+         */
+        internal fun asBasePlugin(instance: Any): BasePlugin =
+            instance as? BasePlugin
+                ?: error("Plugin class ${instance.javaClass.name} does not extend BasePlugin")
+
+        /** Host-bridge plugins get a Context; plain BasePlugin extensions load() directly. */
+        internal fun invokeLoad(plugin: BasePlugin, context: Context) {
+            if (plugin is Plugin) plugin.load(context) else plugin.load()
+        }
+
         const val MAX_PLUGIN_BYTES: Long = 32L * 1024 * 1024
 
         fun sha256(bytes: ByteArray): String =

@@ -1,6 +1,9 @@
 package com.moviro.pluginruntime
 
+import com.lagradost.cloudstream3.plugins.BasePlugin
+import com.lagradost.cloudstream3.plugins.Plugin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -76,6 +79,42 @@ class DesktopPluginLoaderTest {
         val cached = File(cacheDir, "${DesktopPluginLoader.sha256(file.readBytes())}.jar")
         cached.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(cached, loader.convertToJar(file))
+    }
+
+    // Extensions extend BasePlugin directly (no Plugin class exists in the
+    // upstream library jar or the .cs3 dex); the loader must accept that
+    // shape, plus the host-bridge Plugin subclass for older extensions.
+    private class DirectBasePlugin : BasePlugin() {
+        var loaded = false
+        override fun load() { loaded = true }
+    }
+
+    private class BridgePlugin : Plugin() {
+        var loadedWithContext = false
+        override fun load(context: android.content.Context) { loadedWithContext = true }
+    }
+
+    @Test
+    fun `plugin instance accepted as BasePlugin and loaded`() {
+        val direct = DirectBasePlugin()
+        assertSame(direct, DesktopPluginLoader.asBasePlugin(direct))
+        DesktopPluginLoader.invokeLoad(direct, android.content.Context(tmp.root))
+        assertTrue(direct.loaded)
+
+        val bridge = BridgePlugin()
+        assertSame(bridge, DesktopPluginLoader.asBasePlugin(bridge))
+        DesktopPluginLoader.invokeLoad(bridge, android.content.Context(tmp.root))
+        assertTrue(bridge.loadedWithContext)
+    }
+
+    @Test
+    fun `non-plugin instance rejected with clear error`() {
+        try {
+            DesktopPluginLoader.asBasePlugin("not a plugin")
+            fail("expected failure")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message!!.contains("BasePlugin"))
+        }
     }
 
     @Test
