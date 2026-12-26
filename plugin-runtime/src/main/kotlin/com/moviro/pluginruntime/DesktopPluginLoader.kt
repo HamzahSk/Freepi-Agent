@@ -41,6 +41,7 @@ data class LoadedExtension(
     val plugin: BasePlugin,
     val providers: List<MainAPI>,
     val extractors: List<ExtractorApi>,
+    val classLoader: URLClassLoader? = null,
 )
 
 /** Links collected for one playable item. */
@@ -131,7 +132,7 @@ class DesktopPluginLoader(
             val providers = APIHolder.allProviders.toList() - beforeProviders.toSet()
             val extractors = extractorApis.toList() - beforeExtractors.toSet()
             require(providers.isNotEmpty()) { "Plugin registered no catalog providers" }
-            LoadedExtension(file, manifest, instance, providers, extractors).also { loaded += it }
+            LoadedExtension(file, manifest, instance, providers, extractors, loader).also { loaded += it }
         } catch (error: Throwable) {
             // Roll back partial registrations so a failed load leaves no trace.
             (APIHolder.allProviders.toList() - beforeProviders.toSet()).forEach {
@@ -142,6 +143,25 @@ class DesktopPluginLoader(
             loader.close()
             throw error
         }
+    }
+
+    /**
+     * Unregisters one loaded extension (repository uninstall/update) so its
+     * providers disappear without restarting the app. Returns false when the
+     * file was not loaded.
+     */
+    fun unload(file: File): Boolean {
+        val extension = loaded.firstOrNull {
+            it.file.absolutePath == file.absolutePath
+        } ?: return false
+        extension.providers.forEach { api ->
+            APIHolder.allProviders.remove(api)
+            APIHolder.removePluginMapping(api)
+        }
+        extractorApis.removeAll(extension.extractors.toSet())
+        loaded.remove(extension)
+        runCatching { extension.classLoader?.close() }
+        return true
     }
 
     /** First catalog page of a provider, as section name -> titles. */

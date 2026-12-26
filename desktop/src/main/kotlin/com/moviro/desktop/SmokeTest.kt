@@ -151,7 +151,112 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
     }
 }
 
+/** Parsed `--smoke-repository [url]` command line. */
+data class SmokeRepositoryArgs(val url: String)
+
+fun parseSmokeRepositoryArgs(args: Array<String>): SmokeRepositoryArgs? {
+    val index = args.indexOf("--smoke-repository")
+    if (index < 0) return null
+    val url = args.getOrNull(index + 1)?.takeUnless { it.startsWith("--") }
+        ?: DEFAULT_REPOSITORY_URL
+    return SmokeRepositoryArgs(url)
+}
+
+/**
+ * Headless repository proof: fetch a real repository link (default: the
+ * built-in Android repository), install the smallest suitable extensions
+ * through the repository path (size + SHA-256 verified), load one and
+ * require a non-empty catalog. Uses a throwaway data folder.
+ */
+fun runSmokeRepository(smoke: SmokeRepositoryArgs): Int {
+    println("SMOKE-REPO url=${smoke.url}")
+    return try {
+        runBlocking {
+            val dataDir = java.nio.file.Files.createTempDirectory("moviro-smoke-repo").toFile()
+            try {
+                val store = RepositoryStore(dataDir)
+                val extensions = ExtensionStore(dataDir)
+                val client = RepositoryClient(store, extensions)
+                val repository = ExtensionRepository.fromUrl(smoke.url)
+                val snapshot = withTimeout(120_000) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        client.fetchRepository(repository)
+                    }
+                }
+                val plugins = snapshot.plugins.orEmpty()
+                println("SMOKE-REPO title=${snapshot.title} extensions=${plugins.size}")
+                require(plugins.isNotEmpty()) { "Repository returned no extensions" }
+                val candidates = plugins
+                    .filter { it.status == 1 && !it.isAdult && it.apiVersion == 1 }
+                    .sortedBy { it.fileSize }
+                    .take(SMOKE_REPO_ATTEMPTS)
+                println(
+                    "SMOKE-REPO candidates=" +
+                        candidates.joinToString(",") { "${it.internalName}(${it.fileSize}B)" },
+                )
+                val loader = DesktopPluginLoader(dataDir)
+                var catalogItems = 0
+                for (extension in candidates) {
+                    try {
+                        val record = withTimeout(120_000) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                client.install(repository, extension)
+                            }
+                        }
+                        println(
+                            "SMOKE-REPO installed=${extension.internalName} " +
+                                "version=${record.version} verified=size+sha256",
+                        )
+                        val loaded = withTimeout(120_000) {
+                            loader.load(extensions.fileByName(record.fileName))
+                        }
+                        val api = loaded.providers.first()
+                        println("SMOKE-REPO source name=${api.name} mainUrl=${api.mainUrl}")
+                        val shelves = withTimeout(60_000) { loader.mainPage(api) }
+                        catalogItems = shelves.sumOf { it.list.size }
+                        println(
+                            "SMOKE-REPO catalog sections=${shelves.size} items=$catalogItems",
+                        )
+                        shelves.flatMap { shelf -> shelf.list.map { shelf.name to it } }
+                            .take(5)
+                            .forEach { (section, item) ->
+                                println("SMOKE-REPO item [$section] ${item.name}")
+                            }
+                        if (catalogItems > 0) break
+                        println("SMOKE-REPO catalog empty for ${extension.internalName}, trying next")
+                        loader.unload(extensions.fileByName(record.fileName))
+                    } catch (t: Throwable) {
+                        if (t is kotlinx.coroutines.CancellationException &&
+                            t !is kotlinx.coroutines.TimeoutCancellationException
+                        ) throw t
+                        println(
+                            "SMOKE-REPO candidate ${extension.internalName} unavailable: " +
+                                "${t.javaClass.simpleName}: ${t.message}",
+                        )
+                    }
+                }
+                if (catalogItems > 0) {
+                    println("SMOKE-REPO OK")
+                    0
+                } else {
+                    println("SMOKE-REPO FAIL no candidate produced a catalog")
+                    1
+                }
+            } finally {
+                dataDir.deleteRecursively()
+            }
+        }
+    } catch (t: Throwable) {
+        println("SMOKE-REPO FAIL ${t.javaClass.name}: ${t.message}")
+        t.stackTrace.take(15).forEach { println("SMOKE-REPO   at $it") }
+        1
+    }
+}
+
+const val SMOKE_REPO_ATTEMPTS = 5
+
 fun smokeMain(args: Array<String>): Boolean {
+    parseSmokeRepositoryArgs(args)?.let { exitProcess(runSmokeRepository(it)) }
     val smoke = try {
         parseSmokeArgs(args)
     } catch (e: IllegalArgumentException) {
