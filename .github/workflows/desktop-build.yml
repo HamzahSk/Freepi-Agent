@@ -6,12 +6,13 @@ name: Desktop Windows
 
 on:
   push:
-    branches: [feat/desktop-adapt]
+    branches: [feat/desktop-adapt, feat/desktop-runtime]
   pull_request:
     branches: [main]
     paths:
       - "desktop/**"
       - "shared/**"
+      - "plugin-runtime/**"
       - ".github/workflows/desktop-build.yml"
   workflow_dispatch:
 
@@ -49,7 +50,7 @@ jobs:
 
       - name: Build desktop distributable
         shell: pwsh
-        run: .\gradlew.bat :desktop:createDistributable --no-daemon
+        run: .\gradlew.bat :shared:test :plugin-runtime:test :desktop:createDistributable --no-daemon
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

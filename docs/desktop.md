@@ -11,6 +11,7 @@ APK dari workflow Android, aplikasi Windows dari workflow desktop.
 | `:app` | Aplikasi Android (seperti sebelumnya, tidak berubah) |
 | `:shared` | Kotlin/JVM murni tanpa dependensi eksternal: konstanta identitas dan, bertahap, model/logika bersama |
 | `:desktop` | Aplikasi Windows Compose Multiplatform; semua dependensi berat desktop hanya di sini |
+| `:plugin-runtime` | Runtime ekstensi .cs3 desktop: konversi dex ke JVM (dex2jar), stub `android.*`, bridge host; hanya di-depend `:desktop` |
 
 ## Jaminan ukuran APK
 
@@ -30,9 +31,27 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
 1. **Scaffold + CI** (fase ini): modul `:shared` + `:desktop`, window
    "MoviRo Desktop" tema Midnight Cinema, workflow Windows menghasilkan
    artifact `moviro-desktop-windows`.
-2. **Runtime ekstensi**: konversi bytecode `.cs3` (Dalvik) ke JVM
-   (dex2jar/ASM), stub API Android, proses sandbox terpisah per laptop
-   (bukan server), sampai satu ekstensi benar-benar jalan di desktop.
+2. **Runtime ekstensi** (fase ini): modul `:plugin-runtime` mengonversi
+   `classes.dex` di dalam `.cs3` menjadi jar JVM memakai dex2jar
+   (Apache-2.0, ditulis sendiri — tidak menyalin kode repo referensi GPL),
+   hasil konversi di-cache per SHA-256 file di `~/.moviro-desktop/converted`,
+   lalu dimuat `URLClassLoader` terisolasi per ekstensi. API CloudStream
+   (`MainAPI`, `SearchResponse`, `app`/HTTP, extractor) memakai library
+   upstream yang sama dengan Android — Gradle memilih varian JVM-nya di
+   desktop dan varian Android di `:app` — jadi permukaan API-nya identik.
+   Yang distub sendiri hanya `android.*` minimal (Context, SharedPreferences
+   file, Log, Base64, Uri, Build/Bundle/Environment/Handler, Activity,
+   Resources/AssetManager, Toast) dan bridge host (`Plugin`,
+   `CloudStreamApp`, `CommonActivity`, `DataStore`, `CloudflareKiller`
+   pass-through tanpa WebView clearance). UI desktop fase 2: pilih file
+   `.cs3`, daftar source terdaftar, muat katalog (`getMainPage`), cari
+   (`search`), error tampil apa adanya.
+   Batasan fase 2: ekstensi adalah kode tepercaya seperti di Android (bukan
+   sandbox; isolasi proses menyusul bila diperlukan), belum ada UI
+   Beranda/detail, player, unduhan, settings ekstensi, resources ekstensi,
+   atau Cloudflare WebView clearance; stub `android.*` di luar daftar di
+   atas akan gagal jujur dengan `NoClassDefFoundError` saat ekstensi
+   menyentuhnya.
 3. **UI + player**: Beranda/detail bersama dari `:shared`, player libmpv,
    favorit/progres tersinkron secara format data.
 
@@ -40,5 +59,6 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
 
 Repo referensi `errorcode26/cloudstream-desktop-unofficial` berlisensi
 GPL-3.0. Menyalin kodenya mewajibkan repo ini ikut GPL-3.0; menulis ulang
-tekniknya sendiri (terinspirasi arsitekturnya) tidak. Keputusan diambil
-sebelum fase 2 dimulai; fase 1 tidak menyalin kode apa pun dari sana.
+tekniknya sendiri (terinspirasi arsitekturnya) tidak. Keputusan fase 2: tekniknya ditulis ulang sendiri memakai library publik
+dex2jar (Apache-2.0) dan library CloudStream upstream yang sudah dipakai
+repo ini; tidak ada kode repo referensi yang disalin.

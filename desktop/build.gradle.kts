@@ -10,6 +10,8 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":plugin-runtime"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
     implementation("org.jetbrains.compose.ui:ui:1.10.3")
