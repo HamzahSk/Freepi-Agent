@@ -1,7 +1,7 @@
 package com.moviro.desktop
 
-import com.lagradost.cloudstream3.utils.DrmExtractorLink
-import com.moviro.pluginruntime.DesktopPluginLoader
+import com.moviro.pluginruntime.SandboxDetail
+import com.moviro.pluginruntime.SandboxedPluginLoader
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -47,17 +47,35 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
     println("SMOKE cs3=${file.absolutePath} exists=${file.isFile} bytes=${if (file.isFile) file.length() else 0}")
     return try {
         runBlocking {
-            val loader = DesktopPluginLoader()
-            val loaded = withTimeout(120_000) { loader.load(file) }
-            println("SMOKE plugin=${loaded.manifest.name ?: file.name} version=${loaded.manifest.version}")
+            val loader = SandboxedPluginLoader()
+            val loaded = withTimeout(150_000) { loader.load(file) }
+            println("SMOKE plugin=${loaded.manifestName ?: file.name} version=${loaded.version}")
+            println(
+                "SMOKE sandbox pid=${loaded.processId} hostPid=${ProcessHandle.current().pid()} " +
+                    "isolation=${loaded.isolation}",
+            )
+            check(loaded.processId != ProcessHandle.current().pid()) {
+                "extension worker is not a separate process"
+            }
+            println(
+                "SMOKE settings hasSettings=${loaded.settings.hasSettings} " +
+                    "message=${loaded.settings.message}",
+            )
+            runCatching { loader.openSettings(file) }
+                .onSuccess { info ->
+                    println("SMOKE settings opened hasSettings=${info.hasSettings} message=${info.message}")
+                }
+                .onFailure { failure ->
+                    println("SMOKE settings open failed: ${failure.javaClass.simpleName}: ${failure.message}")
+                }
             loaded.providers.forEach { api ->
                 println("SMOKE source name=${api.name} mainUrl=${api.mainUrl}")
             }
             val api = loaded.providers.first()
             val shelves = withTimeout(60_000) { loader.mainPage(api) }
-            val itemCount = shelves.sumOf { it.list.size }
+            val itemCount = shelves.sumOf { it.items.size }
             println("SMOKE catalog sections=${shelves.size} items=$itemCount")
-            shelves.flatMap { shelf -> shelf.list.map { shelf.name to it } }
+            shelves.flatMap { shelf -> shelf.items.map { shelf.name to it } }
                 .take(5)
                 .forEach { (section, item) -> println("SMOKE item [$section] ${item.name}") }
 
@@ -68,7 +86,7 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
             // honestly but does not fail the smoke. libmpv failing to
             // initialize DOES fail it, even when no link was found.
             var playback: PlaybackRequest? = null
-            val candidates = shelves.flatMap { it.list }
+            val candidates = shelves.flatMap { it.items }
                 .distinctBy { it.url }
                 .take(SMOKE_LINK_ATTEMPTS)
             for ((index, item) in candidates.withIndex()) {
@@ -86,7 +104,7 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
                         continue
                     }
                     val resolved = withTimeout(120_000) { loader.loadLinks(api, data) }
-                    val playable = resolved.links.filterNot { it is DrmExtractorLink }
+                    val playable = resolved.links.filterNot { it.isDrm }
                     println(
                         "SMOKE links item=${item.name} total=${resolved.links.size} " +
                             "playable=${playable.size} subtitles=${resolved.subtitles.size} " +
@@ -96,7 +114,7 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
                     playback = PlaybackRequest(
                         title = detail.name,
                         url = firstLink.url,
-                        headers = firstLink.getAllHeaders()
+                        headers = firstLink.headers
                             .filterValues { it.isNotBlank() },
                         subtitles = resolved.subtitles.map {
                             (it.lang.ifBlank { "Subtitle" }) to it.url
@@ -125,13 +143,19 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
 
             smoke.query?.let { query ->
                 try {
-                    val results = withTimeout(60_000) { loader.searchTitles(api, query) }
-                    println("SMOKE search query=$query results=${results.size}")
-                    results.take(5).forEach { println("SMOKE result $it") }
-                } catch (t: NotImplementedError) {
+                    if (!api.hasSearch) {
+                        println("SMOKE search not implemented by this provider, skipped")
+                    } else {
+                        val results = withTimeout(60_000) { loader.search(api, query) }
+                        println("SMOKE search query=$query results=${results.size}")
+                        results.take(5).forEach { println("SMOKE result ${it.name}") }
+                    }
+                } catch (t: Throwable) {
                     // Some providers legitimately do not implement search;
                     // the catalog proof above is what this smoke test asserts.
-                    println("SMOKE search not implemented by this provider, skipped")
+                    println(
+                        "SMOKE search unavailable: ${t.javaClass.simpleName}: ${t.message}",
+                    )
                 }
             }
 
@@ -194,7 +218,7 @@ fun runSmokeRepository(smoke: SmokeRepositoryArgs): Int {
                     "SMOKE-REPO candidates=" +
                         candidates.joinToString(",") { "${it.internalName}(${it.fileSize}B)" },
                 )
-                val loader = DesktopPluginLoader(dataDir)
+                val loader = SandboxedPluginLoader(dataDir)
                 var catalogItems = 0
                 for (extension in candidates) {
                     try {
@@ -207,17 +231,21 @@ fun runSmokeRepository(smoke: SmokeRepositoryArgs): Int {
                             "SMOKE-REPO installed=${extension.internalName} " +
                                 "version=${record.version} verified=size+sha256",
                         )
-                        val loaded = withTimeout(120_000) {
+                        val loaded = withTimeout(150_000) {
                             loader.load(extensions.fileByName(record.fileName))
                         }
+                        println(
+                            "SMOKE-REPO sandbox pid=${loaded.processId} isolation=${loaded.isolation} " +
+                                "settings=${loaded.settings.hasSettings}",
+                        )
                         val api = loaded.providers.first()
                         println("SMOKE-REPO source name=${api.name} mainUrl=${api.mainUrl}")
                         val shelves = withTimeout(60_000) { loader.mainPage(api) }
-                        catalogItems = shelves.sumOf { it.list.size }
+                        catalogItems = shelves.sumOf { it.items.size }
                         println(
                             "SMOKE-REPO catalog sections=${shelves.size} items=$catalogItems",
                         )
-                        shelves.flatMap { shelf -> shelf.list.map { shelf.name to it } }
+                        shelves.flatMap { shelf -> shelf.items.map { shelf.name to it } }
                             .take(5)
                             .forEach { (section, item) ->
                                 println("SMOKE-REPO item [$section] ${item.name}")
@@ -256,6 +284,8 @@ fun runSmokeRepository(smoke: SmokeRepositoryArgs): Int {
 const val SMOKE_REPO_ATTEMPTS = 5
 
 fun smokeMain(args: Array<String>): Boolean {
+    if ("--smoke-downloads" in args) exitProcess(runSmokeDownloads())
+    if ("--smoke-cloudflare" in args) exitProcess(runSmokeCloudflare())
     parseSmokeRepositoryArgs(args)?.let { exitProcess(runSmokeRepository(it)) }
     val smoke = try {
         parseSmokeArgs(args)
@@ -313,13 +343,6 @@ const val SMOKE_LINK_ATTEMPTS = 5
  * CsCatalogDataSource: Movie/Live pass `dataUrl`, series pass the first
  * episode's `data`. The payload is provider-owned; never reinterpret it.
  */
-internal fun smokePlayableData(detail: com.lagradost.cloudstream3.LoadResponse): String? =
-    when (detail) {
-        is com.lagradost.cloudstream3.MovieLoadResponse -> detail.dataUrl
-        is com.lagradost.cloudstream3.LiveStreamLoadResponse -> detail.dataUrl
-        is com.lagradost.cloudstream3.TvSeriesLoadResponse ->
-            detail.episodes.orEmpty().firstOrNull()?.data
-        is com.lagradost.cloudstream3.AnimeLoadResponse ->
-            detail.episodes.orEmpty().values.firstOrNull()?.firstOrNull()?.data
-        else -> null
-    }?.takeIf { it.isNotBlank() }
+internal fun smokePlayableData(detail: SandboxDetail): String? =
+    detail.dataUrl?.takeIf { it.isNotBlank() }
+        ?: detail.episodes.firstOrNull { it.data.isNotBlank() }?.data

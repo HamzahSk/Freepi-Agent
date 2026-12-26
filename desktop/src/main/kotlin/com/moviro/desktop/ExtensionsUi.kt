@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moviro.pluginruntime.LoadedSandboxExtension
 
 /** One extension row: listing + repository + installed state. */
 data class RepoEntry(
@@ -50,6 +51,7 @@ data class RepoEntry(
 internal fun ExtensionsContent(
     snapshots: List<RepoSnapshot>,
     installed: Map<String, InstalledRecord>,
+    loadedExtensions: List<LoadedSandboxExtension> = emptyList(),
     busy: Boolean,
     onBack: () -> Unit,
     onAddRepository: (String) -> Unit,
@@ -58,6 +60,8 @@ internal fun ExtensionsContent(
     onInstall: (RepoEntry) -> Unit,
     onUninstall: (RepoEntry) -> Unit,
     onAddFiles: () -> Unit,
+    onOpenSettings: (LoadedSandboxExtension) -> Unit = {},
+    onOpenCloudflare: () -> Unit = {},
 ) {
     var repositoryInput by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
@@ -166,6 +170,69 @@ internal fun ExtensionsContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                Column(Modifier.weight(1f)) {
+                    Label("Cloudflare", size = 18, bold = true)
+                    Label(
+                        "Bila source terblokir Cloudflare, selesaikan challenge di jendela " +
+                            "Microsoft Edge; cookie cf_clearance + user-agent diteruskan ke ekstensi.",
+                        size = 12,
+                        color = TextMuted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                PillButton("Selesaikan Cloudflare", enabled = !busy, primary = true, onClick = onOpenCloudflare)
+            }
+        }
+        if (loadedExtensions.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(6.dp))
+                Label("Ekstensi termuat (proses sandbox)", size = 18, bold = true)
+                Label(
+                    "Tiap ekstensi berjalan di proses worker terpisah. Settings dijalankan " +
+                        "di worker itu; nilai SharedPreferences-nya awet per ekstensi.",
+                    size = 12,
+                    color = TextMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            items(loadedExtensions, key = { it.extensionId }) { extension ->
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp)).background(Surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Label(
+                            extension.manifestName ?: extension.file.name,
+                            size = 15,
+                            bold = true,
+                            maxLines = 1,
+                        )
+                        Label(
+                            listOf(
+                                extension.providers.joinToString(", ") { it.name },
+                                "PID ${extension.processId}",
+                                if (extension.settings.hasSettings) "punya settings" else "tanpa settings",
+                                extension.isolation,
+                            ).filter { it.isNotBlank() }.joinToString(" · "),
+                            size = 11,
+                            color = TextMuted,
+                            maxLines = 2,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                    PillButton("Settings", enabled = !busy) { onOpenSettings(extension) }
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 Label("Daftar ekstensi", size = 18, bold = true, modifier = Modifier.weight(1f))
                 Label("${visible.size} dari ${entries.size}", size = 12, color = TextMuted)
             }
@@ -186,7 +253,10 @@ internal fun ExtensionsContent(
             }
         }
         items(visible) { entry ->
-            ExtensionRow(entry, busy, onInstall, onUninstall)
+            val loaded = entry.installed?.let { record ->
+                loadedExtensions.firstOrNull { it.file.name == record.fileName }
+            }
+            ExtensionRow(entry, busy, onInstall, onUninstall, loaded?.let { ext -> { onOpenSettings(ext) } })
         }
         item { Spacer(Modifier.height(28.dp)) }
     }
@@ -222,6 +292,7 @@ private fun ExtensionRow(
     busy: Boolean,
     onInstall: (RepoEntry) -> Unit,
     onUninstall: (RepoEntry) -> Unit,
+    onSettings: (() -> Unit)? = null,
 ) {
     val extension = entry.extension
     Row(
@@ -266,6 +337,9 @@ private fun ExtensionRow(
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }
+        }
+        if (entry.installed != null && onSettings != null) {
+            PillButton("Settings", enabled = !busy, onClick = onSettings)
         }
         when {
             entry.installed == null ->
