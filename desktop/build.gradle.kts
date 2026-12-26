@@ -10,9 +10,12 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":plugin-runtime"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
     implementation("org.jetbrains.compose.ui:ui:1.10.3")
+    testImplementation("junit:junit:4.13.2")
 }
 
 compose.desktop {
@@ -22,6 +25,8 @@ compose.desktop {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
             packageName = "MoviRoDesktop"
             packageVersion = "0.1.0"
+            // dex2jar writes the converted jar through the zip file system
+            modules("jdk.zipfs")
         }
     }
 }

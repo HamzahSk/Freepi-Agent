@@ -27,3 +27,4 @@ rootProject.name = "MoviRo"
 include(":app")
 include(":shared")
 include(":desktop")
+include(":plugin-runtime")
