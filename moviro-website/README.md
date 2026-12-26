@@ -1,13 +1,15 @@
 # MoviRo — situs perkenalan
 
-Website untuk memperkenalkan aplikasi **MoviRo**: fitur, keunggulan,
-batasan, cara pasang, FAQ, serta riwayat versi, catatan perubahan, dan seluruh
-varian APK yang tersedia dari GitHub Releases.
+Website untuk memperkenalkan aplikasi **MoviRo** (Android & Windows Desktop):
+fitur, keunggulan, batasan, cara pasang, FAQ, serta riwayat versi, catatan
+perubahan, seluruh varian APK, dan ZIP desktop Windows dari GitHub Releases.
+Tema situs mengikuti Midnight Cinema aplikasi (navy-hitam, aksen teal/emas).
 
 ```
 moviro-website/
 ├── index.html          # seluruh halaman (ID default + versi EN di atribut data-en)
 ├── assets/
+│   ├── desktop.webp    # screenshot MoviRo Desktop dari CI Windows
 │   ├── app.js          # daftar rilis + changelog + semua APK + bahasa ID/EN
 │   ├── styles.css      # semua gaya (tanpa framework, tanpa font eksternal)
 │   └── icon.png        # ikon aplikasi
@@ -76,6 +78,8 @@ statis di website.
   x86, maupun nama APK lain. Tidak ada tautan varian yang dikarang jika asetnya
   tidak tersedia. Rilis tanpa APK tetap ditampilkan dengan keterangan.
 - APK debug diberi label Debug dan tidak pernah dipilih oleh tombol utama.
+- ZIP `moviro-desktop-windows-*.zip` tampil di kartu rilisnya dan tombol
+  Windows mengarah ke ZIP rilis stabil terbaru.
 - Tombol utama memilih APK rilis stabil dengan versi tertinggi, mengutamakan
   Universal lalu ARM64 dan varian lain yang tersedia. Jika rilis stabil terbaru
   belum memiliki APK, tombol mengarah ke daftar versi agar pengguna memilih

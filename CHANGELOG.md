@@ -33,21 +33,17 @@ dimatikan total khusus Windows (Android tidak berubah). Di Android: halaman
 detail Glass Sheet, redesign Beranda Midnight Cinema, kucing ngintip donasi
 QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
 
-
 ### Removed
-- Ekstensi 18+ dimatikan total khusus MoviRo Desktop Windows (Android tidak berubah, tidak ada toggle untuk menghidupkan): ekstensi dengan `tvTypes` berisi `NSFW` — definisi yang sama dengan Android — tidak ditampilkan di daftar/pencarian ekstensi repository dan tidak ikut hitungan jumlah, jalur Pasang menolaknya walau dipanggil langsung, dan salinan yang terpasang sebelumnya dilepas dari runtime, file-nya dihapus, serta catatan terpasangnya dibersihkan saat start dan setiap refresh repository. File `.cs3` manual yang manifest-nya menyatakan NSFW ditolak sebelum jalan; provider manual yang setelah termuat menyatakan tipe NSFW langsung dilepas dan dihapus. Smoke CI repository mencetak jumlah tersaring dan membuktikan install 18+ ditolak. Modul `:app` tidak disentuh.
+- Ekstensi 18+ dimatikan total khusus MoviRo Desktop Windows (Android tidak berubah, tidak ada toggle untuk menghidupkan): ekstensi dengan `tvTypes` berisi `NSFW` — definisi yang sama dengan Android — tidak ditampilkan di daftar/pencarian ekstensi repository dan tidak ikut hitungan jumlah, jalur Pasang menolaknya walau dipanggil langsung, dan salinan yang terpasang sebelumnya dilepas dari runtime, file-nya dihapus, serta catatan terpasangnya dibersihkan saat start dan setiap refresh repository. File `.cs3` manual yang manifest-nya menyatakan NSFW ditolak sebelum jalan; provider manual yang setelah termuat menyatakan tipe NSFW langsung dilepas dan dihapus.
 
 ### Fixed
-- Smoke test MoviRo Desktop tidak lagi berhenti di item katalog pertama yang kebetulan 0 link: sampai 5 item dicoba berurutan untuk `loadLinks` (payload sama seperti Android: Movie/Live `dataUrl`, series `episode.data`), dan libmpv selalu diuji inisialisasi headless walau tidak ada link playable (`SMOKE links none`), sehingga DLL terpaket terbukti bisa dimuat di CI Windows. Modul `:app` tidak disentuh.
-- Runtime ekstensi MoviRo Desktop: plugin `.cs3` kini diterima sebagai `BasePlugin` (supertype asli ekstensi di library upstream), bukan di-cast ke stub host `Plugin` yang selalu gagal dengan `ClassCastException`; ekstensi bentuk lama yang mewarisi `Plugin` tetap menerima `load(context)`. Modul `:app` tidak disentuh.
+- Runtime ekstensi MoviRo Desktop: plugin `.cs3` kini diterima sebagai `BasePlugin` (supertype asli ekstensi di library upstream), bukan di-cast ke stub host `Plugin` yang selalu gagal dengan `ClassCastException`; ekstensi bentuk lama yang mewarisi `Plugin` tetap menerima `load(context)`.
 
 ### Added
-- MoviRo Desktop fase 5 (selesai semua sisa): ekstensi kini berjalan di proses worker terpisah per ekstensi (IPC JSON untuk muat/katalog/cari/detail/link, batas heap/metaspace, timeout yang membunuh worker, folder data + SharedPreferences per ekstensi yang awet, environment bersih, Job Object Windows kill-on-close/batas proses/memori bila bisa diterapkan) — ini containment crash/resource, bukan sandbox keamanan: worker tetap memakai token pengguna yang sama dan ekstensi harus dari sumber tepercaya. Settings ekstensi: tombol Settings per ekstensi terpasang menjalankan callback `openSettings` di worker dan melaporkan hasilnya jujur (dialog Android tidak bisa dirender di desktop; ekstensi tanpa settings dikatakan apa adanya). Unduhan desktop: tombol Unduh di detail/player dan layar Unduhan dengan progres, jeda/lanjut/batal/hapus, putar hasil unduhan, file langsung dilanjutkan dengan Range, HLS digabung segmennya menjadi `.ts` (termasuk dekripsi AES-128), header/referer/subtitle diteruskan, daftar awet antar-start. Cloudflare: jendela Microsoft Edge (mesin Chromium yang sama dengan WebView2) dengan profil khusus untuk menyelesaikan challenge manual, cookie `cf_clearance` + user-agent ditangkap lewat CDP, tersimpan per host, dan diteruskan ke HTTP ekstensi di worker. Smoke CI diperluas (sandbox PID/isolation/settings, unduhan lokal MP4+HLS, browser Edge/CDP) dan screenshot Beranda/Ekstensi/Unduhan/Settings/Cloudflare di artifact `smoke-log`; screenshot Ekstensi tidak lagi tertimpa Beranda. Modul `:app` tidak disentuh, APK Android tidak berubah.
-- Repository ekstensi MoviRo Desktop (fase 4): layar Ekstensi dengan link repository yang sama persis dengan Android (`repo.json` → `pluginLists` → `plugins.json`, repository bawaan Nonton Indo), tambah/hapus repository, daftar ekstensi gabungan dengan pencarian dan status terpasang, Pasang/Perbarui/Hapus tanpa restart. Bundle hanya dipasang bila ukuran + SHA-256 cocok dan manifest sesuai listing; HTTPS saja, link salah ditolak jujur (Android tidak mendukung short code, desktop juga tidak). Repository/cache/catatan terpasang awet antar-start. Smoke CI `--smoke-repository` memasang ekstensi terkecil dari repository bawaan lewat jalur repository dan mensyaratkan katalog tidak kosong; screenshot layar Ekstensi ditambah. Modul `:app` tidak disentuh, APK Android tidak berubah.
-- UI + player MoviRo Desktop (fase 3): Beranda Midnight Cinema nyata (header kompak chip source + pencarian, hero, shelf poster dengan cache gambar + header provider, skeleton mengikuti kartu), detail Glass Sheet kompak (backdrop, poster/meta/genre/sinopsis/pemeran, grid episode, pilihan server/kualitas, judul serupa), pencarian grid poster dengan pesan jujur bila source tidak mendukung, dan ekstensi `.cs3` tersimpan di folder data lalu dimuat otomatis saat start. Player libmpv ter-embed di window (JNA + wid SwingPanel, DLL shinchiro terpin SHA-256 dibundel CI) dengan play/pause, seek bar satu baris di bawah player (waktu kiri, bar tengah, durasi + fullscreen kanan), volume, header/referer/subtitle dari `ExtractorLink` diteruskan ke mpv. Smoke CI diperluas ke detail + `loadLinks` (host saja di log) + inisialisasi libmpv dan percobaan loadfile link pertama; screenshot GUI kini membuka Beranda dengan ekstensi smoke termuat. Modul `:app` tidak disentuh, APK Android tidak berubah.
-- Smoke test Windows CI untuk MoviRo Desktop: mode `--smoke-test <file.cs3> [--query teks]` menjalankan aplikasi desktop tanpa window (muat ekstensi, cetak source, ambil katalog + pencarian, exit non-zero bila gagal), dan workflow desktop menjalankannya di runner Windows dengan ekstensi publik resmi (InternetArchive/Dailymotion/Invidious) lalu mengupload log + screenshot GUI best-effort sebagai artifact `smoke-log`. Modul `:app` tidak disentuh.
-- Runtime ekstensi MoviRo Desktop (fase 2): modul `:plugin-runtime` baru mengonversi `.cs3` (dex) ke jar JVM dengan dex2jar (cache per SHA-256), memuatnya lewat classloader terisolasi, dan mendaftarkan provider-nya memakai library CloudStream upstream varian JVM yang sama dengan Android; stub `android.*` minimal dan bridge host ditulis sendiri. UI desktop kini bisa memilih file `.cs3`, menampilkan source terdaftar, memuat katalog, dan mencari judul, dengan error tampil apa adanya. Modul `:app` tidak disentuh, jadi APK Android tidak berubah. Batasan: belum ada player/UI katalog penuh, settings/resources ekstensi, atau Cloudflare WebView clearance (lihat `docs/desktop.md`).
-- Scaffold MoviRo Desktop (fase 1): modul `:shared` (Kotlin/JVM murni, tanpa dependensi eksternal) dan `:desktop` (Compose Multiplatform, window "MoviRo Desktop" tema Midnight Cinema) di repo yang sama, plus workflow CI Windows yang menghasilkan artifact `moviro-desktop-windows`. Aplikasi Android tidak berubah dan ukuran APK tidak bertambah: dependensi desktop hanya hidup di modul desktop dan `:app` belum meng-depend modul baru. Runtime ekstensi menyusul di fase 2 (lihat `docs/desktop.md`).
+- MoviRo Desktop: ekstensi kini berjalan di proses worker terpisah per ekstensi (IPC JSON untuk muat/katalog/cari/detail/link, batas heap/metaspace, timeout yang membunuh worker, folder data + SharedPreferences per ekstensi yang awet, environment bersih, Job Object Windows kill-on-close/batas proses/memori bila bisa diterapkan) — ini containment crash/resource, bukan sandbox keamanan: worker tetap memakai token pengguna yang sama dan ekstensi harus dari sumber tepercaya. Settings ekstensi: tombol Settings per ekstensi terpasang menjalankan callback `openSettings` di worker dan melaporkan hasilnya jujur (dialog Android tidak bisa dirender di desktop; ekstensi tanpa settings dikatakan apa adanya). Unduhan desktop: tombol Unduh di detail/player dan layar Unduhan dengan progres, jeda/lanjut/batal/hapus, putar hasil unduhan, file langsung dilanjutkan dengan Range, HLS digabung segmennya menjadi `.ts` (termasuk dekripsi AES-128), header/referer/subtitle diteruskan, daftar awet antar-start. Cloudflare: jendela Microsoft Edge (mesin Chromium yang sama dengan WebView2) dengan profil khusus untuk menyelesaikan challenge manual, cookie `cf_clearance` + user-agent ditangkap, tersimpan per host, dan diteruskan ke HTTP ekstensi di worker.
+- Repository ekstensi MoviRo Desktop: layar Ekstensi dengan link repository yang sama persis dengan Android (`repo.json` → `pluginLists` → `plugins.json`, repository bawaan Nonton Indo), tambah/hapus repository, daftar ekstensi gabungan dengan pencarian dan status terpasang, Pasang/Perbarui/Hapus tanpa restart. Bundle hanya dipasang bila ukuran + SHA-256 cocok dan manifest sesuai listing; HTTPS saja, link salah ditolak jujur (Android tidak mendukung short code, desktop juga tidak). Repository/cache/catatan terpasang awet antar-start.
+- UI + player MoviRo Desktop: Beranda Midnight Cinema nyata (header kompak chip source + pencarian, hero, shelf poster dengan cache gambar + header provider, skeleton mengikuti kartu), detail Glass Sheet kompak (backdrop, poster/meta/genre/sinopsis/pemeran, grid episode, pilihan server/kualitas, judul serupa), pencarian grid poster dengan pesan jujur bila source tidak mendukung, dan ekstensi `.cs3` tersimpan di folder data lalu dimuat otomatis saat start. Player libmpv ter-embed di window dengan play/pause, seek bar satu baris di bawah player (waktu kiri, bar tengah, durasi + fullscreen kanan), volume, header/referer/subtitle dari `ExtractorLink` diteruskan ke mpv.
+- Runtime ekstensi MoviRo Desktop: file `.cs3` yang sama dengan Android dikonversi dan dimuat di Windows, provider-nya terdaftar, katalog dan pencarian judul bekerja, dengan error tampil apa adanya.
 - Kucing maskot MoviRo kini ngintip di Beranda: pose ngintip dari balik pintu: kepala bulat miring mengelilingi tepi layar kiri/kanan secara acak dengan badan tersembunyi di balik tepi dan paw menggenggam garis tepi (pertama setelah beberapa detik, lalu jeda panjang), animasi hidup Compose-native (kepala berkala nongol sedikit lebih keluar lalu mundur lagi sementara paw tetap menempel di tepi, bobbing/sway halus, mata memelas berkedip acak kadang dobel; tanpa dependensi Lottie/GIF), menghilang, dan muncul lagi di posisi lain; mengetuknya membuka pop-up donasi berisi gambar QRIS dari `assets/donation_qris.jpg` (tinggal ganti file asetnya bila perlu). Hanya tampil di atas konten Beranda yang sudah termuat, tidak menghalangi scroll, dan menghormati pengaturan animasi mati (tampil statis tanpa gerak/kedip).
 - Tambahkan splash screen joyful saat aplikasi dibuka: maskot kucing MoviRo (karakter logo aplikasi — kucing hitam bermata oranye/teal yang melambai sambil memegang disc play, `res/drawable/moviro_cat_splash.xml`, vektor agar tajam di semua ukuran) memantul masuk dengan spring lembut, bobbing halus dengan bayangan yang bernapas, sparkle dan cincin cahaya di sekelilingnya, nama aplikasi muncul huruf demi huruf, tagline dwibahasa, dan titik loading yang memantul menggantikan spinner. Seluruh animasi Compose-native (dependensi Lottie dilepas), total ±2 detik, bisa di-tap untuk langsung masuk, dan konten di belakangnya sudah dimuat selama splash tampil. Bila animasi dimatikan (preferensi aplikasi atau animator sistem), maskot ditampilkan statis sebentar lalu langsung masuk.
 - Jadikan tombol ikon dinamis saat ditekan: `AnimatedIconButton`/`AnimatedFilledTonalIconButton` baru memakai spring `pressBounce` (menyusut ke 0.88 saat ditekan lalu memantul melewati ukuran semula saat dilepas) di seluruh layar, dan tombol kaca pemutar, tombol play/pause, serta tombol seek ±15 detik kini memakai feedback yang sama. Animasi tetap no-op bila motion dimatikan di pengaturan atau sistem.
@@ -57,14 +53,12 @@ QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
 - Ikon auto-play di pemutar fullscreen untuk lanjut ke episode berikutnya secara otomatis saat video selesai (tersimpan sebagai preferensi, hanya untuk series).
 - Tombol kapsul "Ep. Sebelumnya" dan "Ep. Selanjutnya" di kiri bawah pemutar fullscreen untuk berpindah episode; keduanya hanya tampil pada series yang punya daftar episode.
 
-- Tetapkan kontrak kerja agent di repo: `.github/arena/AGENTS.md` untuk agent Arena (satu branch per sesi, aturan merge/buka PR, verifikasi wajib) dan `.github/opencode/AGENTS.md` untuk agent CI opencode, plus pemeriksa mandiri `scripts/self-check.py` yang memvalidasi workflow opencode tanpa memanggil model.
-
 ### Changed
 - Revisi kompak halaman detail hasil test perangkat: tile episode jauh lebih kecil (grid 6 kolom, tinggi 48dp, jendela 36 tile), tombol aksi/ikon 48dp, chip genre dan pill musim lebih ramping, poster dan judul sedikit lebih kecil, kartu progres lebih slim; kontrol bawah player kini satu baris di dalam player (waktu posisi, seek bar fleksibel di tengah, durasi, fullscreen) dengan padding dari tepi sehingga thumb utuh dan tidak nempel tepi bawah; batas player–sheet lurus tanpa sudut membulat dan tanpa menimpa player. Skeleton detail mengikuti ukuran dan posisi baru.
-- Redesign halaman detail movie/series bergaya "Glass Sheet" yang sinkron dengan Beranda Midnight Cinema: pemutar inline full-bleed di atas dengan overlay bersih (tombol kembali kaca, pill sumber, kontrol seek/play di tengah tanpa tumpang tindih — spinner buffering kini di dalam disc play, bukan melayang di atasnya), konten naik sebagai sheet membulat menimpa pemutar berisi poster + judul + badge episode + meta rating emas + chip genre, baris aksi ringkas (tombol tonton lebar + tombol ikon kotak Favorit/Unduh, trailer/unduhan jadi chip ringkas), kartu progres slim berbar emas, episode jadi grid tile nomor 4 kolom dengan pemilih musim ringkas (detail episode tetap lewat bottom sheet), penyedia streaming jadi chip berinisial dengan centang aktif, sinopsis/credits/judul serupa dengan header section beraksen teal. Sheet memakai warna permukaan tema sehingga terbaca sama rapi di tema gelap maupun terang mint (area pemutar tetap gelap di keduanya), skeleton loading dan state error/kosong meniru layout baru, dan bagian detail dirapikan ke `DetailSections.kt`.
+- Redesign halaman detail movie/series bergaya "Glass Sheet" yang sinkron dengan Beranda Midnight Cinema: pemutar inline full-bleed di atas dengan overlay bersih (tombol kembali kaca, pill sumber, kontrol seek/play di tengah tanpa tumpang tindih — spinner buffering kini di dalam disc play, bukan melayang di atasnya), konten naik sebagai sheet membulat menimpa pemutar berisi poster + judul + badge episode + meta rating emas + chip genre, baris aksi ringkas (tombol tonton lebar + tombol ikon kotak Favorit/Unduh, trailer/unduhan jadi chip ringkas), kartu progres slim berbar emas, episode jadi grid tile nomor 4 kolom dengan pemilih musim ringkas (detail episode tetap lewat bottom sheet), penyedia streaming jadi chip berinisial dengan centang aktif, sinopsis/credits/judul serupa dengan header section beraksen teal. Sheet memakai warna permukaan tema sehingga terbaca sama rapi di tema gelap maupun terang mint (area pemutar tetap gelap di keduanya), skeleton loading dan state error/kosong meniru layout baru.
 - Redesign Beranda bergaya Midnight Cinema: header ringkas hanya menyisakan pemilih bahasa sumber (pill globe + kode bahasa) dan tombol pencarian teal, tombol refresh diganti pull-to-refresh; pilihan utama kini carousel card-deck bertumpuk yang bisa digeser (kartu berikutnya mengintip terotasi di belakang, indikator titik tetap bisa diketuk); chip sumber aktif teal penuh di bawah carousel; baris bento "Lanjut menonton" (progress emas, placeholder maskot kucing bila riwayat kosong) berdampingan dengan ubin "Trending sekarang", diikuti baris poster trending; navigasi bawah jadi dock kaca melayang berbentuk pill dengan item aktif teal. Tema gelap memakai basis navy-hitam dengan aksen teal/emas, tema terang memakai adaptasi palet yang sama dan tetap terbaca; animasi deck menghormati preferensi animasi mati.
 - Revisi Beranda hasil test perangkat: header diperkecil jadi satu panel kaca kompak dua baris (logo + nama, pill bahasa, pencarian; chip sumber bentuk awal pindah ke baris bawah header, bukan dropdown); posisi chip sumber lama di bawah carousel diganti chip list katalog (Semua + katalog yang benar-benar ada) yang men-scroll halus ke section-nya; label bento pindah ke dalam ubin agar tidak kepotong; section "Lanjut menonton" dan baris trending tidak lagi dobel.
-- Sinkronkan seluruh Beranda ke layout baru: shimmer loading kini meniru persis struktur baru (header panel asli, hero card-deck dengan kartu mengintip + titik, chip katalog, bento berlabel, baris trending) tanpa shelf "Lanjut menonton" lama; komponen bersama (kartu poster, header section, chip, state kosong/error, skeleton grid/filter, judul halaman tab lain) disamakan radius, badge, aksen teal/emas, dan target sentuh 48dp; kode dan string sisa layout lama yang tidak terpakai dihapus, dan bagian Beranda dirapikan ke `HomeSections.kt`.
+- Sinkronkan seluruh Beranda ke layout baru: shimmer loading kini meniru persis struktur baru (header panel asli, hero card-deck dengan kartu mengintip + titik, chip katalog, bento berlabel, baris trending) tanpa shelf "Lanjut menonton" lama; komponen bersama (kartu poster, header section, chip, state kosong/error, skeleton grid/filter, judul halaman tab lain) disamakan radius, badge, aksen teal/emas, dan target sentuh 48dp.
 - Kurangi rasa delay di seluruh UI: feedback tekan tombol kini memakai attack spring cepat (~70ms ke target tekan, lepas tetap memantul), debounce pencarian 450→250ms, token `Motion.MediumMs` 240→200ms, indikator gestur pemutar hilang setelah 450ms (sebelumnya 800ms), dan fade indikator gestur memakai durasi Fast.
 - Percepat tampilan yang tertunda: splash bisa di-tap untuk langsung masuk (sekalian menutup sentuhan agar tidak bocor ke konten di bawahnya), animasi keluar splash 360→200ms, ticker posisi pemutar 500→200ms sehingga seek bar dan status buffering terasa mengikuti ketukan lebih cepat (penyimpanan progress tetap ±2 detik), dan polling daftar unduhan 750→400ms.
 - Halaman detail series kini langsung menampilkan episode terakhir ditonton: season dan daftar episode otomatis tergeser ke episode tersebut, dan pemutar (auto-play di detail maupun tombol putar) memutar episode terakhir yang ditonton yang sama.
@@ -91,8 +85,8 @@ QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
 - Rapikan kembali pemutar fullscreen: kapsul episode menempel di sisi paling kiri baris kontrol bawah, arah ikon putar-ulang/maju ±15 detik sesuai arah seek (mundur ↺, maju ↻), dan baris judul serta kontrol atas naik ke posisi paling atas.
 - Putar stream yang membutuhkan interceptor sesi ekstensi (`getVideoInterceptor`): link seperti Idlix/majorplay tidak lagi dibuang sebagai “tidak menyediakan link playable”, dan interceptor yang sama dipakai saat validasi serta oleh Media3 untuk manifest, varian, segmen, dan audio.
 - Sinkronkan gestur volume pemutar dengan volume media perangkat dan tampilkan indikator pemutar setiap kali tombol volume perangkat ditekan.
-- Open CloudStream extension settings callbacks on the AppCompat host required by extensions using AndroidX fragments.
-- Package AndroidX Preference and Material Components used by extension settings fragments.
+- Pengaturan bawaan ekstensi CloudStream kini terbuka dengan benar, termasuk yang memakai fragment AndroidX.
+- Pengaturan ekstensi yang memakai komponen AndroidX Preference dan Material kini terbuka dengan benar.
 
 ## [3.21.2] - 2026-12-13
 
@@ -139,10 +133,6 @@ QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
 
 ### Added
 
-- Situs MoviRo menampilkan riwayat versi, catatan perubahan dari rilis resmi,
-  serta seluruh varian APK yang tersedia per versi, tanpa tautan halaman
-  repositori pada tampilan.
-
 - Buka pengaturan bawaan ekstensi aktif dari ikon sumber di Beranda, bila
   ekstensi menyediakannya. Jika ikon sumber tidak bisa dimuat, Beranda
   menampilkan ikon MoviRo tanpa menghilangkan akses ke pengaturan.
@@ -187,11 +177,6 @@ QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
   nama asli dan URL repositori disembunyikan pada daftar, halaman ekstensi,
   label aksesibilitas sinkronisasi, dan keterangan konflik sumber.
 
-- Situs menampilkan APK debug dengan warna merah pada baris terakhir pilihan
-  APK, memperbarui URL aset agar perubahan tampilan segera dimuat, serta
-  menandai APK Universal stabil terbaru sebagai rekomendasi dan menjelaskan
-  kecocokan ARM64 untuk perangkat Android modern.
-
 - Unduhan baru disimpan di `Download/moviro/Judul - Sumber/` atau, untuk
   serial, `Download/moviro/Judul Seri - Sumber/Season 02 Episode 05/`.
   Unduhan lama tetap memakai lokasi, URI, dan cache yang tercatat, tanpa migrasi
@@ -206,7 +191,6 @@ QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
 
 - Refresh Beranda menyinkronkan semua repositori sebelum memuat ulang katalog
   aktif. Sinkronisasi di detail repositori hanya memperbarui repositori itu.
-- Registry ekstensi bawaan menggunakan `HamzahSk/moviro-extension`.
 - Halaman detail tidak memutar otomatis secara bawaan. Autoplay yang diaktifkan
   di pengaturan tidak mengambil alih sesi yang sudah berjalan.
 - Pengaturan menjadi enam halaman tersendiri untuk tampilan, ekstensi dan sumber,
@@ -291,9 +275,6 @@ QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
   digulir saat ruang terbatas. Ikon aplikasi juga diperbarui.
 - Pengaturan menampilkan ringkasan repositori dan sumber. Repositori yang sudah
   disetel beserta daftar ekstensi terverifikasinya dimigrasikan otomatis.
-- GitHub Actions menandatangani dan memverifikasi APK berdasarkan tag versi,
-  lalu menerbitkannya bersama catatan rilis dan `SHA256SUMS.txt`.
-
 ### Fixed
 
 - **Pemutaran:** deteksi HLS/DASH tanpa ekstensi URL dan dukungan MP4
@@ -343,20 +324,6 @@ First release under the MoviRo identity and the new application id.
   **MoviRo**.
 - Launcher icon now ships from `res/mipmap-*` (`@mipmap/ic_launcher`) instead of
   the drawable vector, so every density gets its bitmap asset.
-- CI: APKs and workflow artifacts are named `moviro-<abi>`, and the build now
-  fails when the produced APK does not declare `com.moviro.app`.
-- `rootProject.name` is `MoviRo`.
-
-### Fixed
-
-- Version name shown in Settings comes from the build itself, so CI-stamped
-  releases display the tag version.
-
-### Removed
-
-- The old `rofil.movie.app` package tree and the legacy Freepi stream naming in
-  workflows and documentation.
-
 [Unreleased]: https://github.com/HamzahSk/Freepi-Agent/compare/v2.1.0...HEAD
 [2.1.0]: https://github.com/HamzahSk/Freepi-Agent/compare/v1.0.0...v2.1.0
 [1.0.0]: https://github.com/HamzahSk/Freepi-Agent/releases/tag/v1.0.0
