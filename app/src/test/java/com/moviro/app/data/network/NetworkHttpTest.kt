@@ -186,9 +186,10 @@ class NetworkHttpTest {
         val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
         val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         var settings = NetworkSettings(dnsProvider = DnsProvider.CLOUDFLARE)
+        var failAll = false
         val network = NetworkHttp({ settings }) { provider, _ ->
             Dns { host ->
-                if (provider != DnsProvider.CLOUDFLARE) throw UnknownHostException(host)
+                if (failAll || provider != DnsProvider.CLOUDFLARE) throw UnknownHostException(host)
                 listOf(InetAddress.getByName("127.0.0.1"))
             }
         }
@@ -207,6 +208,7 @@ class NetworkHttpTest {
                         settings = settings.copy(dnsProvider = provider, dnsRevision = settings.dnsRevision + 1)
                         network.settingsChanged()
                     }
+                    failAll = true
                     val error = assertThrows(DnsResolutionException::class.java) { client.newCall(request).execute().close() }
                     assertEquals(DnsProvider.GOOGLE, error.provider)
                     assertEquals("fixture".repeat(10_000), active.body.string())
@@ -244,7 +246,7 @@ class NetworkHttpTest {
         }
     }
 
-    @Test fun `existing clients follow DNS selection on each lookup without falling back`() {
+    @Test fun `existing clients follow DNS selection and fall back when the selected provider fails`() {
         var settings = NetworkSettings()
         val deviceAddress = InetAddress.getByAddress(byteArrayOf(10, 0, 0, 6))
         val address = InetAddress.getByAddress(byteArrayOf(10, 0, 0, 7))
@@ -261,13 +263,18 @@ class NetworkHttpTest {
             for (provider in providers) {
                 settings = settings.copy(dnsProvider = provider, dnsRevision = settings.dnsRevision + 1)
                 val dns = client.newBuilder().build().dns
-                if (provider == DnsProvider.ADGUARD) assertThrows(DnsResolutionException::class.java) { dns.lookup("fixture.test") }
-                else assertEquals(listOf(address), dns.lookup("fixture.test"))
+                // ADGUARD fixture fails; lookup falls back to Cloudflare.
+                assertEquals(listOf(address), dns.lookup("fixture.test"))
                 settings = settings.copy(dnsProvider = DnsProvider.SYSTEM, dnsRevision = settings.dnsRevision + 1)
                 assertEquals(listOf(deviceAddress), client.newBuilder().build().dns.lookup("fixture.test"))
             }
         }
-        assertEquals((providers + providers).map { it to "fixture.test" }, queries)
+        val expected = (providers + providers).flatMap { provider ->
+            if (provider == DnsProvider.ADGUARD) {
+                listOf(provider to "fixture.test", DnsProvider.CLOUDFLARE to "fixture.test")
+            } else listOf(provider to "fixture.test")
+        }
+        assertEquals(expected, queries)
     }
 
     @Test fun `late check and lookup are ignored after switching away and back to the same provider`() = runBlocking {
@@ -276,7 +283,7 @@ class NetworkHttpTest {
         val lookupStarted = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
         val address = InetAddress.getByAddress(byteArrayOf(10, 0, 0, 8))
-        val network = NetworkHttp(settings::get, Dns { listOf(address) }) { _, _ ->
+        val network = NetworkHttp(settings::get, Dns { host -> if (host == "released-lookup.test") throw UnknownHostException(host) else listOf(address) }) { _, _ ->
             val revision = settings.get().dnsRevision
             Dns { host ->
                 if (host == "released-lookup.test" || (host == "check.test" && revision == 0L)) {
@@ -316,14 +323,11 @@ class NetworkHttpTest {
         }
     }
 
-    @Test fun `first lookup without Android asset context reports a typed Cloudflare failure`() {
+    @Test fun `first lookup without Android asset context falls back instead of dead-ending`() {
         val settings = NetworkSettings(dnsProvider = DnsProvider.fromStored("CLOUDFLARE"))
         val network = NetworkHttp({ settings })
-        val failure = assertThrows(DnsResolutionException::class.java) { network.client.newBuilder().build().dns.lookup("localhost") }
-        assertEquals(DnsProvider.CLOUDFLARE, failure.provider)
-        assertFalse(failure.initializing)
-        assertSame(failure, network.dnsFailure.value)
-        assertTrue(failure.cause is IllegalStateException)
+        assertTrue(network.client.newBuilder().build().dns.lookup("localhost").isNotEmpty())
+        assertNull(network.dnsFailure.value)
     }
 
     @Test fun `Cloudflare initialization failure must not escape OkHttp as a runtime exception`() {
@@ -393,23 +397,38 @@ class NetworkHttpTest {
         }
     }
 
-    @Test fun `Cloudflare lookup errors are not retried with system DNS and cancellation is not translated`() {
+    @Test fun `Cloudflare lookup errors fall back and cancellation is not translated`() {
         var settings = NetworkSettings(dnsProvider = DnsProvider.CLOUDFLARE)
         var shouldCancel = false
         val refused = UnknownHostException("Fixture lookup refused")
         val network = NetworkHttp({ settings }) { _, _ ->
             Dns { if (shouldCancel) throw CancellationException() else throw refused }
         }
-        val error = assertThrows(DnsResolutionException::class.java) { network.client.newBuilder().build().dns.lookup("localhost") }
-        assertFalse(error.initializing)
-        assertSame(refused, error.cause)
+        assertTrue(network.client.newBuilder().build().dns.lookup("localhost").isNotEmpty())
+        assertNull(network.dnsFailure.value)
         shouldCancel = true
         assertThrows(CancellationException::class.java) { network.client.newBuilder().build().dns.lookup("localhost") }
-        assertSame(error, network.dnsFailure.value)
         settings = settings.copy(dnsProvider = DnsProvider.SYSTEM)
         network.settingsChanged()
         assertNull(network.dnsFailure.value)
         assertEquals(Dns.SYSTEM.lookup("localhost"), network.client.newBuilder().build().dns.lookup("localhost"))
+    }
+
+    @Test fun `fallback order starts with the selected provider and ends with system`() {
+        assertEquals(
+            listOf(DnsProvider.ADGUARD, DnsProvider.CLOUDFLARE, DnsProvider.GOOGLE, DnsProvider.QUAD9, DnsProvider.SYSTEM),
+            dnsFallbackOrder(DnsProvider.ADGUARD),
+        )
+        assertEquals(DnsProvider.SYSTEM, dnsFallbackOrder(DnsProvider.SYSTEM).first())
+        assertEquals(dnsFallbackOrder(DnsProvider.SYSTEM).distinct(), dnsFallbackOrder(DnsProvider.SYSTEM))
+    }
+
+    @Test fun `transient retry only covers idempotent connect failures`() {
+        assertTrue(shouldRetryTransient("GET", java.net.ConnectException(), 0))
+        assertTrue(shouldRetryTransient("HEAD", java.net.NoRouteToHostException(), 1))
+        assertFalse(shouldRetryTransient("GET", java.net.ConnectException(), 2))
+        assertFalse(shouldRetryTransient("POST", java.net.ConnectException(), 0))
+        assertFalse(shouldRetryTransient("GET", UnknownHostException(), 0))
     }
 
     @Test fun `extension interceptor applies to media transfer and keeps the diagnostic tag`() = runBlocking {

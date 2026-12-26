@@ -4,6 +4,8 @@ import com.moviro.app.data.network.DnsProvider
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.cert.CertPathValidatorException
@@ -25,6 +27,10 @@ internal class SourceOperationTimeoutException : SourceException("Source operati
 
 internal class TlsVerificationException(cause: Throwable) : SourceException("Could not verify a secure connection", cause)
 
+/** The network refused or reset the connection (often ISP/DPI filtering), not a certificate problem. */
+internal class ConnectionRejectedException(cause: Throwable) :
+    NetworkUnavailableException("Connection was refused or reset by the network", cause)
+
 internal class HttpResponseException(val status: Int) : SourceException("HTTP request failed ($status)")
 
 internal class DnsResolutionException(val provider: DnsProvider, val initializing: Boolean, val revision: Long, cause: Throwable) :
@@ -43,8 +49,20 @@ internal fun Throwable.isTlsFailure(): Boolean = causes().any { error ->
     error.isCertificateError() || (error is IOException && error.suppressed.take(4).any { it.causes().any(Throwable::isCertificateError) })
 }
 
-private fun Throwable.isCertificateError(): Boolean = this is TlsVerificationException || this is SSLHandshakeException ||
-    this is SSLPeerUnverifiedException || this is CertificateException || this is CertPathValidatorException
+// A bare SSLHandshakeException is usually a reset/filtered connection, not a
+// bad certificate; only a handshake whose cause chain holds a certificate
+// error counts as TLS verification failure.
+private fun Throwable.isCertificateError(): Boolean = this is TlsVerificationException ||
+    this is SSLPeerUnverifiedException || this is CertificateException || this is CertPathValidatorException ||
+    (this is SSLHandshakeException && causes().drop(1).any {
+        it is CertificateException || it is CertPathValidatorException || it is SSLPeerUnverifiedException
+    })
+
+internal fun Throwable.isConnectionRejected(): Boolean {
+    fun rejected(error: Throwable) = error is ConnectException || error is NoRouteToHostException ||
+        (error is SSLHandshakeException && !error.isCertificateError())
+    return causes().any { error -> rejected(error) || error.suppressed.take(7).any(::rejected) }
+}
 
 internal fun Throwable.cancellationCause(): CancellationException? = causes().filterIsInstance<CancellationException>().firstOrNull()
 
@@ -71,6 +89,7 @@ internal fun Exception.transportFailure(): SourceException? {
         hasDnsProviderFailure() -> if (this is NetworkUnavailableException) this else NetworkUnavailableException(cause = this)
         isTlsFailure() -> if (this is TlsVerificationException) this else TlsVerificationException(this)
         isNetworkTimeout() -> if (this is NetworkTimeoutException) this else NetworkTimeoutException(this)
+        isConnectionRejected() -> if (this is ConnectionRejectedException) this else ConnectionRejectedException(this)
         this is NetworkUnavailableException -> this
         causes().any { it is IOException || it is NetworkUnavailableException } -> NetworkUnavailableException(cause = this)
         else -> null
