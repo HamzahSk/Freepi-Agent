@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inner paw layer of the peeking donation cat. Same 200x200 viewport as moviro_cat_peek.xml so layers align. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="87dp"
+    android:height="87dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Inner paw, waved by Compose around its centre (160,168). -->
+    <path
+        android:fillColor="#2F3038"
+        android:pathData="M160,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
+    <path
+        android:pathData="M153,158 L153,168 M167,158 L167,168"
+        android:strokeWidth="3"
+        android:strokeColor="#C7C8C9"
+        android:strokeLineCap="round" />
+</vector>

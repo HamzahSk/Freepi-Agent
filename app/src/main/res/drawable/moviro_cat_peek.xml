@@ -3,8 +3,8 @@
      the splash (amber/teal eyes), pleading face, paws gripping the edge.
      Drawn facing forward; the right-edge placement mirrors it in Compose. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="76dp"
-    android:height="76dp"
+    android:width="87dp"
+    android:height="87dp"
     android:viewportWidth="200"
     android:viewportHeight="200">
     <!-- Ears -->
@@ -39,40 +39,7 @@
         android:strokeWidth="5"
         android:strokeColor="#C7C8C9"
         android:strokeLineCap="round" />
-    <!-- Big watery eyes looking up: amber left, teal right -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M68,96 m-17,0 a17,19 0 1,0 34,0 a17,19 0 1,0 -34,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M132,96 m-17,0 a17,19 0 1,0 34,0 a17,19 0 1,0 -34,0" />
-    <path
-        android:fillColor="#F7AF52"
-        android:pathData="M68,90 m-11,0 a11,13 0 1,0 22,0 a11,13 0 1,0 -22,0" />
-    <path
-        android:fillColor="#14B98A"
-        android:pathData="M132,90 m-11,0 a11,13 0 1,0 22,0 a11,13 0 1,0 -22,0" />
-    <path
-        android:fillColor="#131014"
-        android:pathData="M68,88 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
-    <path
-        android:fillColor="#131014"
-        android:pathData="M132,88 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
-    <!-- Tear-shine highlights -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M63,82 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M127,82 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.85"
-        android:pathData="M73,97 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.85"
-        android:pathData="M137,97 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <!-- Eyes live in moviro_cat_peek_eyes.xml so Compose can blink them. -->
     <!-- Blush -->
     <path
         android:fillColor="#F2A7A0"
@@ -101,11 +68,9 @@
     <path
         android:fillColor="#2F3038"
         android:pathData="M40,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
+    <!-- Inner paw lives in moviro_cat_peek_paw.xml so Compose can wave it. -->
     <path
-        android:fillColor="#2F3038"
-        android:pathData="M160,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
-    <path
-        android:pathData="M33,158 L33,168 M47,158 L47,168 M153,158 L153,168 M167,158 L167,168"
+        android:pathData="M33,158 L33,168 M47,158 L47,168"
         android:strokeWidth="3"
         android:strokeColor="#C7C8C9"
         android:strokeLineCap="round" />
