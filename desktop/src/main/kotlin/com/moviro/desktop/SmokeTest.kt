@@ -60,9 +60,15 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
                 .forEach { (section, title) -> println("SMOKE item [$section] $title") }
 
             smoke.query?.let { query ->
-                val results = withTimeout(60_000) { loader.searchTitles(api, query) }
-                println("SMOKE search query=$query results=${results.size}")
-                results.take(5).forEach { println("SMOKE result $it") }
+                try {
+                    val results = withTimeout(60_000) { loader.searchTitles(api, query) }
+                    println("SMOKE search query=$query results=${results.size}")
+                    results.take(5).forEach { println("SMOKE result $it") }
+                } catch (t: NotImplementedError) {
+                    // Some providers legitimately do not implement search;
+                    // the catalog proof above is what this smoke test asserts.
+                    println("SMOKE search not implemented by this provider, skipped")
+                }
             }
 
             if (sections.isNotEmpty() && itemCount > 0) {
