@@ -26,6 +26,7 @@
     <string name="error_blocked">Sumber ini sementara memblokir permintaan. Coba sumber lain.</string>
     <string name="error_network">Periksa koneksi internet lalu coba lagi.</string>
     <string name="error_network_timeout">Waktu koneksi habis. Coba lagi.</string>
+    <string name="error_connection_rejected">Jaringan menolak atau memblokir koneksi ini. Coba lagi, atau pilih penyedia DNS lain di Pengaturan Jaringan.</string>
     <string name="error_operation_timeout">Operasi terlalu lama. Coba lagi.</string>
     <string name="error_tls">Koneksi aman tidak dapat diverifikasi. Periksa tanggal dan waktu perangkat atau hubungi pengelola sumber atau repositori.</string>
     <string name="error_http">Server tidak dapat menyediakan data yang diminta. Coba lagi atau pilih sumber lain.</string>

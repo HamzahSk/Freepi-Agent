@@ -17,6 +17,7 @@ import com.moviro.app.data.remote.StreamFailure
 import com.moviro.app.data.remote.StreamResolutionException
 import com.moviro.app.data.remote.cancellationCause
 import com.moviro.app.data.remote.dnsProviderFailure
+import com.moviro.app.data.remote.isConnectionRejected
 import com.moviro.app.data.remote.isNetworkTimeout
 import com.moviro.app.data.remote.isTlsFailure
 import com.moviro.app.data.remote.transportFailure
@@ -37,6 +38,7 @@ fun Throwable.userMessage(): Int {
         dnsFailure?.initializing == true -> R.string.error_dns_init
         dnsFailure != null -> R.string.error_dns_lookup
         isNetworkTimeout() -> R.string.error_network_timeout
+        isConnectionRejected() -> R.string.error_connection_rejected
         this is SourceOperationTimeoutException -> R.string.error_operation_timeout
         this is ExtensionIncompatibleException -> R.string.error_extension_incompatible
         this is AccessBlockedException -> if (httpStatus != null) R.string.error_stream_denied else R.string.error_blocked
