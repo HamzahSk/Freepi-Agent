@@ -1,0 +1,27 @@
+// Desktop (Windows) app. All heavy desktop-only dependencies live ONLY here,
+// never in :app, so the Android APK size is unaffected.
+plugins {
+    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.compose")
+}
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
+dependencies {
+    implementation(project(":shared"))
+    implementation(compose.desktop.currentOs)
+    implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
+    implementation("org.jetbrains.compose.ui:ui:1.10.3")
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.moviro.desktop.MainKt"
+        nativeDistributions {
+            targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
+            packageName = "MoviRoDesktop"
+            packageVersion = "0.1.0"
+        }
+    }
+}

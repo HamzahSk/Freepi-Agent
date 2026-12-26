@@ -25,3 +25,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "MoviRo"
 include(":app")
+include(":shared")
+include(":desktop")
