@@ -88,11 +88,15 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
    berbeda dari kode MoviRo sendiri — distribusi publik aplikasi desktop
    wajib menyertakan pemberitahuan lisensi + tawaran source sesuai GPL
    untuk komponen itu. Link DRM ditolak jujur (tidak ada DRM support).
-   Smoke CI diperluas: setelah katalog, item pertama di-`load()` detail,
-   `loadLinks()` dihitung dan host-nya dicetak (tanpa URL penuh), lalu
-   libmpv diinisialisasi headless dan mencoba `loadfile` link pertama
-   ±5 detik — link eksternal mati dilaporkan apa adanya dan tidak
-   menggagalkan job, kegagalan inisialisasi libmpv menggagalkan.
+   Smoke CI diperluas: setelah katalog, sampai 5 item pertama dicoba
+   berurutan (`load()` detail lalu `loadLinks()`; payload-nya sama seperti
+   `:app`: Movie/Live `dataUrl`, series `episode.data`), tiap percobaan
+   mencetak nama item + jumlah link + host (tanpa URL penuh), berhenti di
+   link playable pertama. libmpv selalu diinisialisasi headless: dengan
+   link ia mencoba `loadfile` ±5 detik, tanpa link (`SMOKE links none`)
+   siklus create/initialize/terminate saja membuktikan DLL bisa dimuat —
+   link eksternal mati dilaporkan apa adanya dan tidak menggagalkan job,
+   kegagalan inisialisasi libmpv menggagalkan.
    Screenshot CI membuka GUI dengan `--cs3` ekstensi smoke dan menunggu
    katalog+poster termuat, jadi buktinya Beranda berisi poster.
    Batasan fase 3: belum ada favorit/progres/unduhan desktop, settings

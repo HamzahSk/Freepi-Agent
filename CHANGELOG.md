@@ -23,6 +23,7 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 ## [Unreleased]
 
 ### Fixed
+- Smoke test MoviRo Desktop tidak lagi berhenti di item katalog pertama yang kebetulan 0 link: sampai 5 item dicoba berurutan untuk `loadLinks` (payload sama seperti Android: Movie/Live `dataUrl`, series `episode.data`), dan libmpv selalu diuji inisialisasi headless walau tidak ada link playable (`SMOKE links none`), sehingga DLL terpaket terbukti bisa dimuat di CI Windows. Modul `:app` tidak disentuh.
 - Runtime ekstensi MoviRo Desktop: plugin `.cs3` kini diterima sebagai `BasePlugin` (supertype asli ekstensi di library upstream), bukan di-cast ke stub host `Plugin` yang selalu gagal dengan `ClassCastException`; ekstensi bentuk lama yang mewarisi `Plugin` tetap menerima `load(context)`. Modul `:app` tidak disentuh.
 
 ### Added

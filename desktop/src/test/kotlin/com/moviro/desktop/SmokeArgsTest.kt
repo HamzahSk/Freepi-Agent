@@ -1,6 +1,8 @@
 package com.moviro.desktop
 
 import org.junit.Assert.assertEquals
+import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.TvType
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -38,5 +40,19 @@ class SmokeArgsTest {
         assertThrows(IllegalArgumentException::class.java) {
             parseSmokeArgs(arrayOf("--smoke-test", "ext.cs3", "--bogus"))
         }
+    }
+
+    @Test
+    fun `movie playable data is dataUrl like the Android app`() {
+        // :app passes MovieLoadResponse.dataUrl to loadLinks verbatim; the
+        // desktop smoke must hand over the same opaque payload.
+        val detail = MovieLoadResponse("Title", "https://x.test/movie", "Api", TvType.Movie, "opaque-data")
+        assertEquals("opaque-data", smokePlayableData(detail))
+    }
+
+    @Test
+    fun `blank playable data means no attempt`() {
+        val detail = MovieLoadResponse("Title", "https://x.test/movie", "Api", TvType.Movie, "  ")
+        assertNull(smokePlayableData(detail))
     }
 }

@@ -61,57 +61,67 @@ fun runSmokeTest(smoke: SmokeArgs): Int {
                 .take(5)
                 .forEach { (section, item) -> println("SMOKE item [$section] ${item.name}") }
 
-            // Detail + links + player proof. External links may be dead from
-            // the runner; that is reported honestly but does not fail the
-            // smoke. libmpv failing to initialize DOES fail it.
-            val firstItem = shelves.firstOrNull()?.list?.firstOrNull()
-            if (firstItem != null) {
+            // Detail + links + player proof. The first catalog item may
+            // legitimately resolve to zero links (dead upload, region lock),
+            // so try up to five items before giving up on a playable link.
+            // External links may be dead from the runner; that is reported
+            // honestly but does not fail the smoke. libmpv failing to
+            // initialize DOES fail it, even when no link was found.
+            var playback: PlaybackRequest? = null
+            val candidates = shelves.flatMap { it.list }
+                .distinctBy { it.url }
+                .take(SMOKE_LINK_ATTEMPTS)
+            for ((index, item) in candidates.withIndex()) {
                 try {
-                    val detail = withTimeout(90_000) { loader.loadDetail(api, firstItem.url) }
-                    println(
-                        "SMOKE detail name=${detail.name} type=${detail.type} " +
-                            "poster=${detail.posterUrl != null} plot=${!detail.plot.isNullOrBlank()}",
-                    )
-                    val data = when (detail) {
-                        is com.lagradost.cloudstream3.MovieLoadResponse -> detail.dataUrl
-                        is com.lagradost.cloudstream3.LiveStreamLoadResponse -> detail.dataUrl
-                        is com.lagradost.cloudstream3.TvSeriesLoadResponse ->
-                            detail.episodes.orEmpty().firstOrNull()?.data
-                        is com.lagradost.cloudstream3.AnimeLoadResponse ->
-                            detail.episodes.orEmpty().values.firstOrNull()
-                                ?.firstOrNull()?.data
-                        else -> null
-                    }
-                    if (data.isNullOrBlank()) {
-                        println("SMOKE links skipped: detail has no playable data")
-                    } else {
-                        val resolved = withTimeout(120_000) { loader.loadLinks(api, data) }
-                        val playable = resolved.links.filterNot { it is DrmExtractorLink }
+                    val detail = withTimeout(90_000) { loader.loadDetail(api, item.url) }
+                    if (index == 0) {
                         println(
-                            "SMOKE links total=${resolved.links.size} playable=${playable.size} " +
-                                "subtitles=${resolved.subtitles.size} " +
-                                "hosts=${playable.map { linkHost(it.url) }.distinct().joinToString(",")}",
+                            "SMOKE detail name=${detail.name} type=${detail.type} " +
+                                "poster=${detail.posterUrl != null} plot=${!detail.plot.isNullOrBlank()}",
                         )
-                        val firstLink = playable.firstOrNull()
-                        if (firstLink != null) {
-                            smokePlayer(
-                                PlaybackRequest(
-                                    title = detail.name,
-                                    url = firstLink.url,
-                                    headers = firstLink.getAllHeaders()
-                                        .filterValues { it.isNotBlank() },
-                                    subtitles = resolved.subtitles.map {
-                                        (it.lang.ifBlank { "Subtitle" }) to it.url
-                                    },
-                                ),
-                            )
-                        }
                     }
+                    val data = smokePlayableData(detail)
+                    if (data.isNullOrBlank()) {
+                        println("SMOKE links item=${item.name} total=0 playable=0 (no playable data)")
+                        continue
+                    }
+                    val resolved = withTimeout(120_000) { loader.loadLinks(api, data) }
+                    val playable = resolved.links.filterNot { it is DrmExtractorLink }
+                    println(
+                        "SMOKE links item=${item.name} total=${resolved.links.size} " +
+                            "playable=${playable.size} subtitles=${resolved.subtitles.size} " +
+                            "hosts=${playable.map { linkHost(it.url) }.distinct().joinToString(",")}",
+                    )
+                    val firstLink = playable.firstOrNull() ?: continue
+                    playback = PlaybackRequest(
+                        title = detail.name,
+                        url = firstLink.url,
+                        headers = firstLink.getAllHeaders()
+                            .filterValues { it.isNotBlank() },
+                        subtitles = resolved.subtitles.map {
+                            (it.lang.ifBlank { "Subtitle" }) to it.url
+                        },
+                    )
+                    break
                 } catch (t: Throwable) {
-                    if (t is MpvInitException) throw t
-                    println("SMOKE detail/links unavailable: ${t.javaClass.simpleName}: ${t.message}")
+                    // A per-item timeout just moves to the next candidate;
+                    // only real cancellation of the smoke itself propagates.
+                    if (t is kotlinx.coroutines.CancellationException &&
+                        t !is kotlinx.coroutines.TimeoutCancellationException
+                    ) throw t
+                    println(
+                        "SMOKE links item=${item.name} unavailable: " +
+                            "${t.javaClass.simpleName}: ${t.message}",
+                    )
                 }
             }
+            if (playback == null) {
+                println("SMOKE links none after ${candidates.size} item(s); proving libmpv init only")
+            }
+            // Always exercised: with a link this also loadfiles it for a
+            // few seconds; without one it still proves the DLL loads and
+            // initializes. MpvInitException propagates and fails the smoke.
+            smokePlayer(playback)
 
             smoke.query?.let { query ->
                 try {
@@ -156,11 +166,12 @@ fun smokeMain(args: Array<String>): Boolean {
 class MpvInitException(cause: Throwable) : RuntimeException(cause.message, cause)
 
 /**
- * Initializes libmpv headless and tries the first real stream link for a
- * few seconds. A dead external link is reported, not fatal; libmpv itself
- * failing to initialize is fatal.
+ * Initializes libmpv headless and, when [request] is given, tries that real
+ * stream link for a few seconds. A dead external link is reported, not
+ * fatal; libmpv itself failing to initialize is fatal. With no request the
+ * create/initialize/terminate cycle alone proves the DLL loads.
  */
-suspend fun smokePlayer(request: PlaybackRequest) {
+suspend fun smokePlayer(request: PlaybackRequest?) {
     val player = try {
         MpvPlayer.create()
     } catch (t: Throwable) {
@@ -168,6 +179,10 @@ suspend fun smokePlayer(request: PlaybackRequest) {
     }
     player.use { mpv ->
         println("SMOKE player libmpv initialized dll=${MpvPlayer.findDll()?.name}")
+        if (request == null) {
+            println("SMOKE player init-only OK (no playable link to loadfile)")
+            return@use
+        }
         try {
             mpv.load(request)
             delay(5_000)
@@ -184,3 +199,22 @@ suspend fun smokePlayer(request: PlaybackRequest) {
         }
     }
 }
+
+/** How many catalog items the smoke tries before reporting no links. */
+const val SMOKE_LINK_ATTEMPTS = 5
+
+/**
+ * Opaque payload handed to `loadLinks`, mirroring :app's
+ * CsCatalogDataSource: Movie/Live pass `dataUrl`, series pass the first
+ * episode's `data`. The payload is provider-owned; never reinterpret it.
+ */
+internal fun smokePlayableData(detail: com.lagradost.cloudstream3.LoadResponse): String? =
+    when (detail) {
+        is com.lagradost.cloudstream3.MovieLoadResponse -> detail.dataUrl
+        is com.lagradost.cloudstream3.LiveStreamLoadResponse -> detail.dataUrl
+        is com.lagradost.cloudstream3.TvSeriesLoadResponse ->
+            detail.episodes.orEmpty().firstOrNull()?.data
+        is com.lagradost.cloudstream3.AnimeLoadResponse ->
+            detail.episodes.orEmpty().values.firstOrNull()?.firstOrNull()?.data
+        else -> null
+    }?.takeIf { it.isNotBlank() }
