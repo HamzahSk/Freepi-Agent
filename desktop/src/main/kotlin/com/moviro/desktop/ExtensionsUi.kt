@@ -65,8 +65,10 @@ internal fun ExtensionsContent(
 ) {
     var repositoryInput by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
+    // Desktop policy: 18+ extensions are never listed (snapshots already
+    // filter them; this is defence in depth, there is no toggle).
     val entries = snapshots.flatMap { snapshot ->
-        snapshot.plugins.orEmpty().map { extension ->
+        snapshot.plugins.orEmpty().filterNot { it.isAdult }.map { extension ->
             RepoEntry(
                 repository = snapshot.repository,
                 extension = extension,
@@ -319,7 +321,6 @@ private fun ExtensionRow(
                         bold = true,
                     )
                 }
-                if (extension.isAdult) Label("18+", size = 11, color = ErrorRed, bold = true)
             }
             val meta = listOf(
                 "v${extension.version}",

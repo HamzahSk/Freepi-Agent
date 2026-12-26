@@ -130,6 +130,22 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
    mengambil repository bawaan, memasang ekstensi terkecil yang cocok
    lewat jalur repository, memuatnya, dan mensyaratkan katalog tidak
    kosong; screenshot kedua menunjukkan layar Ekstensi berisi daftar.
+   **Ekstensi 18+ dimatikan total khusus desktop Windows** (tidak ada
+   toggle; Android tidak berubah): definisinya sama dengan Android,
+   yaitu `tvTypes` berisi `NSFW`. Ekstensi 18+ disaring dari daftar
+   repository saat fetch maupun dari cache lama, jadi tidak tampil di
+   daftar/pencarian dan tidak ikut hitungan jumlah; jalur Pasang
+   menolaknya walau dipanggil langsung; salinan yang terpasang sebelum
+   kebijakan ini dilepas dari runtime, file-nya dihapus, dan catatan
+   terpasangnya dibersihkan saat start (dari cache) dan setiap refresh
+   repository. File `.cs3` manual yang manifest-nya menyatakan
+   `tvTypes: ["NSFW"]` ditolak sebelum kodenya jalan; karena kebanyakan
+   bundle tidak membawa `tvTypes` di manifest (field itu ada di listing
+   repository), provider yang setelah termuat menyatakan tipe `NSFW`
+   juga langsung dilepas dan file tersimpannya dihapus — batasannya,
+   kode ekstensi manual seperti itu sempat berjalan sekali di worker
+   sandbox-nya sebelum terdeteksi. Smoke repository mencetak jumlah
+   tersaring (`adultFiltered`) dan membuktikan install 18+ ditolak.
    Batasan fase 4: belum ada settings ekstensi, resources ekstensi,
    Cloudflare WebView clearance, favorit/progres/unduhan desktop, atau
    isolasi proses/sandbox (ekstensi tetap kode tepercaya seperti di

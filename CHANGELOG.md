@@ -22,6 +22,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Removed
+- Ekstensi 18+ dimatikan total khusus MoviRo Desktop Windows (Android tidak berubah, tidak ada toggle untuk menghidupkan): ekstensi dengan `tvTypes` berisi `NSFW` — definisi yang sama dengan Android — tidak ditampilkan di daftar/pencarian ekstensi repository dan tidak ikut hitungan jumlah, jalur Pasang menolaknya walau dipanggil langsung, dan salinan yang terpasang sebelumnya dilepas dari runtime, file-nya dihapus, serta catatan terpasangnya dibersihkan saat start dan setiap refresh repository. File `.cs3` manual yang manifest-nya menyatakan NSFW ditolak sebelum jalan; provider manual yang setelah termuat menyatakan tipe NSFW langsung dilepas dan dihapus. Smoke CI repository mencetak jumlah tersaring dan membuktikan install 18+ ditolak. Modul `:app` tidak disentuh.
+
 ### Fixed
 - Smoke test MoviRo Desktop tidak lagi berhenti di item katalog pertama yang kebetulan 0 link: sampai 5 item dicoba berurutan untuk `loadLinks` (payload sama seperti Android: Movie/Live `dataUrl`, series `episode.data`), dan libmpv selalu diuji inisialisasi headless walau tidak ada link playable (`SMOKE links none`), sehingga DLL terpaket terbukti bisa dimuat di CI Windows. Modul `:app` tidak disentuh.
 - Runtime ekstensi MoviRo Desktop: plugin `.cs3` kini diterima sebagai `BasePlugin` (supertype asli ekstensi di library upstream), bukan di-cast ke stub host `Plugin` yang selalu gagal dengan `ClassCastException`; ekstensi bentuk lama yang mewarisi `Plugin` tetap menerima `load(context)`. Modul `:app` tidak disentuh.

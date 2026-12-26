@@ -29,7 +29,13 @@ data class SandboxProvider(
     val lang: String,
     val hasMainPage: Boolean,
     val hasSearch: Boolean,
-)
+    /** Upstream TvType names this provider serves (e.g. "Movie", "NSFW"). */
+    val supportedTypes: List<String> = emptyList(),
+) {
+    /** Same adult definition as Android: tvTypes containing NSFW. */
+    val isAdult: Boolean
+        get() = supportedTypes.any { it.trim().equals("NSFW", ignoreCase = true) }
+}
 
 /** One catalog/search/recommendation card. */
 data class SandboxItem(
@@ -194,6 +200,7 @@ internal fun SandboxProvider.toJson(): JSONObject = JSONObject()
     .put("lang", lang)
     .put("hasMainPage", hasMainPage)
     .put("hasSearch", hasSearch)
+    .put("supportedTypes", supportedTypes.toJsonArray())
 
 internal fun sandboxProviderFromJson(json: JSONObject): SandboxProvider = SandboxProvider(
     extensionId = json.optString("extensionId"),
@@ -203,6 +210,7 @@ internal fun sandboxProviderFromJson(json: JSONObject): SandboxProvider = Sandbo
     lang = json.optString("lang"),
     hasMainPage = json.optBoolean("hasMainPage"),
     hasSearch = json.optBoolean("hasSearch"),
+    supportedTypes = json.optJSONArray("supportedTypes").toStringList(),
 )
 
 internal fun SandboxItem.toJson(): JSONObject = JSONObject()

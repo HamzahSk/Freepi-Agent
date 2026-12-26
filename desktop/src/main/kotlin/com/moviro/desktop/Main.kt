@@ -341,6 +341,27 @@ private fun DesktopApp(
         } ?: providers.firstOrNull()
     }
 
+    /**
+     * Desktop policy: 18+ extensions are off entirely on Windows. Copies
+     * installed before the policy are unloaded, their files deleted and
+     * their installed records removed. Runs at startup (from cache, before
+     * anything loads) and again after every repository refresh.
+     */
+    suspend fun purgeAdultExtensions(currentSnapshots: List<RepoSnapshot>) {
+        val removed = withContext(Dispatchers.IO) {
+            repositoryStore.purgeAdultInstalled(currentSnapshots)
+        }
+        if (removed.isEmpty()) return
+        for (record in removed) {
+            val file = store.fileByName(record.fileName)
+            withContext(Dispatchers.IO) { loader.unload(file) }
+            withContext(Dispatchers.IO) { store.forget(file) }
+        }
+        installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
+        refreshProviders()
+        if (providers.isEmpty()) shelves = emptyList()
+    }
+
     fun loadCatalog(api: SandboxProvider, navigateToHome: Boolean = true) {
         scope.launch {
             loading = true
@@ -411,8 +432,25 @@ private fun DesktopApp(
             val failures = mutableListOf<String>()
             for (file in files) {
                 try {
+                    // 18+ is off entirely on desktop: refuse a bundle whose
+                    // manifest declares NSFW before any code runs, and
+                    // delete our stored copy of one installed earlier.
+                    if (withContext(Dispatchers.IO) { bundleIsAdult(file) }) {
+                        withContext(Dispatchers.IO) { store.forgetIfStored(file) }
+                        failures += "${file.name}: $ADULT_EXTENSION_MESSAGE"
+                        continue
+                    }
                     val remembered = withContext(Dispatchers.IO) { store.remember(file) }
                     val loaded = withTimeout(150_000) { loader.load(remembered) }
+                    // Manual .cs3 files usually carry no tvTypes in their
+                    // manifest, so also check what the loaded providers
+                    // declare; an NSFW provider is unloaded and deleted.
+                    if (loaded.providers.any { it.isAdult }) {
+                        withContext(Dispatchers.IO) { loader.unload(remembered) }
+                        withContext(Dispatchers.IO) { store.forget(remembered) }
+                        failures += "${file.name}: $ADULT_EXTENSION_MESSAGE"
+                        continue
+                    }
                     applyStoredClearance(loaded)
                     lastProvider = loaded.providers.firstOrNull() ?: lastProvider
                 } catch (t: Throwable) {
@@ -514,6 +552,7 @@ private fun DesktopApp(
                         (cached ?: RepoSnapshot(repository)).copy(error = friendlyError(t))
                     }
                 }
+                purgeAdultExtensions(snapshots)
             } finally {
                 repositoryBusy = false
             }
@@ -531,6 +570,7 @@ private fun DesktopApp(
                 }
                 withContext(Dispatchers.IO) { repositoryStore.add(url) }
                 snapshots = snapshots.filterNot { it.repository.url == candidate.url } + snapshot
+                purgeAdultExtensions(snapshots)
             } catch (t: Throwable) {
                 error = friendlyError(t)
             } finally {
@@ -547,6 +587,10 @@ private fun DesktopApp(
     }
 
     fun installExtension(entry: RepoEntry) {
+        if (entry.extension.isAdult) {
+            error = ADULT_EXTENSION_MESSAGE
+            return
+        }
         scope.launch {
             repositoryBusy = true
             busyLabel = "Memasang ${entry.extension.name}..."
@@ -608,6 +652,15 @@ private fun DesktopApp(
 
     LaunchedEffect(Unit) {
         installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
+        // Purge pre-policy 18+ installs from cache before anything loads;
+        // the refresh below repeats it against the live listings.
+        val cachedSnapshots = withContext(Dispatchers.IO) {
+            repositoryStore.repositories().mapNotNull { repositoryStore.cachedSnapshot(it) }
+        }
+        if (cachedSnapshots.isNotEmpty()) {
+            snapshots = cachedSnapshots
+            purgeAdultExtensions(cachedSnapshots)
+        }
         startupRepository?.let { addRepository(it) }
         refreshRepositories()
         val remembered = withContext(Dispatchers.IO) { store.remembered() }

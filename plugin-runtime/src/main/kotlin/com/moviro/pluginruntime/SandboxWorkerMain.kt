@@ -270,6 +270,8 @@ object SandboxWorkerMain {
             lang = api.lang,
             hasMainPage = api.hasMainPage,
             hasSearch = reflectBoolean(api, "getHasSearch", "isHasSearch") ?: true,
+            supportedTypes = runCatching { api.supportedTypes.map { it.name } }
+                .getOrDefault(emptyList()),
         )
 
         private fun provider(params: JSONObject): MainAPI {

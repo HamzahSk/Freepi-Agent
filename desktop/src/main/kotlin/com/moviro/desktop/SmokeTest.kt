@@ -208,8 +208,40 @@ fun runSmokeRepository(smoke: SmokeRepositoryArgs): Int {
                     }
                 }
                 val plugins = snapshot.plugins.orEmpty()
-                println("SMOKE-REPO title=${snapshot.title} extensions=${plugins.size}")
+                println(
+                    "SMOKE-REPO title=${snapshot.title} extensions=${plugins.size} " +
+                        "adultFiltered=${snapshot.adultFiltered}",
+                )
                 require(plugins.isNotEmpty()) { "Repository returned no extensions" }
+                // Desktop policy: no 18+ extension may be listed, and the
+                // install path itself must refuse one called directly.
+                check(plugins.none { it.isAdult }) {
+                    "18+ extension present in desktop repository list"
+                }
+                val adultProbe = RepoExtension(
+                    internalName = "adult-probe",
+                    name = "Adult Probe",
+                    apiVersion = 1,
+                    version = 1,
+                    url = "https://example.com/adult-probe.cs3",
+                    fileHash = "0".repeat(64),
+                    fileSize = 1,
+                    status = 1,
+                    tvTypes = listOf("NSFW"),
+                    language = "",
+                    description = "",
+                    iconUrl = "",
+                )
+                val adultInstall = runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        client.install(repository, adultProbe)
+                    }
+                }
+                check(adultInstall.isFailure) { "18+ install was not refused" }
+                println(
+                    "SMOKE-REPO adult listed=0 adultFiltered=${snapshot.adultFiltered} " +
+                        "installRefused=true",
+                )
                 val candidates = plugins
                     .filter { it.status == 1 && !it.isAdult && it.apiVersion == 1 }
                     .sortedBy { it.fileSize }

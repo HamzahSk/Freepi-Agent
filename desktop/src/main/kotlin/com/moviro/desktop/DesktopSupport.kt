@@ -83,6 +83,15 @@ class ExtensionStore(private val dataDir: File = desktopDataDir()) {
 
     fun fileByName(name: String): File = File(extensionDir, name)
 
+    /** True when [file] is a copy inside the extension folder. */
+    fun isStored(file: File): Boolean =
+        file.absoluteFile.parentFile?.absolutePath == extensionDir.absolutePath
+
+    /** Deletes [file] only when it is our stored copy, never a user original. */
+    fun forgetIfStored(file: File) {
+        if (isStored(file)) forget(file)
+    }
+
     companion object {
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes)
