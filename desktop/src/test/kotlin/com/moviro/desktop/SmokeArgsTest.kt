@@ -42,6 +42,7 @@ class SmokeArgsTest {
         }
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun `movie playable data is dataUrl like the Android app`() {
         // :app passes MovieLoadResponse.dataUrl to loadLinks verbatim; the
@@ -50,6 +51,7 @@ class SmokeArgsTest {
         assertEquals("opaque-data", smokePlayableData(detail))
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun `blank playable data means no attempt`() {
         val detail = MovieLoadResponse("Title", "https://x.test/movie", "Api", TvType.Movie, "  ")
