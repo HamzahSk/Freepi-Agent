@@ -6,7 +6,7 @@ name: Desktop Windows
 
 on:
   push:
-    branches: [feat/desktop-adapt, feat/desktop-runtime]
+    branches: [feat/desktop-adapt, feat/desktop-runtime, feat/desktop-ui-player]
   pull_request:
     branches: [main]
     paths:
@@ -51,6 +51,27 @@ jobs:
       - name: Build desktop distributable
         shell: pwsh
         run: .\gradlew.bat :shared:test :plugin-runtime:test :desktop:test :desktop:createDistributable --no-daemon
+
+      # Bundle libmpv beside the packaged exe. Pinned shinchiro mpv-dev
+      # build (the Windows builds linked from mpv.io), SHA-256 verified
+      # against the GitHub release asset digest. The DLL is GPLv3 (FFmpeg
+      # built with --enable-gpl); see docs/desktop.md.
+      - name: Bundle libmpv
+        shell: pwsh
+        run: |
+          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z"
+          $expected = "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5"
+          Invoke-WebRequest -Uri $url -OutFile mpv-dev.7z -TimeoutSec 180
+          $actual = (Get-FileHash mpv-dev.7z -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "libmpv checksum mismatch: $actual" }
+          $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+          if (-not (Test-Path $sevenZip)) { $sevenZip = "7z" }
+          & $sevenZip x mpv-dev.7z -ompv-dev -y | Out-Null
+          $dll = Get-ChildItem -Path mpv-dev -Recurse -Filter libmpv-2.dll | Select-Object -First 1
+          if (-not $dll) { throw "libmpv-2.dll not found in mpv-dev archive" }
+          $appDir = "desktop/build/compose/binaries/main/app/MoviRoDesktop"
+          Copy-Item $dll.FullName "$appDir/libmpv-2.dll"
+          "Bundled libmpv: $($dll.Length) bytes -> $appDir/libmpv-2.dll"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -100,8 +121,13 @@ jobs:
         shell: pwsh
         run: |
           $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
-          $proc = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 20
+          $cs3 = Get-ChildItem -Path . -Filter *.cs3 | Select-Object -First 1
+          $args = @()
+          if ($cs3) { $args = @("--cs3", $cs3.FullName) }
+          $proc = Start-Process -FilePath $exe -ArgumentList $args -PassThru
+          # Give the extension load + catalog + posters time to render so the
+          # screenshot shows the real home screen, not an empty shell.
+          Start-Sleep -Seconds 40
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height

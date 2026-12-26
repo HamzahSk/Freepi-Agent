@@ -4,13 +4,17 @@ import android.content.Context
 import com.googlecode.d2j.dex.Dex2jar
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.DesktopHost
+import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.ExtractorApi
+import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.extractorApis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,6 +23,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URLClassLoader
 import java.security.MessageDigest
+import java.util.Collections
 import java.util.zip.ZipFile
 
 /** Metadata read from a .cs3 bundle's manifest.json. */
@@ -36,6 +41,12 @@ data class LoadedExtension(
     val plugin: BasePlugin,
     val providers: List<MainAPI>,
     val extractors: List<ExtractorApi>,
+)
+
+/** Links collected for one playable item. */
+data class DesktopLinks(
+    val links: List<ExtractorLink>,
+    val subtitles: List<SubtitleFile>,
 )
 
 /**
@@ -143,9 +154,76 @@ class DesktopPluginLoader(
     }
 
     /** Search a provider, returning result titles. */
-    suspend fun searchTitles(api: MainAPI, query: String): List<String> {
-        val results: List<SearchResponse>? = api.search(query)
-        return results?.map { it.name } ?: emptyList()
+    suspend fun searchTitles(api: MainAPI, query: String): List<String> =
+        search(api, query).map { it.name }
+
+    /** Full first catalog page, preserving posters and detail URLs for the UI. */
+    suspend fun mainPage(api: MainAPI): List<HomePageList> {
+        val sections = api.mainPage.ifEmpty {
+            listOf(com.lagradost.cloudstream3.MainPageData("", ""))
+        }
+        val shelves = mutableListOf<HomePageList>()
+        var lastFailure: Throwable? = null
+        for (section in sections) {
+            try {
+                val response: HomePageResponse? = api.getMainPage(
+                    1,
+                    MainPageRequest(section.name, section.data, section.horizontalImages),
+                )
+                response?.items.orEmpty()
+                    .filter { it.list.isNotEmpty() }
+                    .forEach { shelf ->
+                        shelves += if (shelf.name.isBlank()) {
+                            shelf.copy(name = section.name.ifBlank { api.name })
+                        } else {
+                            shelf
+                        }
+                    }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                lastFailure = t
+            }
+        }
+        if (shelves.isEmpty() && lastFailure != null) throw lastFailure
+        return shelves
+    }
+
+    /** Full search results for the desktop poster grid. */
+    suspend fun search(api: MainAPI, query: String): List<SearchResponse> =
+        api.search(query).orEmpty().filter { it.url.isNotBlank() }
+
+    /** Detail payload for a catalog/search item URL. */
+    suspend fun loadDetail(api: MainAPI, url: String): LoadResponse =
+        api.load(url) ?: error("Provider returned an empty detail response")
+
+    /** Stream links and subtitles collected from provider callbacks. */
+    suspend fun loadLinks(api: MainAPI, data: String): DesktopLinks {
+        require(data.isNotBlank()) { "Provider returned no playable data" }
+        val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
+        val subtitles = Collections.synchronizedList(mutableListOf<SubtitleFile>())
+        var failure: Throwable? = null
+        try {
+            api.loadLinks(
+                data,
+                false,
+                { subtitle -> runCatching { subtitles += subtitle } },
+                { link -> runCatching { links += link } },
+            )
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            failure = t
+        }
+        val snapshot = synchronized(links) { links.toList() }
+            .filter { it.url.isNotBlank() }
+            .distinctBy { it.url }
+            .sortedByDescending { it.quality }
+        if (snapshot.isEmpty() && failure != null) throw failure
+        return DesktopLinks(
+            links = snapshot,
+            subtitles = synchronized(subtitles) { subtitles.toList() }
+                .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+                .distinctBy { it.url },
+        )
     }
 
     companion object {

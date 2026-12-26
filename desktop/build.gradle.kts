@@ -15,6 +15,8 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
     implementation("org.jetbrains.compose.ui:ui:1.10.3")
+    // libmpv embedding (wid) through JNA; DLL bundled by CI packaging.
+    implementation("net.java.dev.jna:jna:5.17.0")
     testImplementation("junit:junit:4.13.2")
 }
 

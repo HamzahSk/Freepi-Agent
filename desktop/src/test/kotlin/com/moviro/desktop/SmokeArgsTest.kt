@@ -39,4 +39,6 @@ class SmokeArgsTest {
             parseSmokeArgs(arrayOf("--smoke-test", "ext.cs3", "--bogus"))
         }
     }
+
+
 }
