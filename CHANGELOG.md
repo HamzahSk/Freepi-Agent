@@ -22,6 +22,18 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-27
+
+Sorotan rilis: **MoviRo Desktop untuk Windows** kini ikut dirilis sebagai
+`moviro-desktop-windows-4.2.0.zip` — Beranda/detail Midnight Cinema dan player
+libmpv, ekstensi dimuat dari link repository yang sama dengan Android, tiap
+ekstensi berjalan di proses worker terpisah, ada settings ekstensi, unduhan,
+dan penyelesaian challenge Cloudflare lewat Microsoft Edge; ekstensi 18+
+dimatikan total khusus Windows (Android tidak berubah). Di Android: halaman
+detail Glass Sheet, redesign Beranda Midnight Cinema, kucing ngintip donasi
+QRIS, splash joyful, dan perbaikan DNS ekstensi di jaringan yang memfilter DNS.
+
+
 ### Removed
 - Ekstensi 18+ dimatikan total khusus MoviRo Desktop Windows (Android tidak berubah, tidak ada toggle untuk menghidupkan): ekstensi dengan `tvTypes` berisi `NSFW` — definisi yang sama dengan Android — tidak ditampilkan di daftar/pencarian ekstensi repository dan tidak ikut hitungan jumlah, jalur Pasang menolaknya walau dipanggil langsung, dan salinan yang terpasang sebelumnya dilepas dari runtime, file-nya dihapus, serta catatan terpasangnya dibersihkan saat start dan setiap refresh repository. File `.cs3` manual yang manifest-nya menyatakan NSFW ditolak sebelum jalan; provider manual yang setelah termuat menyatakan tipe NSFW langsung dilepas dan dihapus. Smoke CI repository mencetak jumlah tersaring dan membuktikan install 18+ ditolak. Modul `:app` tidak disentuh.
 

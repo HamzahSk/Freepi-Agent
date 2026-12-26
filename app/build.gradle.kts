@@ -11,8 +11,8 @@ android {
 
     // Release CI stamps the version from the git tag (v1.0.0 -> 1.0.0).
     // Local builds fall back to the defaults below.
-    val appVersionName = (project.findProperty("appVersionName") as String?)?.takeUnless(String::isBlank) ?: "3.21.0"
-    val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 3210099
+    val appVersionName = (project.findProperty("appVersionName") as String?)?.takeUnless(String::isBlank) ?: "4.2.0"
+    val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 4020099
 
     defaultConfig {
         applicationId = "com.moviro.app"
