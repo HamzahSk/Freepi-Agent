@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-en="MoviRo — Film &amp; series catalog for Android">MoviRo — Katalog film &amp; serial Android</title>
-<meta name="description" data-en="MoviRo is a native Android catalog and player for films and series, with offline downloads and no ads or account." content="MoviRo adalah katalog dan pemutar film serta serial untuk Android, dengan unduhan offline, tanpa iklan, dan tanpa akun.">
-<meta name="theme-color" content="#0d131c">
+<title data-en="MoviRo — Film &amp; series catalog for Android &amp; Windows">MoviRo — Katalog film &amp; serial Android &amp; Windows</title>
+<meta name="description" data-en="MoviRo is a film and series catalog and player for Android and Windows, with the same extensions, offline downloads, and no ads or account." content="MoviRo adalah katalog dan pemutar film serta serial untuk Android dan Windows, dengan ekstensi yang sama, unduhan offline, tanpa iklan, dan tanpa akun.">
+<meta name="theme-color" content="#0a101b">
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="MoviRo — Katalog film &amp; serial Android">
-<meta property="og:description" content="Aplikasi Android native untuk katalog film dan serial. Pemutar video, unduhan offline, dan dua bahasa.">
-<link rel="stylesheet" href="assets/styles.css?v=20261212-debug">
-<script src="assets/app.js?v=20261212-debug" defer></script>
+<meta property="og:title" content="MoviRo — Katalog film &amp; serial Android &amp; Windows">
+<meta property="og:description" content="Katalog film dan serial untuk Android dan Windows. Ekstensi yang sama, pemutar video, unduhan offline, dan dua bahasa.">
+<link rel="stylesheet" href="assets/styles.css?v=20261227-desktop">
+<script src="assets/app.js?v=20261227-desktop" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main" data-en="Skip to content">Lewati ke konten</a>
@@ -28,6 +28,7 @@
     </button>
     <nav class="nav-links" aria-label="Navigasi utama" data-en-label="Main navigation">
       <a href="#fitur" data-en="Features">Fitur</a>
+      <a href="#desktop">Desktop</a>
       <a href="#sumber" data-en="Sources">Sumber</a>
       <a href="#pasang" data-en="Install">Pasang</a>
       <a href="#rilis" data-en="Versions">Versi</a>
@@ -44,15 +45,16 @@
       <div class="hero-copy">
         <p class="eyebrow">
           <span class="dot" aria-hidden="true"></span>
-          <span data-en="Native Android app">Aplikasi native Android</span>
+          <span data-en="Android &amp; Windows · v4.2.0">Android &amp; Windows · v4.2.0</span>
         </p>
         <h1>
           <span data-en="Films &amp; series.">Film &amp; serial.</span>
           <span class="hero-accent" data-en="Pick up anytime.">Lanjut kapan saja.</span>
         </h1>
-        <p class="lede" data-en="Browse catalogs from CloudStream extensions you choose, pick up where you left off, and play downloads offline. No ads or account required.">
-          Jelajahi katalog dari ekstensi CloudStream pilihanmu, lanjutkan dari posisi terakhir,
-          dan putar unduhan secara offline. Tanpa iklan, tanpa akun.
+        <p class="lede" data-en="Browse catalogs from CloudStream extensions you choose — the same repository link on Android and Windows — pick up where you left off, and play downloads offline. No ads or account required.">
+          Jelajahi katalog dari ekstensi CloudStream pilihanmu — link repository yang sama di
+          Android dan Windows — lanjutkan dari posisi terakhir, dan putar unduhan secara
+          offline. Tanpa iklan, tanpa akun.
         </p>
 
         <div class="cta-row">
@@ -60,11 +62,15 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
             <span data-en="Download APK">Unduh APK</span>
           </a>
-          <a class="btn btn-ghost btn-lg" href="#pasang" data-en="How to install">Cara pasang</a>
+          <a class="btn btn-ghost btn-lg" href="#rilis" data-download-desktop rel="noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>
+            <span data-en="Download for Windows">Unduh untuk Windows</span>
+          </a>
         </div>
 
         <ul class="hero-meta" role="list">
           <li>Android 7.0+</li>
+          <li>Windows 10/11 64-bit</li>
           <li class="mono" data-version hidden></li>
           <li data-apk-size hidden></li>
           <li data-en="Indonesian &amp; English">Bahasa Indonesia &amp; Inggris</li>
@@ -117,8 +123,8 @@
   <div class="strip">
     <ul class="wrap strip-grid" role="list">
       <li class="stat">
-        <b data-en="Native Android">Android native</b>
-        <span data-en="Built with Kotlin, Compose and Media3">Dibuat dengan Kotlin, Compose, dan Media3</span>
+        <b data-en="Android &amp; Windows">Android &amp; Windows</b>
+        <span data-en="One app, the same extension repository link">Satu aplikasi, link repository ekstensi yang sama</span>
       </li>
       <li class="stat">
         <b data-en="No account">Tanpa akun</b>
@@ -148,10 +154,10 @@
       <div class="cards">
         <article class="card">
           <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg></div>
-          <h3 data-en="Catalog &amp; shelves">Katalog &amp; rak kategori</h3>
-          <p data-en="Home shelves follow each provider's own category order, with pagination and filters for genre, country, year and quality.">
-            Rak beranda mengikuti urutan kategori dari penyedianya sendiri, lengkap dengan paginasi
-            dan filter genre, negara, tahun, serta kualitas.
+          <h3 data-en="Deck Hero + Bento home">Beranda Deck Hero + Bento</h3>
+          <p data-en="A stacked hero deck, continue-watching bento, catalog chips and poster shelves in Midnight Cinema style, with skeleton loading that matches the real layout.">
+            Deck hero bertumpuk, bento lanjut menonton, chip katalog, dan rak poster gaya
+            Midnight Cinema, dengan skeleton loading yang mengikuti bentuk layout aslinya.
           </p>
         </article>
 
@@ -166,10 +172,10 @@
 
         <article class="card">
           <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></div>
-          <h3 data-en="Title &amp; episode details">Detail judul &amp; episode</h3>
-          <p data-en="Synopsis, cast, related titles and proper season/episode navigation — including anime dub variants and S0/E0 specials.">
-            Sinopsis, pemain, judul terkait, dan navigasi musim/episode yang benar — termasuk
-            varian dub anime dan episode spesial S0/E0.
+          <h3 data-en="Glass Sheet details">Detail Glass Sheet</h3>
+          <p data-en="A full-bleed player over a glass sheet with poster, gold rating, genres, cast, a compact episode grid and related titles — synced with the app theme.">
+            Player full-bleed di atas sheet kaca berisi poster, rating emas, genre, pemeran,
+            grid episode kompak, dan judul terkait — sinkron dengan tema aplikasi.
           </p>
         </article>
 
@@ -210,10 +216,38 @@
 
         <article class="card">
           <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <h3 data-en="Midnight theme">Tema midnight blue</h3>
-          <p data-en="A calm dark blue default, with light, dark or system options and comfortable text scaling.">
-            Biru gelap sebagai bawaan, dengan pilihan terang, gelap, atau ikut sistem serta
-            ukuran teks yang tetap nyaman.
+          <h3 data-en="Midnight Cinema theme">Tema Midnight Cinema</h3>
+          <p data-en="Navy-black with teal and gold accents on both platforms, light/dark/system options on Android, and a joyful cat splash and peeking donation cat.">
+            Navy-hitam beraksen teal dan emas di kedua platform, pilihan terang/gelap/sistem
+            di Android, plus splash kucing joyful dan kucing ngintip donasi.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg></div>
+          <h3 data-en="Windows desktop app">Aplikasi desktop Windows</h3>
+          <p data-en="The same catalog, detail and search on your PC, with an embedded libmpv player, downloads, extension settings and Cloudflare challenge handling via Edge.">
+            Katalog, detail, dan pencarian yang sama di PC, dengan player libmpv tertanam,
+            unduhan, settings ekstensi, dan penyelesaian challenge Cloudflare lewat Edge.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6l-8-3z"/></svg></div>
+          <h3 data-en="Isolated extension workers">Worker ekstensi terpisah</h3>
+          <p data-en="On Windows each extension runs in its own worker process with memory and time limits, so a crashing extension does not take the app down. Adult (18+) extensions are fully disabled on Windows.">
+            Di Windows tiap ekstensi berjalan di proses worker sendiri dengan batas memori dan
+            waktu, jadi ekstensi yang crash tidak menjatuhkan aplikasi. Ekstensi dewasa (18+)
+            dimatikan total khusus Windows.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></div>
+          <h3 data-en="DNS that survives filtering">DNS tahan filter</h3>
+          <p data-en="DNS-over-HTTPS with built-in bootstrap addresses and automatic provider fallback keeps extensions loading on networks that filter DNS.">
+            DNS-over-HTTPS dengan alamat bootstrap bawaan dan fallback penyedia otomatis
+            membuat ekstensi tetap termuat di jaringan yang memfilter DNS.
           </p>
         </article>
       </div>
@@ -325,6 +359,56 @@
     </div>
   </section>
 
+  <section class="section" id="desktop">
+    <div class="wrap split">
+      <div class="split-copy">
+        <p class="kicker">MoviRo Desktop</p>
+        <h2 data-en="Now on Windows, too.">Sekarang juga di Windows.</h2>
+        <p class="sec-sub" data-en="Paste the same extension repository link you use on Android, install extensions from the list, and watch with the embedded libmpv player. Downloads, extension settings and Cloudflare challenges are handled in the app.">
+          Tempel link repository ekstensi yang sama dengan yang kamu pakai di Android, pasang
+          ekstensi dari daftar, lalu tonton dengan player libmpv tertanam. Unduhan, settings
+          ekstensi, dan challenge Cloudflare ditangani di dalam aplikasi.
+        </p>
+        <ul class="checks" role="list">
+          <li>
+            <b data-en="Same extensions">Ekstensi yang sama</b>
+            <span data-en="The built-in repository and any repo.json link work exactly like on Android; bundles are verified by size and SHA-256 before install.">
+              Repository bawaan dan link repo.json apa pun bekerja persis seperti di Android;
+              bundle diverifikasi ukuran dan SHA-256 sebelum dipasang.
+            </span>
+          </li>
+          <li>
+            <b data-en="libmpv player">Player libmpv</b>
+            <span data-en="Embedded playback with a one-row seek bar, volume, fullscreen, and stream headers, referer and subtitles passed through.">
+              Pemutaran tertanam dengan seek bar satu baris, volume, fullscreen, serta header,
+              referer, dan subtitle stream yang diteruskan.
+            </span>
+          </li>
+          <li>
+            <b data-en="No 18+ extensions">Tanpa ekstensi 18+</b>
+            <span data-en="Adult extensions are fully disabled on Windows: hidden from the list, refused on install, and removed if already installed.">
+              Ekstensi dewasa dimatikan total di Windows: tidak tampil di daftar, ditolak saat
+              dipasang, dan dihapus bila sudah terpasang.
+            </span>
+          </li>
+        </ul>
+        <div class="cta-row">
+          <a class="btn btn-primary btn-lg" href="#rilis" data-download-desktop rel="noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
+            <span data-en="Download for Windows (ZIP)">Unduh untuk Windows (ZIP)</span>
+          </a>
+        </div>
+        <p class="sec-sub" data-en="Install: download the ZIP, extract it anywhere, then run MoviRoDesktop.exe. No installer needed.">
+          Cara pasang: unduh ZIP-nya, ekstrak di mana saja, lalu jalankan MoviRoDesktop.exe.
+          Tanpa installer.
+        </p>
+      </div>
+      <div class="desktop-shot">
+        <img src="assets/desktop.webp" alt="MoviRo Desktop di Windows: Beranda Midnight Cinema dengan hero dan rak poster" data-en-alt="MoviRo Desktop on Windows: Midnight Cinema home with hero and poster shelves" width="900" height="665" loading="lazy">
+      </div>
+    </div>
+  </section>
+
   <section class="section section-alt" id="sumber">
     <div class="wrap">
       <header class="sec-head">
@@ -358,8 +442,9 @@
 
       <div class="note">
         <strong data-en="Please read:">Perlu dibaca:</strong>
-        <span data-en="Extensions are native code, not a sandbox. Hash verification proves integrity, not safety — only add repositories you trust. MoviRo does not host or provide any content, and a provider can stop working at any time.">
-          Ekstensi adalah kode native, bukan sandbox. Verifikasi hash membuktikan keutuhan berkas,
+        <span data-en="Extensions are native code. On Windows they run in isolated worker processes, but that is crash containment, not a security sandbox. Hash verification proves integrity, not safety — only add repositories you trust. MoviRo does not host or provide any content, and a provider can stop working at any time.">
+          Ekstensi adalah kode native. Di Windows ekstensi berjalan di proses worker terpisah,
+          tetapi itu containment crash, bukan sandbox keamanan. Verifikasi hash membuktikan keutuhan berkas,
           bukan keamanan — tambahkan hanya repositori yang kamu percaya. MoviRo tidak menghosting
           atau menyediakan konten apa pun, dan sebuah penyedia bisa berhenti bekerja kapan saja.
         </span>
@@ -403,8 +488,9 @@
       <header class="sec-head">
         <p class="kicker" data-en="Install">Pasang</p>
         <h2 data-en="Get started in three steps.">Mulai dengan tiga langkah.</h2>
-        <p class="sec-sub" data-en="Use the APK from the GitHub release and only add extension repositories you trust.">
-          Gunakan APK dari rilis GitHub dan tambahkan hanya repositori ekstensi yang kamu percaya.
+        <p class="sec-sub" data-en="Use the APK or Windows ZIP from the release and only add extension repositories you trust. On Windows: extract the ZIP and run MoviRoDesktop.exe.">
+          Gunakan APK atau ZIP Windows dari rilis dan tambahkan hanya repositori ekstensi yang
+          kamu percaya. Di Windows: ekstrak ZIP-nya lalu jalankan MoviRoDesktop.exe.
         </p>
       </header>
       <div>
@@ -486,6 +572,14 @@
           </p>
         </details>
         <details>
+          <summary data-en="Is there a Windows version?">Apakah ada versi Windows?</summary>
+          <p data-en="Yes. MoviRo Desktop for Windows 10/11 64-bit ships in the same release as a ZIP: extract it and run MoviRoDesktop.exe. It uses the same extension repository link as Android, with adult (18+) extensions fully disabled.">
+            Ada. MoviRo Desktop untuk Windows 10/11 64-bit dirilis bersamaan dalam bentuk ZIP:
+            ekstrak lalu jalankan MoviRoDesktop.exe. Link repository ekstensinya sama dengan
+            Android, dengan ekstensi dewasa (18+) dimatikan total.
+          </p>
+        </details>
+        <details>
           <summary data-en="Which Android versions are supported?">Android versi apa yang didukung?</summary>
           <p data-en="MoviRo requires Android 7.0 (API 24) or newer.">MoviRo membutuhkan Android 7.0 (API 24) atau lebih baru.</p>
         </details>
@@ -497,10 +591,10 @@
     <div class="wrap">
       <div class="band-inner">
         <div>
-          <p class="kicker">Android 7.0+</p>
-          <h2 data-en="Get MoviRo for Android.">Pasang MoviRo di Android.</h2>
+          <p class="kicker">Android 7.0+ · Windows 10/11</p>
+          <h2 data-en="Get MoviRo for Android &amp; Windows.">Pasang MoviRo di Android &amp; Windows.</h2>
           <p class="band-release" role="status">
-            <span data-release-fallback data-en="Choose a version and APK below.">Pilih versi dan APK di bawah.</span>
+            <span data-release-fallback data-en="Choose a version, APK or Windows ZIP below.">Pilih versi, APK, atau ZIP Windows di bawah.</span>
             <strong class="mono" data-version hidden></strong>
             <span data-apk-size hidden></span>
           </p>
@@ -510,7 +604,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
             <span data-en="Download APK">Unduh APK</span>
           </a>
-          <a class="release-link" href="#rilis" data-en="All versions &amp; APKs">Semua versi &amp; APK</a>
+          <a class="btn btn-ghost btn-lg" href="#rilis" data-download-desktop rel="noreferrer">
+            <span data-en="Download for Windows">Unduh untuk Windows</span>
+          </a>
+          <a class="release-link" href="#rilis" data-en="All versions &amp; downloads">Semua versi &amp; unduhan</a>
         </div>
       </div>
     </div>
@@ -520,16 +617,17 @@
     <div class="wrap">
       <header class="sec-head">
         <p class="kicker" data-en="Releases &amp; changelog">Rilis &amp; catatan perubahan</p>
-        <h2 id="releases-title" data-en="Every version. Every available APK.">Semua versi. Semua APK yang tersedia.</h2>
-        <p class="sec-sub" data-en="Choose a release, read what changed, and download the APK for your device. Universal includes all supported architectures; other variants have smaller downloads.">
-          Pilih versi, baca perubahannya, lalu unduh APK untuk perangkatmu. Universal memuat semua arsitektur yang didukung; varian lainnya lebih kecil untuk diunduh.
+        <h2 id="releases-title" data-en="Every version. Every download.">Semua versi. Semua unduhan.</h2>
+        <p class="sec-sub" data-en="Choose a release, read what changed, and download the APK for your device or the Windows desktop ZIP. Universal includes all supported architectures; other variants have smaller downloads.">
+          Pilih versi, baca perubahannya, lalu unduh APK untuk perangkatmu atau ZIP desktop
+          Windows. Universal memuat semua arsitektur yang didukung; varian lainnya lebih kecil untuk diunduh.
         </p>
       </header>
       <div class="release-status">
         <p data-release-status role="status" aria-live="polite" data-en="Checking releases…">Memeriksa daftar rilis…</p>
         <button class="btn btn-sm" type="button" data-release-retry data-en="Try again" hidden>Coba lagi</button>
       </div>
-      <noscript><p>Aktifkan JavaScript untuk melihat daftar versi, catatan perubahan, dan pilihan APK. / Enable JavaScript to view versions, release notes, and APK downloads.</p></noscript>
+      <noscript><p>Aktifkan JavaScript untuk melihat daftar versi, catatan perubahan, dan pilihan unduhan. / Enable JavaScript to view versions, release notes, and downloads.</p></noscript>
       <div class="release-list" data-releases></div>
     </div>
   </section>
@@ -542,7 +640,7 @@
       <img src="assets/icon.png" alt="" width="28" height="28">
       <div>
         <strong>MoviRo</strong>
-        <p class="muted" data-en="Android catalog &amp; player.">Katalog &amp; pemutar Android.</p>
+        <p class="muted" data-en="Android &amp; Windows catalog &amp; player.">Katalog &amp; pemutar Android &amp; Windows.</p>
       </div>
     </div>
     <p class="foot-note muted" data-en="MoviRo does not host content. Catalogs and streams come from third-party extensions you choose. Use it only for content you are allowed to watch.">
@@ -563,8 +661,9 @@
   "@type": "SoftwareApplication",
   "name": "MoviRo",
   "applicationCategory": "EntertainmentApplication",
-  "operatingSystem": "Android 7.0+",
+  "operatingSystem": "Android 7.0+, Windows 10/11",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "IDR" },
+  "softwareVersion": "4.2.0",
   "inLanguage": ["id", "en"]
 }
 </script>

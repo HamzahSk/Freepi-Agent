@@ -12,10 +12,10 @@
   const list = document.querySelector("[data-releases]");
   const status = document.querySelector("[data-release-status]");
   const retry = document.querySelector("[data-release-retry]");
-  const translations = Array.from(document.querySelectorAll("[data-en], [data-en-label]"), (element) => {
+  const translations = Array.from(document.querySelectorAll("[data-en], [data-en-label], [data-en-alt]"), (element) => {
     const label = element.dataset.enLabel;
-    const attribute = label ? "aria-label" : element.tagName === "META" ? "content" : null;
-    return { element, attribute, id: attribute ? element.getAttribute(attribute) : element.textContent, en: label || element.dataset.en };
+    const attribute = label ? "aria-label" : element.dataset.enAlt ? "alt" : element.tagName === "META" ? "content" : null;
+    return { element, attribute, id: attribute ? element.getAttribute(attribute) : element.textContent, en: label || element.dataset.enAlt || element.dataset.en };
   });
   let releases = [];
   let loadState = "loading";
@@ -68,7 +68,7 @@
       const name = asset?.name;
       if (typeof name !== "string" || !/^[a-z0-9][a-z0-9._-]{0,254}$/i.test(name) ||
           (asset.state !== undefined && asset.state !== "uploaded") || names.has(name)) continue;
-      if (!/\.apk$/i.test(name) && name.toLowerCase() !== "sha256sums.txt") continue;
+      if (!/\.apk$/i.test(name) && !/^moviro-desktop-windows-.*\.zip$/i.test(name) && name.toLowerCase() !== "sha256sums.txt") continue;
       // Only link to uploaded assets belonging to this exact release and repository.
       const url = `${RELEASES_URL}/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
       if (asset.browser_download_url !== url) continue;
@@ -116,6 +116,9 @@
     return null;
   }
   function isDebugApk(asset) { return /(?:^|[._-])debug[._-]/i.test(asset.name); }
+  function desktopAsset(release) {
+    return release?.assets.find((asset) => /^moviro-desktop-windows-.*\.zip$/i.test(asset.name)) || null;
+  }
   function apkAssets(release) {
     const order = ["universal", "arm64-v8a", "armeabi-v7a", "x86_64", "x86", null];
     return release.assets.filter((asset) => /\.apk$/i.test(asset.name))
@@ -206,6 +209,22 @@
         }
         card.append(assets);
       } else card.append(node("p", text("Belum ada APK pada rilis ini.", "No APK is attached to this release yet."), "muted"));
+      const desktop = desktopAsset(release);
+      if (desktop) {
+        const assets = node("ul", undefined, "release-assets");
+        const item = node("li", undefined, release === latest ? "release-recommended" : undefined);
+        const link = node("a", undefined, "release-apk");
+        link.href = desktop.browser_download_url;
+        link.rel = "noreferrer";
+        if (release === latest) link.append(node("span", text("Baru · Desktop", "New · Desktop"), "apk-recommendation"));
+        link.append(node("strong", text("Windows Desktop · ZIP", "Windows Desktop · ZIP")), node("span", desktop.name, "mono"),
+          node("span", `${text("Unduh", "Download")} · ${sizeLabel(desktop.size)}`),
+          node("span", text("Ekstrak ZIP lalu jalankan MoviRoDesktop.exe. Tanpa installer.", "Extract the ZIP and run MoviRoDesktop.exe. No installer needed."), "apk-guidance"));
+        link.setAttribute("aria-label", `${text("Unduh", "Download")} MoviRo Desktop ${release.tag_name} · Windows · ${sizeLabel(desktop.size)}`);
+        item.append(link);
+        assets.append(item);
+        card.append(assets);
+      }
       const checksums = release.assets.find((asset) => asset.name.toLowerCase() === "sha256sums.txt");
       if (checksums) {
         const link = node("a", text("Unduh SHA256SUMS.txt", "Download SHA256SUMS.txt"), "release-link");
@@ -227,6 +246,8 @@
     // Primary buttons choose a stable APK; prereleases remain explicit choices in the list.
     const primary = latest && apkAssets(latest).find((asset) => !isDebugApk(asset));
     for (const element of document.querySelectorAll("[data-download]")) element.href = primary ? primary.browser_download_url : "#rilis";
+    const desktopPrimary = latest && desktopAsset(latest);
+    for (const element of document.querySelectorAll("[data-download-desktop]")) element.href = desktopPrimary ? desktopPrimary.browser_download_url : "#rilis";
     for (const element of document.querySelectorAll("[data-version]")) {
       element.textContent = latest ? latest.tag_name : "";
       element.hidden = !latest;
