@@ -531,4 +531,9 @@
     <string name="settings_clear_stream_cache_short">Bersihkan cache stream</string>
     <string name="settings_clear_image_cache_short">Bersihkan cache gambar</string>
     <string name="settings_clear_all_cache_short">Bersihkan semua</string>
+    <string name="donation_cat_description">Kucing MoviRo sedang ngintip. Ketuk untuk mendukung aplikasi dengan donasi.</string>
+    <string name="donation_title">Dukung MoviRo</string>
+    <string name="donation_message">Meong… kalau MoviRo bikin malam nontonmu lebih seru, donasi kecil darimu membantu aplikasi ini tetap hidup. Pindai QRIS di bawah ini dengan aplikasi pembayaran apa pun. Terima kasih banyak!</string>
+    <string name="donation_qris_description">Kode QRIS donasi</string>
+    <string name="donation_qris_unavailable">Kode QR donasi tidak bisa dimuat.</string>
 </resources>

@@ -195,6 +195,11 @@ internal fun HomeScreen(
                 )
             }
         }
+        // Donation cat peeks only over loaded content so it never fights
+        // the skeleton, error or empty states.
+        if (!state.loading && state.data != null) {
+            HomeDonationCat()
+        }
     }
 }
 
