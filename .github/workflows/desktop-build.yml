@@ -6,7 +6,7 @@ name: Desktop Windows
 
 on:
   push:
-    branches: [feat/desktop-adapt, feat/desktop-runtime, feat/desktop-ui-player]
+    branches: [feat/desktop-adapt, feat/desktop-runtime, feat/desktop-ui-player, feat/desktop-repository]
   pull_request:
     branches: [main]
     paths:
@@ -112,6 +112,16 @@ jobs:
           }
           if (-not $passed) { throw "Smoke test failed for every candidate extension; see smoke-log artifact" }
 
+      # Repository proof: fetch the built-in Android repository link,
+      # install the smallest suitable extension through the repository
+      # path (size + SHA-256 verified), load it and require a catalog.
+      - name: Smoke test repository install
+        shell: pwsh
+        run: |
+          $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          & $exe --smoke-repository 2>&1 | Tee-Object -FilePath smoke-log.txt -Append
+          if ($LASTEXITCODE -ne 0) { throw "Repository smoke test failed; see smoke-log artifact" }
+
       # Best-effort GUI screenshot: windows-latest has a desktop session, but
       # rendering is not guaranteed, so this never gates the job. The smoke
       # CLI above is the actual proof.
@@ -135,6 +145,14 @@ jobs:
           $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
           $bmp.Save("$PWD/desktop-screenshot.png")
           Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          # Second screenshot: extensions screen with the repository list.
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--extensions-screen") -PassThru
+          Start-Sleep -Seconds 40
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+          $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("$PWD/extensions-screenshot.png")
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
 
       - name: Upload smoke evidence
         if: always()
@@ -144,4 +162,5 @@ jobs:
           path: |
             smoke-log.txt
             desktop-screenshot.png
+            extensions-screenshot.png
           if-no-files-found: warn

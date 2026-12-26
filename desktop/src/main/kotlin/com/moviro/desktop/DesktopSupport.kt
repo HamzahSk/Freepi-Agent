@@ -58,6 +58,31 @@ class ExtensionStore(private val dataDir: File = desktopDataDir()) {
         return target
     }
 
+    /** Stores a downloaded bundle (repository install) like a chosen file. */
+    fun rememberDownloaded(name: String, bytes: ByteArray): File {
+        val hash = sha256(bytes).take(16)
+        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(extensionDir, "$hash-$safeName")
+        if (!target.isFile || target.length() != bytes.size.toLong()) {
+            target.writeBytes(bytes)
+        }
+        val all = (remembered() + target).distinctBy { it.absolutePath }
+        indexFile.parentFile?.mkdirs()
+        indexFile.writeText(all.joinToString("\n") { it.absolutePath })
+        return target
+    }
+
+    /** Removes a stored extension file and its index entry. */
+    fun forget(file: File) {
+        val target = file.absoluteFile
+        runCatching { target.delete() }
+        val remaining = remembered().filter { it.absolutePath != target.absolutePath }
+        indexFile.parentFile?.mkdirs()
+        indexFile.writeText(remaining.joinToString("\n") { it.absolutePath })
+    }
+
+    fun fileByName(name: String): File = File(extensionDir, name)
+
     companion object {
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -66,10 +91,12 @@ class ExtensionStore(private val dataDir: File = desktopDataDir()) {
 }
 
 /** Startup arguments for the GUI (CI screenshot and manual testing). */
-data class GuiArgs(val cs3Files: List<File>)
+data class GuiArgs(val cs3Files: List<File>, val showExtensions: Boolean = false, val repositoryUrl: String? = null)
 
 fun parseGuiArgs(args: Array<String>): GuiArgs {
     val files = mutableListOf<File>()
+    var showExtensions = false
+    var repositoryUrl: String? = null
     var i = 0
     while (i < args.size) {
         when (args[i]) {
@@ -79,10 +106,20 @@ fun parseGuiArgs(args: Array<String>): GuiArgs {
                 files += File(path)
                 i += 2
             }
+            "--extensions-screen" -> {
+                showExtensions = true
+                i++
+            }
+            "--repository" -> {
+                repositoryUrl = args.getOrNull(i + 1)?.takeUnless { it.startsWith("--") }
+                    ?: throw IllegalArgumentException("Usage: --repository <url>")
+                showExtensions = true
+                i += 2
+            }
             else -> i++
         }
     }
-    return GuiArgs(files)
+    return GuiArgs(files, showExtensions, repositoryUrl)
 }
 
 /**

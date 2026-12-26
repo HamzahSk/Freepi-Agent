@@ -91,24 +91,25 @@ import java.awt.Frame
 import java.io.File
 
 // Midnight Cinema palette (mirrors the Android theme tokens).
-private val Bg = Color(0xFF0B1020)
-private val Surface = Color(0xFF151B31)
-private val SurfaceHigh = Color(0xFF1E2745)
-private val TextMain = Color(0xFFF2F4FA)
-private val TextMuted = Color(0xFF9AA3B8)
-private val Accent = Color(0xFF2DD4BF)
-private val Gold = Color(0xFFF5C451)
-private val ErrorRed = Color(0xFFF87171)
+internal val Bg = Color(0xFF0B1020)
+internal val Surface = Color(0xFF151B31)
+internal val SurfaceHigh = Color(0xFF1E2745)
+internal val TextMain = Color(0xFFF2F4FA)
+internal val TextMuted = Color(0xFF9AA3B8)
+internal val Accent = Color(0xFF2DD4BF)
+internal val Gold = Color(0xFFF5C451)
+internal val ErrorRed = Color(0xFFF87171)
 
 private sealed interface Screen {
     data object Home : Screen
+    data object Extensions : Screen
     data class Search(val query: String) : Screen
     data class Detail(val item: SearchResponse) : Screen
     data class Player(val request: PlaybackRequest) : Screen
 }
 
 @Composable
-private fun Label(
+internal fun Label(
     text: String,
     size: Int = 14,
     color: Color = TextMain,
@@ -130,7 +131,7 @@ private fun Label(
 }
 
 @Composable
-private fun PillButton(
+internal fun PillButton(
     label: String,
     enabled: Boolean = true,
     primary: Boolean = false,
@@ -164,7 +165,7 @@ private fun PillButton(
 }
 
 @Composable
-private fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
@@ -178,7 +179,7 @@ private fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PosterImage(
+internal fun PosterImage(
     url: String?,
     headers: Map<String, String>,
     modifier: Modifier = Modifier,
@@ -278,10 +279,14 @@ private fun SkeletonHome() {
 @Composable
 private fun DesktopApp(
     startupFiles: List<File>,
+    showExtensions: Boolean = false,
+    startupRepository: String? = null,
     onToggleFullscreen: () -> Unit,
 ) {
     val loader = remember { DesktopPluginLoader() }
     val store = remember { ExtensionStore() }
+    val repositoryStore = remember { RepositoryStore() }
+    val repositoryClient = remember { RepositoryClient(repositoryStore, store) }
     val scope = rememberCoroutineScope()
 
     var providers by remember { mutableStateOf<List<MainAPI>>(emptyList()) }
@@ -293,6 +298,9 @@ private fun DesktopApp(
     var loading by remember { mutableStateOf(true) }
     var busyLabel by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var snapshots by remember { mutableStateOf<List<RepoSnapshot>>(emptyList()) }
+    var installedRecords by remember { mutableStateOf<Map<String, InstalledRecord>>(emptyMap()) }
+    var repositoryBusy by remember { mutableStateOf(false) }
 
     fun refreshProviders(preferred: MainAPI? = null) {
         providers = loader.providers
@@ -339,7 +347,125 @@ private fun DesktopApp(
         }
     }
 
+    fun refreshRepositories() {
+        scope.launch {
+            repositoryBusy = true
+            try {
+                val repositories = withContext(Dispatchers.IO) { repositoryStore.repositories() }
+                // Show cache instantly, then replace with fresh lists.
+                snapshots = repositories.map { repository ->
+                    snapshots.firstOrNull { it.repository.url == repository.url }
+                        ?: withContext(Dispatchers.IO) { repositoryStore.cachedSnapshot(repository) }
+                        ?: RepoSnapshot(repository)
+                }
+                snapshots = repositories.map { repository ->
+                    try {
+                        withContext(Dispatchers.IO) { repositoryClient.fetchRepository(repository) }
+                    } catch (t: Throwable) {
+                        val cached = withContext(Dispatchers.IO) {
+                            repositoryStore.cachedSnapshot(repository)
+                        }
+                        (cached ?: RepoSnapshot(repository)).copy(error = friendlyError(t))
+                    }
+                }
+            } finally {
+                repositoryBusy = false
+            }
+        }
+    }
+
+    fun addRepository(url: String) {
+        scope.launch {
+            repositoryBusy = true
+            error = null
+            try {
+                // Fetch first; only a link that parses as a repository is saved.
+                val candidate = ExtensionRepository.fromUrl(url)
+                val snapshot = withContext(Dispatchers.IO) {
+                    repositoryClient.fetchRepository(candidate)
+                }
+                withContext(Dispatchers.IO) { repositoryStore.add(url) }
+                snapshots = snapshots.filterNot { it.repository.url == candidate.url } + snapshot
+            } catch (t: Throwable) {
+                error = friendlyError(t)
+            } finally {
+                repositoryBusy = false
+            }
+        }
+    }
+
+    fun removeRepository(repository: ExtensionRepository) {
+        scope.launch {
+            withContext(Dispatchers.IO) { repositoryStore.remove(repository.id) }
+            snapshots = snapshots.filterNot { it.repository.id == repository.id }
+        }
+    }
+
+    fun installExtension(entry: RepoEntry) {
+        scope.launch {
+            repositoryBusy = true
+            busyLabel = "Memasang ${entry.extension.name}..."
+            error = null
+            try {
+                val previous = entry.installed
+                val record = withContext(Dispatchers.IO) {
+                    repositoryClient.install(entry.repository, entry.extension)
+                }
+                installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
+                // Update path: drop the old bundle from the runtime first.
+                if (previous != null && previous.fileName != record.fileName) {
+                    loader.unload(store.fileByName(previous.fileName))
+                    withContext(Dispatchers.IO) { store.forget(store.fileByName(previous.fileName)) }
+                }
+                val file = store.fileByName(record.fileName)
+                loader.unload(file)
+                val loaded = withTimeout(120_000) { loader.load(file) }
+                refreshProviders(loaded.providers.firstOrNull())
+            } catch (t: Throwable) {
+                error = friendlyError(t)
+            } finally {
+                repositoryBusy = false
+                busyLabel = null
+            }
+        }
+    }
+
+    fun uninstallExtension(entry: RepoEntry) {
+        val record = entry.installed ?: return
+        scope.launch {
+            repositoryBusy = true
+            error = null
+            try {
+                val file = store.fileByName(record.fileName)
+                loader.unload(file)
+                withContext(Dispatchers.IO) {
+                    store.forget(file)
+                    repositoryStore.removeInstalled(record.repositoryUrl, record.internalName)
+                }
+                installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
+                refreshProviders()
+                if (providers.isEmpty()) shelves = emptyList()
+            } catch (t: Throwable) {
+                error = friendlyError(t)
+            } finally {
+                repositoryBusy = false
+            }
+        }
+    }
+
+    fun pickExtensionFiles() {
+        val dialog = FileDialog(null as Frame?, "Pilih ekstensi .cs3", FileDialog.LOAD)
+        dialog.file = "*.cs3"
+        dialog.isMultipleMode = true
+        dialog.isVisible = true
+        addExtensions(dialog.files?.toList().orEmpty())
+    }
+
     LaunchedEffect(Unit) {
+        installedRecords = withContext(Dispatchers.IO) { repositoryStore.installed() }
+        if (showExtensions) screen = Screen.Extensions
+        startupRepository?.let { addRepository(it) }
+        refreshRepositories()
         val remembered = withContext(Dispatchers.IO) { store.remembered() }
         val initial = (remembered + startupFiles).distinctBy { it.absolutePath }
         if (initial.isEmpty()) {
@@ -406,12 +532,8 @@ private fun DesktopApp(
                     }
                 }
             }
-            PillButton("+ Ekstensi", enabled = busyLabel == null, primary = true) {
-                val dialog = FileDialog(null as Frame?, "Pilih ekstensi .cs3", FileDialog.LOAD)
-                dialog.file = "*.cs3"
-                dialog.isMultipleMode = true
-                dialog.isVisible = true
-                addExtensions(dialog.files?.toList().orEmpty())
+            PillButton("Ekstensi", enabled = busyLabel == null, primary = true) {
+                screen = Screen.Extensions
             }
         }
 
@@ -428,9 +550,25 @@ private fun DesktopApp(
 
         Box(Modifier.fillMaxSize()) {
             when {
-                loading && screen !is Screen.Player -> SkeletonHome()
-                providers.isEmpty() -> EmptyExtensions { files -> addExtensions(files) }
+                loading && screen !is Screen.Player && screen !is Screen.Extensions -> SkeletonHome()
+                screen is Screen.Extensions -> ExtensionsContent(
+                    snapshots = snapshots,
+                    installed = installedRecords,
+                    busy = repositoryBusy,
+                    onBack = { screen = Screen.Home },
+                    onAddRepository = ::addRepository,
+                    onRemoveRepository = ::removeRepository,
+                    onRefresh = ::refreshRepositories,
+                    onInstall = ::installExtension,
+                    onUninstall = ::uninstallExtension,
+                    onAddFiles = ::pickExtensionFiles,
+                )
+                providers.isEmpty() -> EmptyExtensions(
+                    onFiles = { files -> addExtensions(files) },
+                    onOpenExtensions = { screen = Screen.Extensions },
+                )
                 else -> when (val current = screen) {
+                    Screen.Extensions -> Unit
                     Screen.Home -> HomeContent(
                         api = selected,
                         shelves = shelves,
@@ -464,18 +602,20 @@ private fun DesktopApp(
 }
 
 @Composable
-private fun EmptyExtensions(onFiles: (List<File>) -> Unit) {
+private fun EmptyExtensions(onFiles: (List<File>) -> Unit, onOpenExtensions: () -> Unit = {}) {
     Box(Modifier.fillMaxSize().padding(40.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Label("Belum ada ekstensi", size = 30, bold = true)
             Label(
-                "Tambahkan file .cs3 yang kamu percaya. Ekstensi tersimpan di folder data MoviRo dan dimuat otomatis saat aplikasi dibuka lagi.",
+                "Tambahkan dari link repository yang sama dengan Android, atau pilih file .cs3 yang kamu percaya. Ekstensi tersimpan di folder data MoviRo dan dimuat otomatis saat aplikasi dibuka lagi.",
                 size = 14,
                 color = TextMuted,
                 modifier = Modifier.padding(top = 12.dp),
             )
             Spacer(Modifier.height(22.dp))
-            PillButton("Pilih file .cs3", primary = true) {
+            PillButton("Tambah dari repository", primary = true, onClick = onOpenExtensions)
+            Spacer(Modifier.height(12.dp))
+            PillButton("Pilih file .cs3") {
                 val dialog = FileDialog(null as Frame?, "Pilih ekstensi .cs3", FileDialog.LOAD)
                 dialog.file = "*.cs3"
                 dialog.isMultipleMode = true
@@ -1019,6 +1159,8 @@ fun main(args: Array<String>) {
         ) {
             DesktopApp(
                 startupFiles = guiArgs.cs3Files,
+                showExtensions = guiArgs.showExtensions,
+                startupRepository = guiArgs.repositoryUrl,
                 onToggleFullscreen = {
                     windowState.placement =
                         if (windowState.placement == WindowPlacement.Fullscreen) {

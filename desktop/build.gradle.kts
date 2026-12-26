@@ -17,6 +17,8 @@ dependencies {
     implementation("org.jetbrains.compose.ui:ui:1.10.3")
     // libmpv embedding (wid) through JNA; DLL bundled by CI packaging.
     implementation("net.java.dev.jna:jna:5.17.0")
+    // Repository JSON (repo.json/plugins.json), same org.json as Android.
+    implementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
 }
 

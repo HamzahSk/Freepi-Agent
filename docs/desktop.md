@@ -104,6 +104,37 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
    isolasi proses/sandbox (ekstensi tetap kode tepercaya seperti di
    Android); embed `wid` bergantung driver GPU Windows pengguna.
 
+4. **Repository ekstensi dari link** (fase ini): layar Ekstensi desktop
+   memakai format repository yang sama persis dengan Android, jadi link
+   yang sama bisa ditempel di kedua platform: `repo.json`
+   (`manifestVersion: 1`, `pluginLists` berisi URL `plugins.json`) lalu
+   daftar plugin (`internalName`, `name`, `version`, `url`, `fileHash`,
+   `fileSize`, opsional `apiVersion`/`status`/`tvTypes`/`language`/
+   `description`/`iconUrl`). Batasan dan integritasnya sama dengan
+   Android: HTTPS saja (tanpa kredensial/fragment), maksimal 10
+   repository, 8 plugin list, 500 ekstensi per repository, dan bundle
+   `.cs3` hanya dipasang bila ukuran persis + SHA-256 dari daftar cocok
+   dan manifest bundle sesuai listing. Android tidak mendukung short
+   code/link pendek, jadi desktop juga tidak — link yang ditempel harus
+   URL `repo.json` itu sendiri; link salah/format beda ditolak dengan
+   pesan jujur dan tidak disimpan. Repository bawaan sama dengan Android
+   (Nonton Indo) dan tidak bisa dihapus; repository tambahan bisa
+   ditambah/dihapus. Daftar ekstensi dari semua repository digabung
+   (nama, bahasa, versi, tipe, status terpasang, pencarian); Pasang/
+   Perbarui mengunduh terverifikasi ke folder ekstensi lalu memuatnya
+   langsung tanpa restart, Hapus melepasnya dari runtime dan menghapus
+   file. Repository, cache daftar, dan catatan terpasang awet di folder
+   data desktop antar-start. Argumen GUI `--extensions-screen` membuka
+   layar Ekstensi dan `--repository <url>` menambah repository saat
+   start (dipakai screenshot CI). Smoke CI `--smoke-repository [url]`
+   mengambil repository bawaan, memasang ekstensi terkecil yang cocok
+   lewat jalur repository, memuatnya, dan mensyaratkan katalog tidak
+   kosong; screenshot kedua menunjukkan layar Ekstensi berisi daftar.
+   Batasan fase 4: belum ada settings ekstensi, resources ekstensi,
+   Cloudflare WebView clearance, favorit/progres/unduhan desktop, atau
+   isolasi proses/sandbox (ekstensi tetap kode tepercaya seperti di
+   Android).
+
 ## Lisensi
 
 Repo referensi `errorcode26/cloudstream-desktop-unofficial` berlisensi
