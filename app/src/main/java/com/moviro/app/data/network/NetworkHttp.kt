@@ -29,7 +29,10 @@ import okhttp3.Request
 import okhttp3.WebSocketListener
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.io.IOException
+import java.net.ConnectException
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -63,6 +66,7 @@ internal class NetworkHttp(
     private var activePolicy: Policy? = null
     private val template = OkHttpClient.Builder()
         .addInterceptor(userAgent)
+        .addInterceptor(TransientRetryInterceptor())
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
@@ -109,13 +113,16 @@ internal class NetworkHttp(
         private val provider = selection.dnsProvider
         private var startedLookup = 0L
         private var completedLookup = 0L
-        private val resolver by lazy {
-            if (provider == DnsProvider.SYSTEM) systemDns else resolverFor(
-                provider,
-                template.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool()).dns(systemDns)
-                    .connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
-                    .followRedirects(false).eventListener(timeoutListener(provider, DiagnosticArea.NETWORK_SETTINGS)).build(),
-            )
+        private val resolvers = mutableMapOf<DnsProvider, Dns>()
+        private fun resolverForProvider(target: DnsProvider): Dns = synchronized(resolvers) {
+            resolvers.getOrPut(target) {
+                if (target == DnsProvider.SYSTEM) systemDns else resolverFor(
+                    target,
+                    template.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool()).dns(systemDns)
+                        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
+                        .followRedirects(false).eventListener(timeoutListener(target, DiagnosticArea.NETWORK_SETTINGS)).build(),
+                )
+            }
         }
         val client: OkHttpClient = template.newBuilder().connectionPool(ConnectionPool()).dns(::lookup)
             .eventListener(timeoutListener(provider, DiagnosticArea.NETWORK_HTTP)).build()
@@ -137,32 +144,58 @@ internal class NetworkHttp(
 
         private fun lookup(hostname: String): List<InetAddress> {
             val operation = beginLookup()
-            return try {
-                resolve(hostname).also { completeLookup(operation, hostname, null) }
-            } catch (error: DnsResolutionException) {
-                completeLookup(operation, hostname, error)
-                throw error
+            var selectedFailure: DnsResolutionException? = null
+            // A filtered/unreachable selected provider must not dead-end the
+            // request when another provider (or the system) can resolve:
+            // browsers survive this via their own DoH fallback. The saved
+            // preference is untouched; only this lookup falls back.
+            for (target in dnsFallbackOrder(provider)) {
+                try {
+                    val addresses = resolveWith(target, hostname)
+                    if (target != provider && selectedFailure != null) {
+                        DiagnosticLog.record(
+                            DiagnosticArea.DNS_FALLBACK, selectedFailure,
+                            NetworkDiagnostic(hostname, target),
+                        )
+                    }
+                    completeLookup(operation, hostname, null)
+                    return addresses
+                } catch (error: DnsResolutionException) {
+                    if (target == provider) selectedFailure = error
+                }
             }
+            val failure = selectedFailure ?: dnsError(false, UnknownHostException(hostname))
+            completeLookup(operation, hostname, failure)
+            throw failure
         }
 
-        fun resolve(hostname: String): List<InetAddress> {
-            val dns = attempt(initializing = true) { resolver }
-            return attempt(initializing = false) {
+        /** Strict selected-provider resolve, used by the settings DNS check. */
+        fun resolve(hostname: String): List<InetAddress> = resolveWith(provider, hostname)
+
+        private fun resolveWith(target: DnsProvider, hostname: String): List<InetAddress> {
+            val dns = attempt(target, initializing = true) { resolverForProvider(target) }
+            return attempt(target, initializing = false) {
+                // Prefer IPv4: broken IPv6 routes surface as NoRouteToHost
+                // and OkHttp does not always fall through to the A record.
                 dns.lookup(hostname).ifEmpty { throw UnknownHostException("No DNS addresses") }
+                    .sortedByDescending { it is Inet4Address }
             }
         }
 
         fun dnsError(initializing: Boolean, cause: Throwable) =
             DnsResolutionException(provider, initializing, selection.dnsRevision, cause)
 
-        private inline fun <T> attempt(initializing: Boolean, action: () -> T): T = try {
+        private fun dnsError(target: DnsProvider, initializing: Boolean, cause: Throwable) =
+            DnsResolutionException(target, initializing, selection.dnsRevision, cause)
+
+        private inline fun <T> attempt(target: DnsProvider, initializing: Boolean, action: () -> T): T = try {
             action()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            throw dnsError(initializing, error)
+            throw dnsError(target, initializing, error)
         } catch (error: LinkageError) {
-            throw dnsError(initializing, error)
+            throw dnsError(target, initializing, error)
         }
     }
 }
@@ -239,4 +272,31 @@ private fun timeoutListener(provider: DnsProvider, defaultArea: DiagnosticArea):
 private fun createResolver(provider: DnsProvider, client: OkHttpClient): Dns = DnsOverHttps.Builder()
     .client(client)
     .url(requireNotNull(provider.endpoint).toHttpUrl())
+    .bootstrapDnsHosts(provider.bootstrapHosts.map { InetAddress.getByName(it) })
     .build()
+
+internal fun shouldRetryTransient(method: String, error: IOException, attempt: Int): Boolean =
+    attempt < 2 && (method == "GET" || method == "HEAD") &&
+        (error is ConnectException || error is NoRouteToHostException || error is SocketTimeoutException)
+
+/** Bounded retry for transient connect failures on idempotent requests only. */
+private class TransientRetryInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        var attempt = 0
+        while (true) {
+            try {
+                return chain.proceed(request)
+            } catch (error: IOException) {
+                if (!shouldRetryTransient(request.method, error, attempt) || chain.call().isCanceled()) throw error
+                attempt++
+                try {
+                    Thread.sleep(300L * attempt)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw error
+                }
+            }
+        }
+    }
+}
