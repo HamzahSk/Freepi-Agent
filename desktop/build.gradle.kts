@@ -15,6 +15,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
     implementation("org.jetbrains.compose.ui:ui:1.10.3")
+    testImplementation("junit:junit:4.13.2")
 }
 
 compose.desktop {

@@ -202,8 +202,13 @@ private fun DesktopHome() {
     }
 }
 
-fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = AppInfo.DESKTOP_NAME) {
-        DesktopHome()
+fun main(args: Array<String>) {
+    // Headless CI proof: --smoke-test <path.cs3> [--query <text>] loads a real
+    // extension and fetches its catalog without opening a window.
+    if (smokeMain(args)) return
+    application {
+        Window(onCloseRequest = ::exitApplication, title = AppInfo.DESKTOP_NAME) {
+            DesktopHome()
+        }
     }
 }

@@ -50,7 +50,7 @@ jobs:
 
       - name: Build desktop distributable
         shell: pwsh
-        run: .\gradlew.bat :shared:test :plugin-runtime:test :desktop:createDistributable --no-daemon
+        run: .\gradlew.bat :shared:test :plugin-runtime:test :desktop:test :desktop:createDistributable --no-daemon
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -58,3 +58,64 @@ jobs:
           name: moviro-desktop-windows
           path: desktop/build/compose/binaries/main/app/**
           if-no-files-found: error
+
+      # Smoke proof on the Windows runner itself (no local Windows needed):
+      # download a public .cs3 from the official CloudStream extensions
+      # builds branch, run the packaged app headless against it, and require
+      # a non-empty catalog. Candidates are tried in order; if every
+      # download or the catalog fetch fails, this step fails honestly.
+      - name: Smoke test with public extension
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "https://raw.githubusercontent.com/recloudstream/extensions/builds/InternetArchiveProvider.cs3",
+            "https://raw.githubusercontent.com/recloudstream/extensions/builds/DailymotionProvider.cs3",
+            "https://raw.githubusercontent.com/recloudstream/extensions/builds/InvidiousProvider.cs3"
+          )
+          $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          if (-not (Test-Path $exe)) { throw "Packaged exe not found at $exe" }
+          $log = "smoke-log.txt"
+          $passed = $false
+          foreach ($url in $candidates) {
+            $file = Split-Path $url -Leaf
+            "SMOKE-CI trying $url" | Tee-Object -FilePath $log -Append
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $file -TimeoutSec 60
+            } catch {
+              "SMOKE-CI download failed: $($_.Exception.Message)" | Tee-Object -FilePath $log -Append
+              continue
+            }
+            & $exe --smoke-test $file --query "the" 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -eq 0) { $passed = $true; break }
+            "SMOKE-CI exit=$LASTEXITCODE for $file" | Tee-Object -FilePath $log -Append
+          }
+          if (-not $passed) { throw "Smoke test failed for every candidate extension; see smoke-log artifact" }
+
+      # Best-effort GUI screenshot: windows-latest has a desktop session, but
+      # rendering is not guaranteed, so this never gates the job. The smoke
+      # CLI above is the actual proof.
+      - name: GUI screenshot (best effort)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+          $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("$PWD/desktop-screenshot.png")
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-log
+          path: |
+            smoke-log.txt
+            desktop-screenshot.png
+          if-no-files-found: warn

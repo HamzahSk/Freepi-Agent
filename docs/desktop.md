@@ -52,6 +52,16 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
    atau Cloudflare WebView clearance; stub `android.*` di luar daftar di
    atas akan gagal jujur dengan `NoClassDefFoundError` saat ekstensi
    menyentuhnya.
+   Pembuktian tanpa Windows lokal: mode `--smoke-test <file.cs3>
+   [--query teks]` menjalankan aplikasi desktop tanpa window — memuat
+   ekstensi, mencetak source terdaftar, mengambil katalog halaman 1
+   (timeout 60 detik) dan hasil pencarian, exit 0 hanya bila katalog
+   tidak kosong. CI Windows menjalankannya setelah packaging dengan
+   ekstensi publik dari branch `builds` repo resmi
+   `recloudstream/extensions` (InternetArchive, fallback Dailymotion,
+   lalu Invidious), mengupload log-nya sebagai artifact `smoke-log`,
+   dan mencoba screenshot GUI sebagai bukti tambahan (tidak menggagalkan
+   job bila sesi desktop runner tidak merender; bukti utamanya log smoke).
 3. **UI + player**: Beranda/detail bersama dari `:shared`, player libmpv,
    favorit/progres tersinkron secara format data.
 
