@@ -25,6 +25,8 @@ compose.desktop {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
             packageName = "MoviRoDesktop"
             packageVersion = "0.1.0"
+            // dex2jar writes the converted jar through the zip file system
+            modules("jdk.zipfs")
         }
     }
 }
