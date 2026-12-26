@@ -1,41 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Peeking donation cat for the home screen: same black chubby mascot as
-     the splash (amber/teal eyes), pleading face, paws gripping the edge.
-     Drawn facing forward; the right-edge placement mirrors it in Compose. -->
+<!-- Peeking donation cat, drawn for the LEFT edge in a door-peek pose:
+     round head tilted around the vertical edge line (x=88 of 200, where
+     the screen edge cuts it), one ear up, one ear to the side, body
+     hidden behind the edge, paw gripping the edge below. Compose
+     mirrors it for the right edge and adds the living motion. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="87dp"
     android:height="87dp"
     android:viewportWidth="200"
     android:viewportHeight="200">
-    <!-- Ears -->
+    <!-- Ears: one up, one to the side, like peeking around a door -->
     <path
         android:fillColor="#2F3038"
-        android:pathData="M38,78 L30,26 Q32,16 42,22 L78,46 Q60,58 38,78 Z" />
+        android:pathData="M78,52 L84,6 Q86,-2 94,4 L122,34 Q100,36 78,52 Z" />
     <path
         android:fillColor="#2F3038"
-        android:pathData="M162,78 L170,26 Q168,16 158,22 L122,46 Q140,58 162,78 Z" />
+        android:pathData="M152,58 L192,40 Q200,38 197,48 L178,84 Q166,66 152,58 Z" />
     <path
         android:fillColor="#EEC1BC"
-        android:pathData="M44,66 L40,36 L64,52 Q54,58 44,66 Z" />
+        android:pathData="M88,42 L91,16 L108,34 Q97,36 88,42 Z" />
     <path
         android:fillColor="#EEC1BC"
-        android:pathData="M156,66 L160,36 L136,52 Q146,58 156,66 Z" />
-    <!-- Head -->
+        android:pathData="M160,62 L184,50 L174,72 Q167,64 160,62 Z" />
+    <!-- Round chubby head, centre (112,90) r=60: the left part is cut
+         by the screen edge so the body reads as hidden behind it. -->
     <path
         android:fillColor="#2F3038"
-        android:pathData="M100,38 m-66,0 a66,58 0 1,0 132,0 a66,58 0 1,0 -132,0" />
-    <!-- Cream muzzle -->
+        android:pathData="M112,90 m-60,0 a60,60 0 1,0 120,0 a60,60 0 1,0 -120,0" />
+    <!-- Cream muzzle, shifted toward the inside of the screen -->
     <path
         android:fillColor="#FCFBFB"
-        android:pathData="M100,128 m-34,0 a34,26 0 1,0 68,0 a34,26 0 1,0 -68,0" />
-    <!-- Pleading brows, slanted up toward the middle -->
+        android:pathData="M128,124 m-30,0 a30,23 0 1,0 60,0 a30,23 0 1,0 -60,0" />
+    <!-- Pleading brows on the head's tilt diagonal -->
     <path
-        android:pathData="M52,74 Q66,64 82,70"
+        android:pathData="M90,64 Q102,54 116,58"
         android:strokeWidth="5"
         android:strokeColor="#C7C8C9"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M148,74 Q134,64 118,70"
+        android:pathData="M162,84 Q148,72 132,74"
         android:strokeWidth="5"
         android:strokeColor="#C7C8C9"
         android:strokeLineCap="round" />
@@ -44,34 +47,26 @@
     <path
         android:fillColor="#F2A7A0"
         android:fillAlpha="0.55"
-        android:pathData="M48,118 m-9,0 a9,5.5 0 1,0 18,0 a9,5.5 0 1,0 -18,0" />
-    <path
-        android:fillColor="#F2A7A0"
-        android:fillAlpha="0.55"
-        android:pathData="M152,118 m-9,0 a9,5.5 0 1,0 18,0 a9,5.5 0 1,0 -18,0" />
+        android:pathData="M156,120 m-9,0 a9,5.5 0 1,0 18,0 a9,5.5 0 1,0 -18,0" />
     <!-- Nose and small pleading mouth -->
     <path
         android:fillColor="#E88B93"
-        android:pathData="M93,120 Q100,116 107,120 Q104,127 100,127 Q96,127 93,120 Z" />
+        android:pathData="M121,118 Q128,114 135,118 Q132,125 128,125 Q124,125 121,118 Z" />
     <path
-        android:pathData="M100,127 Q100,133 93,133 M100,127 Q100,133 107,133"
+        android:pathData="M128,125 Q128,131 121,131 M128,125 Q128,131 135,131"
         android:strokeWidth="3.4"
         android:strokeColor="#4D4E57"
         android:strokeLineCap="round" />
-    <!-- Whiskers -->
+    <!-- Whiskers on the inside cheek -->
     <path
-        android:pathData="M30,112 L8,106 M32,124 L10,126 M170,112 L192,106 M168,124 L190,126"
+        android:pathData="M162,108 L186,100 M160,120 L184,122"
         android:strokeWidth="3"
         android:strokeColor="#C7C8C9"
         android:strokeLineCap="round" />
-    <!-- Paws gripping the edge -->
+    <!-- Arm from the head down to the gripping paw, so the paw is
+         visibly connected instead of floating. The paw itself lives
+         in moviro_cat_peek_paw.xml. -->
     <path
         android:fillColor="#2F3038"
-        android:pathData="M40,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
-    <!-- Inner paw lives in moviro_cat_peek_paw.xml so Compose can wave it. -->
-    <path
-        android:pathData="M33,158 L33,168 M47,158 L47,168"
-        android:strokeWidth="3"
-        android:strokeColor="#C7C8C9"
-        android:strokeLineCap="round" />
+        android:pathData="M96,132 Q84,150 84,166 L112,166 Q112,146 118,134 Q106,126 96,132 Z" />
 </vector>

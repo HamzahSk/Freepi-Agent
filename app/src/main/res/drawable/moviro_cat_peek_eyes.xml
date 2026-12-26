@@ -1,42 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Eye layer of the peeking donation cat (amber/teal, tear-shine). Same 200x200 viewport as moviro_cat_peek.xml so layers align. -->
+<!-- Eye layer of the door-peek donation cat (amber/teal, tear-shine),
+     placed on the head's tilt diagonal. Same 200x200 viewport as
+     moviro_cat_peek.xml so layers align. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="87dp"
     android:height="87dp"
     android:viewportWidth="200"
     android:viewportHeight="200">
-    <!-- Big watery eyes looking up: amber left, teal right -->
+    <!-- Big watery pleading eyes looking up and inward -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M68,96 m-17,0 a17,19 0 1,0 34,0 a17,19 0 1,0 -34,0" />
+        android:pathData="M104,86 m-16,0 a16,18 0 1,0 32,0 a16,18 0 1,0 -32,0" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M132,96 m-17,0 a17,19 0 1,0 34,0 a17,19 0 1,0 -34,0" />
+        android:pathData="M144,98 m-16,0 a16,18 0 1,0 32,0 a16,18 0 1,0 -32,0" />
     <path
         android:fillColor="#F7AF52"
-        android:pathData="M68,90 m-11,0 a11,13 0 1,0 22,0 a11,13 0 1,0 -22,0" />
+        android:pathData="M104,80 m-10.5,0 a10.5,12.5 0 1,0 21,0 a10.5,12.5 0 1,0 -21,0" />
     <path
         android:fillColor="#14B98A"
-        android:pathData="M132,90 m-11,0 a11,13 0 1,0 22,0 a11,13 0 1,0 -22,0" />
+        android:pathData="M144,92 m-10.5,0 a10.5,12.5 0 1,0 21,0 a10.5,12.5 0 1,0 -21,0" />
     <path
         android:fillColor="#131014"
-        android:pathData="M68,88 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
+        android:pathData="M104,78 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
     <path
         android:fillColor="#131014"
-        android:pathData="M132,88 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
+        android:pathData="M144,90 m-5.5,0 a5.5,8 0 1,0 11,0 a5.5,8 0 1,0 -11,0" />
     <!-- Tear-shine highlights -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M63,82 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+        android:pathData="M99,72 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M127,82 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.85"
-        android:pathData="M73,97 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+        android:pathData="M139,84 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
     <path
         android:fillColor="#FFFFFF"
         android:fillAlpha="0.85"
-        android:pathData="M137,97 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+        android:pathData="M109,87 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.85"
+        android:pathData="M149,99 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
 </vector>

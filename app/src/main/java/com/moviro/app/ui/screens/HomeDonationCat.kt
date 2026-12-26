@@ -110,7 +110,7 @@ internal fun HomeDonationCat(modifier: Modifier = Modifier) {
     // Layered Compose-native life (no Lottie/GIF dependency): the body
     // bobs, sways and leans in/out of the edge on different periods so
     // the motion never looks like a single mechanical loop, the eyes
-    // blink on their own random timer, and the inner paw waves.
+    // blink on their own random timer, and the paw grips the edge.
     val lifeTransition = rememberInfiniteTransition(label = "catPeekLife")
     val bob by lifeTransition.animateFloat(
         initialValue = -1f,
@@ -146,7 +146,7 @@ internal fun HomeDonationCat(modifier: Modifier = Modifier) {
             animation = tween(durationMillis = 620, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "catPeekWave",
+        label = "catPeekGrip",
     )
     val eyeScaleY = remember { Animatable(1f) }
     LaunchedEffect(peeking, motionEnabled) {
@@ -166,15 +166,25 @@ internal fun HomeDonationCat(modifier: Modifier = Modifier) {
         if (peeking) {
             val density = LocalDensity.current
             val sizePx = with(density) { Space.catPeekSize.toPx() }
-            // Shown: part of the cat stays off-screen (peeking), and the
-            // lean oscillation slides it a little further out, then back
-            // in, as if it keeps checking whether anyone noticed.
+            // Door-peek pose: the edge cuts 50% of the cat at rest, and
+            // the lean cycle periodically pops the head a little further
+            // out (down to 36% cut) before it retreats behind the edge
+            // again. The head never shows whole or floats in the content.
             // Hidden: fully past the edge. Interpolate with slide.
-            val shownInset = sizePx * if (motionEnabled) 0.22f + lean * 0.16f else 0.3f
+            val shownInsetFraction = if (motionEnabled) 0.5f - lean * 0.14f else 0.46f
+            val shownInset = sizePx * shownInsetFraction
             val hiddenInset = sizePx * 1.1f
             val inset = hiddenInset + (shownInset - hiddenInset) * slide.value
+            // How far the head has popped out past its rest position;
+            // the paw layer counter-translates by this so it stays
+            // planted gripping the screen edge during the pop-out.
+            val popOutPx = if (motionEnabled) {
+                (0.5f - shownInsetFraction) * sizePx * slide.value
+            } else {
+                0f
+            }
             val swayPx = if (motionEnabled) {
-                sway * with(density) { Space.xs.toPx() } * if (fromLeft) 1f else -1f
+                sway * with(density) { Space.xs.toPx() } * 0.5f * if (fromLeft) 1f else -1f
             } else {
                 0f
             }
@@ -197,11 +207,10 @@ internal fun HomeDonationCat(modifier: Modifier = Modifier) {
                         val breathe = if (motionEnabled) 1f + bob * 0.02f else 1f
                         scaleX = (if (fromLeft) 1f else -1f) * breathe
                         scaleY = breathe
-                        rotationZ = if (motionEnabled) {
-                            bob * 3.5f * if (fromLeft) 1f else -1f
-                        } else {
-                            0f
-                        }
+                        // Base tilt leans the round head around the edge
+                        // like peeking around a door; bob adds a wobble.
+                        // The mirror scale flips the tilt on the right.
+                        rotationZ = 14f + if (motionEnabled) bob * 2.5f else 0f
                     }
                     .semantics { contentDescription = description }
                     .clickable(role = Role.Button) { dialogOpen = true },
@@ -217,8 +226,8 @@ internal fun HomeDonationCat(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // Blink around the eye line (y=96 of 200).
-                            transformOrigin = TransformOrigin(0.5f, 0.48f)
+                            // Blink around the tilted eye line (~124,92).
+                            transformOrigin = TransformOrigin(0.62f, 0.46f)
                             scaleY = eyeScaleY.value
                         },
                 )
@@ -228,9 +237,16 @@ internal fun HomeDonationCat(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // Wave around the inner paw centre (160,168).
-                            transformOrigin = TransformOrigin(0.8f, 0.84f)
-                            rotationZ = if (motionEnabled) wave * 14f else 0f
+                            // The paw grips the edge: counter-translate
+                            // against the head's pop-out so it stays
+                            // planted on the edge line, with a gentle
+                            // squeeze instead of a wave. Local -x is
+                            // toward the edge; the container mirror
+                            // flips it on the right side.
+                            transformOrigin = TransformOrigin(0.48f, 0.83f)
+                            translationX = -popOutPx
+                            scaleX = if (motionEnabled) 1f + wave * 0.05f else 1f
+                            rotationZ = if (motionEnabled) wave * 3f else 0f
                         },
                 )
             }

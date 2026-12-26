@@ -1,17 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Inner paw layer of the peeking donation cat. Same 200x200 viewport as moviro_cat_peek.xml so layers align. -->
+<!-- Gripping paw layer of the door-peek donation cat: the paw sits on
+     the edge line (x=88 of 200) below the head, toes curled around it.
+     Same 200x200 viewport as moviro_cat_peek.xml so layers align.
+     Compose counter-translates this layer while the head pops out, so
+     the paw stays planted on the screen edge. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="87dp"
     android:height="87dp"
     android:viewportWidth="200"
     android:viewportHeight="200">
-    <!-- Inner paw, waved by Compose around its centre (160,168). -->
+    <!-- Paw centred on the edge line (96,166), partly cut by it -->
     <path
         android:fillColor="#2F3038"
-        android:pathData="M160,168 m-17,0 a17,14 0 1,0 34,0 a17,14 0 1,0 -34,0" />
+        android:pathData="M96,166 m-20,0 a20,17 0 1,0 40,0 a20,17 0 1,0 -40,0" />
+    <!-- Toe lines curling around the edge -->
     <path
-        android:pathData="M153,158 L153,168 M167,158 L167,168"
-        android:strokeWidth="3"
+        android:pathData="M84,154 L84,166 M96,152 L96,165 M108,154 L108,166"
+        android:strokeWidth="3.2"
         android:strokeColor="#C7C8C9"
         android:strokeLineCap="round" />
+    <!-- Soft paw pad hint on the inside -->
+    <path
+        android:fillColor="#EEC1BC"
+        android:fillAlpha="0.8"
+        android:pathData="M104,172 m-6,0 a6,4.5 0 1,0 12,0 a6,4.5 0 1,0 -12,0" />
 </vector>
