@@ -95,6 +95,17 @@ jobs:
           )
           $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
           if (-not (Test-Path $exe)) { throw "Packaged exe not found at $exe" }
+          # Simulate a user laptop with no Java installed: the packaged
+          # runtime ships no java.exe, so extension workers must relaunch
+          # the app executable itself. CI runners have Java on PATH, which
+          # masked the v4.2.0 field failure; strip it for the smoke proof.
+          $env:JAVA_HOME = $null
+          $env:Path = (($env:Path -split ';') |
+            Where-Object { $_ -and $_ -notmatch '(?i)java|jdk|temurin|jre|adoptium' }) -join ';'
+          if (Get-Command java -ErrorAction SilentlyContinue) {
+            throw "java is still on PATH; no-Java smoke simulation is invalid"
+          }
+          "SMOKE-CI java-on-path=false JAVA_HOME=unset" | Tee-Object -FilePath smoke-log.txt -Append
           $log = "smoke-log.txt"
           $passed = $false
           foreach ($url in $candidates) {
@@ -119,6 +130,17 @@ jobs:
         shell: pwsh
         run: |
           $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          # Simulate a user laptop with no Java installed: the packaged
+          # runtime ships no java.exe, so extension workers must relaunch
+          # the app executable itself. CI runners have Java on PATH, which
+          # masked the v4.2.0 field failure; strip it for the smoke proof.
+          $env:JAVA_HOME = $null
+          $env:Path = (($env:Path -split ';') |
+            Where-Object { $_ -and $_ -notmatch '(?i)java|jdk|temurin|jre|adoptium' }) -join ';'
+          if (Get-Command java -ErrorAction SilentlyContinue) {
+            throw "java is still on PATH; no-Java smoke simulation is invalid"
+          }
+          "SMOKE-CI java-on-path=false JAVA_HOME=unset" | Tee-Object -FilePath smoke-log.txt -Append
           & $exe --smoke-repository 2>&1 | Tee-Object -FilePath smoke-log.txt -Append
           if ($LASTEXITCODE -ne 0) { throw "Repository smoke test failed; see smoke-log artifact" }
 

@@ -31,19 +31,42 @@ class SandboxWorkerException(
 ) : Exception(message, cause)
 
 /**
+ * How a worker process is started.
+ *
+ * [SelfRelaunch] is the packaged-app path: the jpackage/jlink runtime
+ * image ships no `java.exe`/`javaw.exe` launcher in `runtime/bin`, so on a
+ * laptop without Java installed there is nothing to spawn. Relaunching the
+ * application executable itself with `--extension-worker` reuses the
+ * bundled runtime and the packaged classpath, so extensions work with no
+ * Java on the machine at all. The jpackage launcher does not accept JVM
+ * options from the command line, so the worker entry point applies the
+ * sandbox system properties itself and the Windows Job Object memory caps
+ * bound the process instead of `-Xmx`.
+ *
+ * [Java] is the dev/Gradle path (and the explicit override): a real Java
+ * executable with the full JVM option set.
+ */
+internal sealed interface WorkerLaunch {
+    data class SelfRelaunch(val executable: File) : WorkerLaunch
+    data class Java(val executable: String) : WorkerLaunch
+}
+
+/**
  * Host side of the process-isolated extension runtime (desktop phase 5).
  *
  * Each loaded .cs3 runs in its own worker JVM ([SandboxWorkerMain]) spawned
- * from the host's own Java runtime, talking newline-delimited JSON over
+ * by relaunching the packaged app executable in worker mode (or, in dev,
+ * from the host's Java runtime), talking newline-delimited JSON over
  * stdin/stdout. The host never loads extension code in-process through this
  * loader; it only exchanges the DTOs in SandboxDtos.kt.
  *
  * Isolation actually provided:
  * - separate process per extension: a crash, hang, OOM or System.exit in an
  *   extension kills only its worker, never the host;
- * - worker heap/metaspace caps (-Xmx256m, -XX:MaxMetaspaceSize=128m) and,
- *   on Windows, a Job Object (kill-on-close, active-process and memory
- *   limits; see [LoadedSandboxExtension.isolation] for what was applied);
+ * - worker resource caps: heap/metaspace flags on the dev Java path, and
+ *   on Windows a Job Object (kill-on-close, active-process and memory
+ *   limits; see [LoadedSandboxExtension.isolation] for what was applied)
+ *   which is also the memory bound on the packaged self-relaunch path;
  * - per-extension data directory `dataDir/sandbox/<sha256-of-.cs3>/`
  *   holding prefs/files/cache/converted jar/home/tmp, persisting across
  *   worker restarts for the same extension file content;
@@ -374,8 +397,9 @@ class SandboxedPluginLoader(
         if (logFile.isFile && logFile.length() > MAX_LOG_BYTES) {
             runCatching { logFile.delete() }
         }
+        val launch = resolveWorkerLaunch()
         val command = workerCommand(
-            javaExecutable = javaExecutable(),
+            launch = launch,
             classpath = buildClasspath(),
             sandboxDir = sandboxDir,
             homeDir = homeDir,
@@ -396,14 +420,20 @@ class SandboxedPluginLoader(
                 .start()
         } catch (e: IOException) {
             throw SandboxWorkerException(
-                "Could not start extension worker JVM (${command.firstOrNull()}): ${e.message}. " +
-                    "Check the packaged Java runtime / -Dmoviro.sandbox.javaExecutable override.",
+                "Mesin ekstensi tidak bisa dimulai di komputer ini. " +
+                    "Coba pasang ulang MoviRo Desktop, lalu buka lagi aplikasinya. " +
+                    "(worker start failed: ${command.firstOrNull()}: ${e.message})",
                 e,
             )
         }
         val (job, jobDescription) = WindowsJobObject.assign(process.pid())
+        val caps = when (launch) {
+            is WorkerLaunch.SelfRelaunch ->
+                "packaged runtime via app executable, memory bounded by job object"
+            is WorkerLaunch.Java -> "-Xmx256m, MaxMetaspaceSize=128m"
+        }
         val isolation = "process-isolated JVM worker (pid=${process.pid()}, " +
-            "-Xmx256m, MaxMetaspaceSize=128m); $jobDescription; " +
+            "$caps); $jobDescription; " +
             "same user token, no filesystem/network sandbox"
         return WorkerHandle(
             file = file,
@@ -689,6 +719,51 @@ class SandboxedPluginLoader(
             return if (isWindows) "java.exe" else "java"
         }
 
+        /**
+         * Chooses how to start a worker. The explicit override always wins
+         * (dev/testing). Otherwise, when this process is the packaged app
+         * executable, relaunch it in worker mode — the bundled runtime has
+         * no Java launcher and the user's laptop may have no Java at all.
+         * Dev/Gradle runs (host process is java/javaw) keep the Java path.
+         */
+        fun resolveWorkerLaunch(
+            processCommand: String? = runCatching {
+                ProcessHandle.current().info().command().orElse(null)
+            }.getOrNull(),
+            javaHome: File = File(System.getProperty("java.home").orEmpty()),
+            isWindows: Boolean = WindowsJobObject.isWindows(),
+            override: String? = System.getProperty("moviro.sandbox.javaExecutable"),
+        ): WorkerLaunch {
+            if (!override.isNullOrBlank()) return WorkerLaunch.Java(override)
+            packagedAppExecutable(processCommand, isWindows)?.let {
+                return WorkerLaunch.SelfRelaunch(it)
+            }
+            return WorkerLaunch.Java(javaExecutable(javaHome, isWindows, override = null))
+        }
+
+        /**
+         * The packaged application executable this process is running as, or
+         * null in dev. Detection is structural, never working-directory
+         * based: the process command (from [ProcessHandle]) must be an
+         * existing executable that is not a Java launcher, sitting in a
+         * jpackage app-image layout (sibling `runtime/` or `app/` folder).
+         */
+        fun packagedAppExecutable(
+            processCommand: String?,
+            isWindows: Boolean = WindowsJobObject.isWindows(),
+        ): File? {
+            if (processCommand.isNullOrBlank()) return null
+            val executable = File(processCommand)
+            if (!executable.isFile) return null
+            val baseName = executable.name.lowercase().removeSuffix(".exe")
+            if (baseName == "java" || baseName == "javaw") return null
+            if (isWindows && !executable.name.lowercase().endsWith(".exe")) return null
+            val parent = executable.parentFile ?: return null
+            val packagedLayout = File(parent, "runtime").isDirectory ||
+                File(parent, "app").isDirectory
+            return if (packagedLayout) executable.absoluteFile else null
+        }
+
         fun codeSourceFile(): File? = runCatching {
             File(
                 SandboxedPluginLoader::class.java.protectionDomain
@@ -784,6 +859,36 @@ class SandboxedPluginLoader(
             environment["TMPDIR"] = tmp
             parentValue("LANG")?.takeIf { it.isNotBlank() }?.let { environment["LANG"] = it }
             return environment
+        }
+
+        fun workerCommand(
+            launch: WorkerLaunch,
+            classpath: String,
+            sandboxDir: File,
+            homeDir: File,
+            tmpDir: File,
+            extensionFile: File,
+        ): List<String> = when (launch) {
+            // Packaged app: relaunch our own executable in worker mode. The
+            // launcher supplies the bundled runtime + packaged classpath;
+            // JVM options cannot be passed, so the worker entry point sets
+            // the sandbox properties and the Job Object caps memory.
+            is WorkerLaunch.SelfRelaunch -> listOf(
+                launch.executable.absolutePath,
+                "--extension-worker",
+                "--sandbox-dir",
+                sandboxDir.absolutePath,
+                "--extension-file",
+                extensionFile.absolutePath,
+            )
+            is WorkerLaunch.Java -> workerCommand(
+                javaExecutable = launch.executable,
+                classpath = classpath,
+                sandboxDir = sandboxDir,
+                homeDir = homeDir,
+                tmpDir = tmpDir,
+                extensionFile = extensionFile,
+            )
         }
 
         fun workerCommand(

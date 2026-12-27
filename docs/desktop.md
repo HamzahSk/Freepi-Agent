@@ -138,10 +138,17 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
 5. **Sandbox proses, settings, unduhan, Cloudflare** (fase ini): semua
    sisa fase sebelumnya diselesaikan.
    - **Isolasi proses ekstensi**: tiap `.cs3` berjalan di worker JVM
-     terpisah (satu proses per ekstensi) yang di-spawn dari runtime Java
-     aplikasi sendiri; host hanya bertukar DTO lewat IPC JSON
-     stdin/stdout untuk muat, katalog, cari, detail, link, settings, dan
-     clearance. Worker dibatasi heap 256 MB + metaspace 128 MB, timeout
+     terpisah (satu proses per ekstensi); host hanya bertukar DTO lewat
+     IPC JSON stdin/stdout untuk muat, katalog, cari, detail, link,
+     settings, dan clearance. Di paket rilis, worker adalah executable
+     aplikasi sendiri yang di-relaunch dengan `--extension-worker` —
+     runtime jpackage/jlink terbundel tidak membawa `java.exe`/
+     `javaw.exe`, jadi cara ini yang membuat ekstensi jalan di laptop
+     tanpa Java terpasang (launcher jpackage tidak menerima opsi JVM
+     dari command line, jadi properti sandbox diset worker di awal
+     `main()` dan batas memori ditegakkan Job Object). Di dev/Gradle,
+     worker di-spawn dari Java host dengan heap 256 MB + metaspace
+     128 MB. Timeout
      request membunuh worker (restart hanya pada muat berikutnya),
      environment dibersihkan, working directory/`user.home`/tmp diarahkan
      ke folder per ekstensi `~/.moviro-desktop/sandbox/<sha256-.cs3>/`
@@ -188,7 +195,10 @@ JVM. KMP baru dipertimbangkan bila ada target non-JVM.
      diselesaikan otomatis/dipalsukan.
    - **Bukti CI**: smoke `--smoke-test`/`--smoke-repository` kini lewat
      worker sandbox dan mencetak PID worker vs host, isolation, dan
-     status settings; `--smoke-downloads` membuktikan unduhan MP4 + HLS
+     status settings; kedua smoke itu (dan smoke rilis) berjalan dengan
+     Java dibuang dari `PATH` dan `JAVA_HOME` dikosongkan, mensimulasikan
+     laptop pengguna tanpa Java — katalog ekstensi harus tetap termuat
+     lewat worker self-relaunch; `--smoke-downloads` membuktikan unduhan MP4 + HLS
      + jeda/lanjut/hapus melawan server HTTP lokal; `--smoke-cloudflare`
      membuktikan Edge/CDP bisa inisialisasi, navigasi, dan membaca
      cookie/user-agent (bukan membuktikan challenge asli lolos).
