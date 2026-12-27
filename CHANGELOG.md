@@ -22,6 +22,8 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-27
+
 ### Fixed
 - MoviRo Desktop: ekstensi kini bisa dimuat di laptop Windows tanpa Java terpasang. Runtime terbundel tidak membawa launcher Java, jadi tiap worker ekstensi kini menjalankan executable aplikasi sendiri dalam mode worker; sebelumnya ekstensi gagal dimuat dengan error proses Java tidak ditemukan. Pesan kegagalan muat ekstensi juga diringkas ke bahasa pengguna, tidak lagi memenuhi layar dengan detail teknis per ekstensi.
 
