@@ -99,6 +99,39 @@ class ExtensionStore(private val dataDir: File = desktopDataDir()) {
     }
 }
 
+/** Argument that turns the packaged app executable into an extension worker. */
+const val EXTENSION_WORKER_ARG = "--extension-worker"
+
+/**
+ * Worker-mode arguments when this process was relaunched as an extension
+ * worker (`MoviRoDesktop.exe --extension-worker --sandbox-dir <dir>
+ * --extension-file <file.cs3>`), or null for a normal GUI/smoke start.
+ * The packaged runtime ships no Java launcher, so the worker reuses the
+ * app executable itself; see SandboxedPluginLoader.
+ */
+fun extensionWorkerArgs(args: Array<String>): Array<String>? =
+    if (args.firstOrNull() == EXTENSION_WORKER_ARG) args.drop(1).toTypedArray() else null
+
+/**
+ * Applies the sandbox system properties the dev Java path passes as JVM
+ * options. The jpackage launcher accepts no JVM options from the command
+ * line, so worker mode sets them before any extension code (or AWT) loads.
+ * Protocol stdin/stdout are explicit UTF-8 in the worker regardless.
+ */
+fun prepareExtensionWorkerEnvironment(workerArgs: Array<String>) {
+    val sandboxDir = workerArgs.toList()
+        .zipWithNext()
+        .firstOrNull { it.first == "--sandbox-dir" }
+        ?.second
+        ?.let(::File)
+    if (sandboxDir != null) {
+        System.setProperty("user.home", File(sandboxDir, "home").absolutePath)
+        System.setProperty("java.io.tmpdir", File(sandboxDir, "tmp").absolutePath)
+    }
+    System.setProperty("java.awt.headless", "true")
+    System.setProperty("file.encoding", "UTF-8")
+}
+
 /** Startup arguments for the GUI (CI screenshot and manual testing). */
 data class GuiArgs(
     val cs3Files: List<File>,
@@ -246,10 +279,49 @@ fun linkHost(url: String): String = runCatching {
     URI(url).host ?: "unknown-host"
 }.getOrDefault("unknown-host")
 
+/**
+ * Short, user-language error for banners/dialogs. Raw exception class
+ * names, worker log tails and multi-line technical detail never reach the
+ * screen; the full detail stays in the per-extension worker log.
+ */
 fun friendlyError(error: Throwable): String {
-    val message = error.message?.takeIf { it.isNotBlank() }
-    return when (error) {
-        is NotImplementedError -> "Source ini tidak mendukung fitur tersebut."
-        else -> listOf(error.javaClass.simpleName, message).filterNotNull().joinToString(": ")
+    if (error is NotImplementedError) return "Source ini tidak mendukung fitur tersebut."
+    val raw = error.message.orEmpty()
+    if (raw.contains("Mesin ekstensi tidak bisa dimulai") ||
+        raw.contains("Could not start extension worker")
+    ) {
+        return "Ekstensi tidak bisa dimulai di komputer ini. " +
+            "Coba pasang ulang MoviRo Desktop, lalu buka lagi aplikasinya."
     }
+    val firstLine = raw.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        .substringBefore(" (worker start failed")
+        .substringBefore("\nWorker log tail")
+    val cleaned = firstLine
+        .replace(Regex("^[A-Za-z0-9_.]+(?:Exception|Error):\\s*"), "")
+        .trim()
+    return when {
+        cleaned.isBlank() -> "Terjadi kesalahan. Coba lagi sebentar lagi."
+        cleaned.length > 220 -> cleaned.take(217).trimEnd() + "..."
+        else -> cleaned
+    }
+}
+
+/**
+ * One-line summary for several extension load failures, so the banner
+ * never becomes a wall of per-extension technical text.
+ */
+fun summarizeLoadFailures(failures: List<String>): String = when {
+    failures.isEmpty() -> ""
+    // Drop the stored file name (a hash-prefixed .cs3) from a lone failure.
+    failures.size == 1 -> failures.single().let { failure ->
+        val prefix = failure.substringBefore(": ", "")
+        if (prefix.endsWith(".cs3", ignoreCase = true)) {
+            failure.removePrefix("$prefix: ")
+        } else {
+            failure
+        }
+    }
+    else -> "${failures.size} ekstensi gagal dimuat. " +
+        "Coba buka lagi aplikasinya; bila tetap gagal, pasang ulang ekstensinya " +
+        "dari layar Ekstensi."
 }

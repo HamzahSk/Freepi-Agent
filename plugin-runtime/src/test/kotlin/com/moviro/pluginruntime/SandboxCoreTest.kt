@@ -264,6 +264,88 @@ class SandboxCoreTest {
     }
 
     @Test
+    fun `packaged app executable relaunches itself as worker without java`() {
+        // jpackage app-image layout: exe beside runtime/ and app/, and the
+        // bundled runtime has no java.exe. This is the laptop-without-Java
+        // case from the v4.2.0 field report.
+        val appImage = tmp.newFolder("MoviRoDesktop")
+        File(appImage, "runtime").mkdirs()
+        File(appImage, "app").mkdirs()
+        val exe = File(appImage, "MoviRoDesktop.exe").apply { writeText("") }
+        val emptyJavaHome = tmp.newFolder("no-java-home")
+
+        val launch = SandboxedPluginLoader.resolveWorkerLaunch(
+            processCommand = exe.absolutePath,
+            javaHome = emptyJavaHome,
+            isWindows = true,
+            override = null,
+        )
+        assertEquals(WorkerLaunch.SelfRelaunch(exe.absoluteFile), launch)
+
+        val sandbox = tmp.newFolder("sandbox-self")
+        val command = SandboxedPluginLoader.workerCommand(
+            launch = launch,
+            classpath = "ignored.jar",
+            sandboxDir = sandbox,
+            homeDir = File(sandbox, "home"),
+            tmpDir = File(sandbox, "tmp"),
+            extensionFile = File(sandbox, "ext.cs3"),
+        )
+        assertEquals(exe.absolutePath, command.first())
+        assertEquals("--extension-worker", command[1])
+        assertTrue(command.contains("--sandbox-dir"))
+        assertTrue(command.contains("--extension-file"))
+        // No Java launcher and no JVM options the jpackage launcher would
+        // reject or pass through to main().
+        assertTrue(command.none { it.contains("java.exe") || it.startsWith("-X") || it == "-cp" })
+    }
+
+    @Test
+    fun `dev java process and override keep the java worker path`() {
+        val jdk = tmp.newFolder("jdk")
+        val bin = File(jdk, "bin").apply { mkdirs() }
+        val javaExe = File(bin, "java.exe").apply { writeText("") }
+        File(bin, "javaw.exe").writeText("")
+
+        // Host process is java itself (Gradle/dev): no self-relaunch even
+        // though sibling folders could look packaged.
+        assertEquals(
+            WorkerLaunch.Java(File(bin, "javaw.exe").absolutePath),
+            SandboxedPluginLoader.resolveWorkerLaunch(
+                processCommand = javaExe.absolutePath,
+                javaHome = jdk,
+                isWindows = true,
+                override = null,
+            ),
+        )
+        // A bare exe without the packaged layout is not trusted as the app.
+        val loose = tmp.newFolder("loose")
+        val looseExe = File(loose, "MoviRoDesktop.exe").apply { writeText("") }
+        assertEquals(
+            WorkerLaunch.Java(File(bin, "javaw.exe").absolutePath),
+            SandboxedPluginLoader.resolveWorkerLaunch(
+                processCommand = looseExe.absolutePath,
+                javaHome = jdk,
+                isWindows = true,
+                override = null,
+            ),
+        )
+        // Explicit override wins over self-relaunch.
+        val appImage = tmp.newFolder("packaged")
+        File(appImage, "runtime").mkdirs()
+        val exe = File(appImage, "MoviRoDesktop.exe").apply { writeText("") }
+        assertEquals(
+            WorkerLaunch.Java("/custom/java"),
+            SandboxedPluginLoader.resolveWorkerLaunch(
+                processCommand = exe.absolutePath,
+                javaHome = jdk,
+                isWindows = true,
+                override = "/custom/java",
+            ),
+        )
+    }
+
+    @Test
     fun `classpath scans jars beside code source and drops missing entries`() {
         val appDir = tmp.newFolder("app")
         val loaderJar = File(appDir, "plugin-runtime.jar").apply { writeText("") }

@@ -1,6 +1,7 @@
 package com.moviro.desktop
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -40,6 +41,51 @@ class DesktopSupportTest {
         val cloudflare = parseGuiArgs(arrayOf("--cloudflare-screen"))
         assertTrue(cloudflare.showExtensions)
         assertTrue(cloudflare.showCloudflare)
+    }
+
+    @Test
+    fun extensionWorkerArgsOnlyForWorkerMode() {
+        val worker = extensionWorkerArgs(
+            arrayOf("--extension-worker", "--sandbox-dir", "sb", "--extension-file", "a.cs3"),
+        )
+        assertEquals(
+            listOf("--sandbox-dir", "sb", "--extension-file", "a.cs3"),
+            worker?.toList(),
+        )
+        assertNull(extensionWorkerArgs(emptyArray()))
+        assertNull(extensionWorkerArgs(arrayOf("--smoke-test", "a.cs3")))
+        assertNull(extensionWorkerArgs(arrayOf("--cs3", "--extension-worker")))
+    }
+
+    @Test
+    fun friendlyErrorIsShortUserLanguage() {
+        val workerFailure = RuntimeException(
+            "Mesin ekstensi tidak bisa dimulai di komputer ini. " +
+                "Coba pasang ulang MoviRo Desktop, lalu buka lagi aplikasinya. " +
+                "(worker start failed: java.exe: CreateProcess error=2)",
+        )
+        val shown = friendlyError(workerFailure)
+        assertTrue(shown.contains("pasang ulang"))
+        assertTrue(!shown.contains("java.exe"))
+        assertTrue(!shown.contains("CreateProcess"))
+
+        val withLogTail = RuntimeException(
+            "Extension worker died\nWorker log tail (C:\\x\\worker.log):\nstack trace here",
+        )
+        assertEquals("Extension worker died", friendlyError(withLogTail))
+        assertTrue(friendlyError(RuntimeException("x".repeat(500))).length <= 220)
+    }
+
+    @Test
+    fun loadFailuresSummarizeToOneLine() {
+        assertEquals("", summarizeLoadFailures(emptyList()))
+        assertEquals(
+            "Ekstensi tidak bisa dimulai.",
+            summarizeLoadFailures(listOf("abc123-ext.cs3: Ekstensi tidak bisa dimulai.")),
+        )
+        val many = summarizeLoadFailures(listOf("a.cs3: x", "b.cs3: y", "c.cs3: z"))
+        assertTrue(many.startsWith("3 ekstensi gagal dimuat."))
+        assertTrue(!many.contains("\n"))
     }
 
     @Test

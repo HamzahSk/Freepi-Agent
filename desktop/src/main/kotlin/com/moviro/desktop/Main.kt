@@ -71,6 +71,7 @@ import com.moviro.pluginruntime.SandboxLink
 import com.moviro.pluginruntime.SandboxLinks
 import com.moviro.pluginruntime.SandboxProvider
 import com.moviro.pluginruntime.SandboxShelf
+import com.moviro.pluginruntime.SandboxWorkerMain
 import com.moviro.pluginruntime.SandboxedPluginLoader
 import com.moviro.shared.AppInfo
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlin.system.exitProcess
 import java.awt.Canvas
 import java.awt.FileDialog
 import java.awt.Frame
@@ -459,7 +461,7 @@ private fun DesktopApp(
             }
             refreshProviders(lastProvider)
             busyLabel = null
-            if (failures.isNotEmpty()) error = failures.joinToString("\n")
+            if (failures.isNotEmpty()) error = summarizeLoadFailures(failures)
             if (showExtensionSettings && settingsDialog?.busy == true) {
                 val first = loadedExtensions.firstOrNull()
                 if (first == null) {
@@ -1435,6 +1437,15 @@ private fun PlayerContent(
 }
 
 fun main(args: Array<String>) {
+    // Extension worker mode: the packaged app relaunches its own executable
+    // per extension (the bundled runtime has no Java launcher, and the
+    // user's laptop may have no Java installed). Handled before any UI or
+    // Compose class loads; stdin/stdout are the worker protocol channel.
+    extensionWorkerArgs(args)?.let { workerArgs ->
+        prepareExtensionWorkerEnvironment(workerArgs)
+        SandboxWorkerMain.main(workerArgs)
+        exitProcess(0)
+    }
     // Headless CI proof: --smoke-test <path.cs3> [--query <text>] loads a real
     // extension, catalog, detail, links and libmpv without opening a window.
     if (smokeMain(args)) return

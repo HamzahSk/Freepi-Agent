@@ -297,6 +297,43 @@ jobs:
           Copy-Item $dll.FullName "$appDir/libmpv-2.dll"
           "Bundled libmpv: $($dll.Length) bytes -> $appDir/libmpv-2.dll"
 
+      # Release gate: the packaged app must load extensions on a machine
+      # with no Java installed (the bundled runtime has no java.exe, so
+      # workers relaunch the app executable). Strip Java from PATH and
+      # JAVA_HOME, then require a non-empty catalog from a public .cs3.
+      - name: Smoke test desktop without Java on PATH
+        shell: pwsh
+        run: |
+          $exe = "desktop/build/compose/binaries/main/app/MoviRoDesktop/MoviRoDesktop.exe"
+          if (-not (Test-Path $exe)) { throw "Packaged exe not found at $exe" }
+          $env:JAVA_HOME = $null
+          $env:Path = (($env:Path -split ';') |
+            Where-Object { $_ -and $_ -notmatch '(?i)java|jdk|temurin|jre|adoptium' }) -join ';'
+          if (Get-Command java -ErrorAction SilentlyContinue) {
+            throw "java is still on PATH; no-Java smoke simulation is invalid"
+          }
+          "SMOKE-CI java-on-path=false JAVA_HOME=unset"
+          $candidates = @(
+            "https://raw.githubusercontent.com/recloudstream/extensions/builds/InternetArchiveProvider.cs3",
+            "https://raw.githubusercontent.com/recloudstream/extensions/builds/DailymotionProvider.cs3",
+            "https://raw.githubusercontent.com/recloudstream/extensions/builds/InvidiousProvider.cs3"
+          )
+          $passed = $false
+          foreach ($url in $candidates) {
+            $file = Split-Path $url -Leaf
+            "SMOKE-CI trying $url"
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $file -TimeoutSec 60
+            } catch {
+              "SMOKE-CI download failed: $($_.Exception.Message)"
+              continue
+            }
+            & $exe --smoke-test $file --query "the" 2>&1 | ForEach-Object { "$_" }
+            if ($LASTEXITCODE -eq 0) { $passed = $true; break }
+            "SMOKE-CI exit=$LASTEXITCODE for $file"
+          }
+          if (-not $passed) { throw "No-Java desktop smoke test failed for every candidate extension" }
+
       - name: Zip desktop app and checksum
         shell: pwsh
         env:
