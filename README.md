@@ -27,8 +27,6 @@ for CloudStream playback integration, verification results and technical limitat
 - Home shelves preserve provider category titles/order; Browse retains native
   section requests and pagination. Extensions & Sources supports plugin selection,
   enable/disable/status, repository sync, and a separate extension cache action.
-  Registry entries with the `NSFW` content type are hidden and blocked by default;
-  this is not a filter for the contents of other extensions.
 - Search covers providers registered by the selected plugin and retains each
   provider's continuation state. It does not claim cross-bundle global search.
 - Detail maps metadata, related items and canonical season/episode navigation,
@@ -137,9 +135,7 @@ a universal APK, APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`,
 one debug universal APK, and `SHA256SUMS.txt` for all six APKs. Choose the public
 universal APK if you don't know your device's ABI.
 
-Public APKs hide the 18+ switch and reject extensions marked NSFW by their
-registry, including previously enabled/cached extensions. This is not a filter
-for adult content in extensions without that registry label. The additional
+The additional
 `moviro-<version>-debug-universal.apk` retains the opt-in switch (off by default),
 is debuggable, and uses `com.moviro.app.debug`, the name MoviRo Debug, and version
 `<version>-debug` so it can be installed alongside the public app with separate
