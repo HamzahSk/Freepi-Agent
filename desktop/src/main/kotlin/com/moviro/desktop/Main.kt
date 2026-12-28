@@ -9,6 +9,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -52,6 +57,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -81,6 +90,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.system.exitProcess
 import java.awt.Canvas
+import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -119,6 +129,7 @@ internal fun Label(
             color = color,
             fontSize = size.sp,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            lineHeight = (size * 1.35f).sp,
         ),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -133,6 +144,9 @@ internal fun PillButton(
     primary: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
@@ -140,11 +154,19 @@ internal fun PillButton(
                 when {
                     !enabled -> Surface
                     primary -> Accent
+                    hovered -> SurfaceHigh.copy(alpha = 0.75f)
                     else -> SurfaceHigh
                 },
             )
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .border(
+                if (focused) 2.dp else 1.dp,
+                if (focused || hovered) Accent else Color.Transparent,
+                RoundedCornerShape(999.dp),
+            )
+            .hoverable(interaction, enabled = enabled)
+            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Label(
@@ -162,13 +184,22 @@ internal fun PillButton(
 
 @Composable
 internal fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) Accent else Surface)
-            .border(1.dp, if (selected) Accent else SurfaceHigh, RoundedCornerShape(999.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .background(if (selected) Accent else if (hovered) SurfaceHigh else Surface)
+            .border(
+                if (focused) 2.dp else 1.dp,
+                if (selected || focused || hovered) Accent else SurfaceHigh,
+                RoundedCornerShape(999.dp),
+            )
+            .hoverable(interaction)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Label(label, size = 13, color = if (selected) Bg else TextMuted, bold = selected)
     }
@@ -199,12 +230,23 @@ internal fun PosterImage(
 
 @Composable
 private fun PosterCard(item: SandboxItem, api: SandboxProvider?, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     Column(
-        modifier = Modifier.width(148.dp).clickable { onClick() },
+        modifier = Modifier.width(148.dp)
+            .hoverable(interaction)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(interactionSource = interaction, indication = null) { onClick() },
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(14.dp))
+                .border(
+                    if (focused) 2.dp else 1.dp,
+                    if (focused || hovered) Accent else Color.Transparent,
+                    RoundedCornerShape(14.dp),
+                ),
         ) {
             PosterImage(item.posterUrl, posterHeaders(api, item.posterHeaders), Modifier.fillMaxSize())
             item.score?.let { score ->
@@ -218,7 +260,7 @@ private fun PosterCard(item: SandboxItem, api: SandboxProvider?, onClick: () -> 
                 }
             }
         }
-        Label(item.name, size = 13, bold = true, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
+        Label(item.name, size = 13, bold = true, maxLines = 2, modifier = Modifier.padding(top = 8.dp).height(36.dp))
         val meta = listOfNotNull(item.year?.toString(), item.quality).joinToString(" · ")
         if (meta.isNotBlank()) Label(meta, size = 11, color = TextMuted, modifier = Modifier.padding(top = 2.dp))
     }
@@ -710,7 +752,7 @@ private fun DesktopApp(
                     }
                 }
                 Box(
-                    modifier = Modifier.width(240.dp).clip(RoundedCornerShape(999.dp))
+                    modifier = Modifier.widthIn(min = 160.dp, max = 260.dp).weight(1f, fill = false).clip(RoundedCornerShape(999.dp))
                         .background(Surface).border(1.dp, SurfaceHigh, RoundedCornerShape(999.dp))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
@@ -929,7 +971,7 @@ private fun HomeContent(
         if (hero != null) {
             item {
                 Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 28.dp).height(320.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 28.dp).height(280.dp)
                         .clip(RoundedCornerShape(24.dp)),
                 ) {
                     PosterImage(hero.posterUrl, posterHeaders(api, hero.posterHeaders), Modifier.fillMaxSize())
@@ -944,7 +986,7 @@ private fun HomeContent(
                         Modifier.align(Alignment.BottomStart).padding(30.dp).fillMaxWidth(0.62f),
                     ) {
                         Label(api?.name ?: "MoviRo", size = 12, color = Accent, bold = true)
-                        Label(hero.name, size = 38, bold = true, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
+                        Label(hero.name, size = 34, bold = true, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
                         val meta = listOfNotNull(hero.year?.toString(), hero.score?.let { "★ $it" }, hero.quality)
                             .joinToString(" · ")
                         if (meta.isNotBlank()) Label(meta, size = 13, color = Gold, modifier = Modifier.padding(top = 8.dp))
@@ -1452,11 +1494,19 @@ fun main(args: Array<String>) {
     val guiArgs = parseGuiArgs(args)
     application {
         val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
+        val appIcon = remember {
+            runCatching {
+                Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")
+                    ?.use { BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+            }.getOrNull()
+        }
         Window(
             onCloseRequest = ::exitApplication,
             title = AppInfo.DESKTOP_NAME,
             state = windowState,
+            icon = appIcon,
         ) {
+            LaunchedEffect(Unit) { window.minimumSize = Dimension(960, 600) }
             DesktopApp(
                 startupFiles = guiArgs.cs3Files,
                 showExtensions = guiArgs.showExtensions,

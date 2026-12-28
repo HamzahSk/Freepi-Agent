@@ -22,6 +22,9 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Changed
+- MoviRo Desktop: ikon aplikasi Windows kini sama dengan ikon Android, dan tampilannya dipoles — tombol, chip source, dan kartu poster memberi tanda saat diarahkan mouse atau dipilih keyboard, header tidak lagi terpotong, hero Beranda lebih ringkas, dan judul kartu poster sejajar rapi.
+
 ## [4.2.1] - 2026-12-27
 
 ### Fixed
