@@ -29,6 +29,8 @@ compose.desktop {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
             packageName = "MoviRoDesktop"
             packageVersion = "4.2.1"
+            // Same cat launcher icon as Android (mipmap ic_launcher).
+            windows { iconFile.set(project.file("icon.ico")) }
             // dex2jar writes the converted jar through the zip file system
             modules(
                 "jdk.zipfs",
