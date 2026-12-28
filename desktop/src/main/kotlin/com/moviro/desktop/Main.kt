@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.moviro.pluginruntime.LoadedSandboxExtension
@@ -93,6 +94,7 @@ import java.awt.Canvas
 import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.GraphicsEnvironment
 import java.io.File
 
 // Midnight Cinema palette (mirrors the Android theme tokens).
@@ -1493,7 +1495,19 @@ fun main(args: Array<String>) {
     if (smokeMain(args)) return
     val guiArgs = parseGuiArgs(args)
     application {
-        val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
+        // Default window must fit the screen: a fixed 1280x820 window on a
+        // 1024x768 display (CI runner, small laptops) pushes the header's
+        // right-hand buttons off-screen. Clamp to the usable screen bounds
+        // (converted from pixels to dp) and open centered.
+        val env = GraphicsEnvironment.getLocalGraphicsEnvironment()
+        val bounds = env.maximumWindowBounds
+        val scale = env.defaultScreenDevice.defaultConfiguration
+            .defaultTransform.scaleX.coerceAtLeast(1.0)
+        val windowState = rememberWindowState(
+            position = WindowPosition(Alignment.Center),
+            width = ((bounds.width - 32) / scale).toInt().coerceIn(960, 1280).dp,
+            height = ((bounds.height - 32) / scale).toInt().coerceIn(600, 820).dp,
+        )
         val appIcon = remember {
             runCatching {
                 Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")
