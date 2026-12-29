@@ -21,11 +21,28 @@ class FullscreenControlsTest {
         assertTrue(locked.touch().visible)
         assertFalse(locked.touch().unlock().locked)
     }
-    @Test fun rotationCyclesLandscapePortraitSensor() {
+    @Test fun rotationDefaultsToAutoAndCyclesThroughManualOverrides() {
         val controls = FullscreenControls()
-        assertEquals(PlayerRotation.Portrait, controls.rotate().rotation)
-        assertEquals(PlayerRotation.Auto, controls.rotate().rotate().rotation)
-        assertEquals(PlayerRotation.Landscape, controls.rotate().rotate().rotate().rotation)
+        assertEquals(PlayerRotation.Auto, controls.rotation)
+        assertEquals(PlayerRotation.Landscape, controls.rotate().rotation)
+        assertEquals(PlayerRotation.Portrait, controls.rotate().rotate().rotation)
+        assertEquals(PlayerRotation.Auto, controls.rotate().rotate().rotate().rotation)
+    }
+    @Test fun autoRotationFollowsVideoOrientation() {
+        assertEquals(PlayerRotation.Landscape, rotationForVideo(1920, 1080))
+        assertEquals(PlayerRotation.Portrait, rotationForVideo(1080, 1920))
+        assertEquals(PlayerRotation.Landscape, rotationForVideo(720, 720))
+        // Unknown size defaults to landscape; most catalogue videos are horizontal.
+        assertEquals(PlayerRotation.Landscape, rotationForVideo(0, 0))
+        // Stored landscape frames with a 90 degree rotation display as portrait.
+        assertEquals(PlayerRotation.Portrait, rotationForVideo(1920, 1080, unappliedRotationDegrees = 90))
+        assertEquals(PlayerRotation.Landscape, rotationForVideo(1080, 1920, unappliedRotationDegrees = 270))
+        // Anamorphic pixels count toward the displayed width.
+        assertEquals(PlayerRotation.Landscape, rotationForVideo(720, 720, pixelWidthHeightRatio = 1.5f))
+        // Manual choices ignore the video orientation.
+        assertEquals(PlayerRotation.Landscape, PlayerRotation.Landscape.effectiveForVideo(1080, 1920))
+        assertEquals(PlayerRotation.Portrait, PlayerRotation.Portrait.effectiveForVideo(1920, 1080))
+        assertEquals(PlayerRotation.Portrait, PlayerRotation.Auto.effectiveForVideo(1080, 1920))
     }
     @Test fun serverRetainsExactPositionWhileEpisodeStartsAtBeginning() {
         assertEquals(4_250L, playbackSwitchPosition(4_250, true))

@@ -47,18 +47,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.moviro.app.R
 import com.moviro.app.data.model.VideoPreview
+import com.moviro.app.ui.rememberContainer
 import com.moviro.app.ui.theme.Space
 import com.moviro.app.ui.theme.VideoAspectRatio
 import com.moviro.app.ui.theme.Motion
 import com.moviro.app.ui.theme.pressScale
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
 import java.net.URI
 
 /** One owner across all catalog surfaces. No playback service, session or audio focus. */
@@ -72,6 +73,16 @@ internal fun VideoPreview.isUsable(): Boolean = runCatching {
     !uri.host.isNullOrBlank() && uri.scheme in listOf("http", "https")
 }.getOrDefault(false)
 
+/**
+ * Preview media goes through the shared app HTTP client, like main playback,
+ * so the network settings (including DNS-over-HTTPS) apply to preview hosts
+ * too. A standalone HTTP data source would resolve through the system/ISP
+ * DNS instead and stay blocked on networks that filter preview CDNs.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun previewDataSourceFactory(client: Call.Factory, headers: Map<String, String>): DataSource.Factory =
+    OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers)
+
 /** Observes slop even after long press, so dragging can still scroll the parent. */
 internal fun Modifier.cardPress(
     preview: VideoPreview?,
@@ -80,7 +91,6 @@ internal fun Modifier.cardPress(
 ): Modifier = composed {
     val click by rememberUpdatedState(onClick)
     val interactions = remember { MutableInteractionSource() }
-    val previewScope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycle, owner) {
@@ -129,13 +139,9 @@ internal fun Modifier.cardPress(
                         held = true
                         if (resumed && preview?.isUsable() == true) CardPreviewOwner.active = owner
                         released = awaitEnd()
-                        if (released && CardPreviewOwner.active === owner) {
-                            keepPreview = true
-                            previewScope.launch {
-                                delay(3_500)
-                                CardPreviewOwner.release(owner)
-                            }
-                        }
+                        // The preview stays open after the finger lifts; only the
+                        // dialog's close button ends it.
+                        if (released && CardPreviewOwner.active === owner) keepPreview = true
                     } else released = ended
                     if (released && !held) click()
                 } finally {
@@ -150,15 +156,13 @@ internal fun Modifier.cardPress(
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, title: String) {
+    val container = rememberContainer()
     if (CardPreviewOwner.active !== owner || preview?.isUsable() != true) return
     val context = LocalContext.current
-    var failed by remember(owner, preview) { mutableStateOf(false) }
     var firstFrame by remember(owner, preview) { mutableStateOf(false) }
-    if (failed) return
     val player = remember(owner, preview) {
         runCatching {
-            val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(preview.headers)
-                .setConnectTimeoutMs(5_000).setReadTimeoutMs(5_000)
+            val http = previewDataSourceFactory(container.playerHttpClient, preview.headers)
             ExoPlayer.Builder(context.applicationContext)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(http))
                 .build().apply {
@@ -174,16 +178,14 @@ internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, title: String)
             override fun onRenderedFirstFrame() {
                 if (CardPreviewOwner.active === owner) firstFrame = true
             }
-            override fun onPlayerError(error: PlaybackException) { failed = true }
+            // Playback errors keep the dialog open (blank video area) until
+            // the user closes it; nothing dismisses the preview on its own.
+            override fun onPlayerError(error: PlaybackException) = Unit
         }
         player.addListener(listener)
         player.prepare()
         player.play()
         onDispose { firstFrame = false; player.removeListener(listener); player.release() }
-    }
-    LaunchedEffect(player) {
-        delay(8_000)
-        if (!firstFrame) failed = true
     }
     val visibleAlpha by animateFloatAsState(
         targetValue = if (firstFrame && CardPreviewOwner.active === owner) 1f else 0f,
@@ -191,8 +193,14 @@ internal fun CardVideoPreview(preview: VideoPreview?, owner: Any, title: String)
         label = "Preview frame alpha",
     )
     Dialog(
-        onDismissRequest = { CardPreviewOwner.release(owner) },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // Only the close button dismisses the preview: back press and taps
+        // outside the dialog deliberately do nothing.
+        onDismissRequest = {},
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = Space.previewMaxWidth),
