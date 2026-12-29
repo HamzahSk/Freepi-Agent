@@ -12,6 +12,7 @@ import com.moviro.app.data.model.MovieCard
 import com.moviro.app.data.model.VideoPreview
 import com.moviro.app.ui.components.CardPreviewOwner
 import com.moviro.app.ui.components.MovieGrid
+import com.moviro.app.ui.components.previewDataSourceFactory
 import com.moviro.app.ui.components.MoviePosterCard
 import com.moviro.app.ui.components.MovieRowSection
 import com.moviro.app.ui.theme.MoviRoTheme
@@ -24,6 +25,45 @@ class CardPreviewGestureTest {
     @get:Rule val compose = createComposeRule()
     private val movie = MovieCard("preview", "Preview fixture", "route", null, "8", "HD", null, emptyList(), "2025",
         videoPreview = VideoPreview("https://127.0.0.1:1/unavailable.mp4"))
+
+    /**
+     * Preview media must load through the shared app HTTP client so the
+     * network settings (DNS-over-HTTPS) apply to preview hosts, with the
+     * extension's preview headers still attached.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @Test fun previewRequestUsesSharedClientAndHeaders() {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("preview-bytes"))
+        server.start()
+        try {
+            val client = okhttp3.OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().header("X-Shared-Client", "yes").build())
+                }
+                .build()
+            val factory = previewDataSourceFactory(
+                client,
+                mapOf("Referer" to "https://example.test/", "User-Agent" to "PreviewFixture"),
+            )
+            val source = factory.createDataSource()
+            val spec = androidx.media3.datasource.DataSpec.Builder()
+                .setUri(server.url("/preview.mp4").toString())
+                .build()
+            val length = source.open(spec)
+            val buffer = ByteArray(64)
+            val read = source.read(buffer, 0, buffer.size)
+            source.close()
+            assertEquals(13L, length)
+            assertEquals("preview-bytes", String(buffer, 0, read))
+            val request = server.takeRequest()
+            assertEquals("yes", request.getHeader("X-Shared-Client"))
+            assertEquals("https://example.test/", request.getHeader("Referer"))
+            assertEquals("PreviewFixture", request.getHeader("User-Agent"))
+        } finally {
+            server.shutdown()
+        }
+    }
 
     @Test fun homeShelfHoldReleaseAndTap() = verifySurface("home")
     @Test fun searchGridHoldReleaseAndTap() = verifySurface("search")
@@ -44,7 +84,10 @@ class CardPreviewGestureTest {
         compose.runOnIdle { assertNotNull(CardPreviewOwner.active); assertEquals(0, clicks) }
         card.performTouchInput { up() }
         compose.runOnIdle { assertNotNull(CardPreviewOwner.active); assertEquals(0, clicks) }
-        compose.mainClock.advanceTimeBy(4_000)
+        // No auto-close: the preview stays until its close button is tapped.
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.runOnIdle { assertNotNull(CardPreviewOwner.active); assertEquals(0, clicks) }
+        compose.onNodeWithContentDescription("Close").performClick()
         compose.runOnIdle { assertNull(CardPreviewOwner.active) }
         card.performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, clicks) }
@@ -52,7 +95,7 @@ class CardPreviewGestureTest {
         compose.runOnIdle { assertNull(CardPreviewOwner.active); assertEquals(1, clicks) }
     }
 
-    @Test fun localVideoShowsFrameOnlyDuringHoldAndFailedMediaKeepsPoster() {
+    @Test fun localVideoShowsFrameUntilCloseButtonAndFailedMediaKeepsDialogUntilClose() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context
         val bytes = android.util.Base64.decode(context.assets.open("mini-player-motion.mp4.b64")
             .bufferedReader().use { it.readText() }, android.util.Base64.DEFAULT)
@@ -83,19 +126,23 @@ class CardPreviewGestureTest {
             server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(404))
             compose.runOnIdle { metadata.value = VideoPreview(server.url("/missing.mp4").toString()) }
             card.performTouchInput { down(center); advanceEventTime(650) }
-            compose.waitUntil(10_000) {
-                compose.onAllNodesWithTag("card-preview-preparing", useUnmergedTree = true)
-                    .fetchSemanticsNodes().isEmpty()
-            }
-            compose.onNodeWithText(movie.title).assertIsDisplayed()
-            compose.onNodeWithTag("card-preview-frame", useUnmergedTree = true).assertDoesNotExist()
             card.performTouchInput { up() }
+            // Failed media never shows a frame, and the dialog still only
+            // closes from its close button.
+            compose.mainClock.advanceTimeBy(4_000)
+            compose.onNodeWithTag("card-preview-frame", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("card-preview-preparing", useUnmergedTree = true).assertExists()
+            compose.runOnIdle { assertNotNull(CardPreviewOwner.active) }
+            compose.onNodeWithContentDescription("Close").performClick()
+            compose.onNodeWithTag("card-preview-preparing", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithText(movie.title).assertIsDisplayed()
+            compose.runOnIdle { assertNull(CardPreviewOwner.active) }
         } finally {
             server.shutdown()
         }
     }
 
-    @Test fun delayedResponseAfterReleaseCannotShowVideo() {
+    @Test fun delayedResponseAfterReleaseKeepsDialogUntilCloseButton() {
         val server = okhttp3.mockwebserver.MockWebServer()
         server.enqueue(okhttp3.mockwebserver.MockResponse().setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS)
             .setResponseCode(404))
@@ -113,6 +160,9 @@ class CardPreviewGestureTest {
             card.performTouchInput { up() }
             compose.mainClock.advanceTimeBy(4_000)
             compose.onNodeWithTag("card-preview-frame", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("card-preview-preparing", useUnmergedTree = true).assertExists()
+            compose.runOnIdle { assertNotNull(CardPreviewOwner.active) }
+            compose.onNodeWithContentDescription("Close").performClick()
             compose.onNodeWithTag("card-preview-preparing", useUnmergedTree = true).assertDoesNotExist()
             compose.runOnIdle { assertNull(CardPreviewOwner.active) }
         } finally {

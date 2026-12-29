@@ -22,7 +22,12 @@ and `99` for stable releases, so `1.2.0-beta.3` (`1020303`) upgrades cleanly to
 
 ## [Unreleased]
 
+### Fixed
+- Pratinjau video kartu kini dimuat lewat klien HTTP aplikasi yang sama dengan pemutaran utama, sehingga pengaturan jaringan (termasuk DNS-over-HTTPS) ikut berlaku untuk host pratinjau. Sebelumnya pratinjau memakai jalur HTTP terpisah dengan DNS sistem/ISP, jadi pratinjau bisa kosong di jaringan yang memfilter CDN pratinjau walaupun poster dan katalog tampil normal.
+
 ### Changed
+- Pratinjau video kartu kini tetap terbuka setelah jari dilepas dan hanya tertutup lewat tombol tutupnya; ketukan di luar dialog dan tombol kembali tidak lagi menutup pratinjau, dan tidak ada lagi penutupan otomatis.
+- Orientasi pemutar fullscreen kini secara default mengikuti videonya: video potret diputar dalam orientasi potret dan video horizontal dalam lanskap. Tombol rotasi tetap bisa dipakai untuk memaksa lanskap/potret secara manual, lalu kembali ke otomatis.
 - MoviRo Desktop: ikon aplikasi Windows kini sama dengan ikon Android, dan tampilannya dipoles — tombol, chip source, dan kartu poster memberi tanda saat diarahkan mouse atau dipilih keyboard, header tidak lagi terpotong, hero Beranda lebih ringkas, dan judul kartu poster sejajar rapi.
 
 ## [4.2.1] - 2026-12-27

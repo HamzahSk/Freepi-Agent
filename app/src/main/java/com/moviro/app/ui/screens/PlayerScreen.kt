@@ -138,6 +138,7 @@ import com.moviro.app.ui.player.brightnessPercent
 import com.moviro.app.ui.player.canControlEpisodes
 import com.moviro.app.ui.player.canEnterPip
 import com.moviro.app.ui.player.canUsePlayerSwipeControls
+import com.moviro.app.ui.player.effectiveForVideo
 import com.moviro.app.ui.player.enterPlayerPip
 import com.moviro.app.ui.player.episodeNeighbors
 import com.moviro.app.ui.player.volumeBoosted
@@ -195,6 +196,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
     }
     val controlInsets = WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility).union(stableControlInsets)
     var controls by remember { mutableStateOf(com.moviro.app.ui.player.FullscreenControls()) }
+    var videoSize by remember(viewModel) { mutableStateOf(viewModel.player.videoSize) }
+    DisposableEffect(viewModel) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(size: VideoSize) { videoSize = size }
+        }
+        viewModel.player.addListener(listener)
+        videoSize = viewModel.player.videoSize
+        onDispose { viewModel.player.removeListener(listener) }
+    }
     var scrubbing by remember { mutableStateOf(false) }
     var showEpisodes by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
@@ -314,12 +324,21 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit, onDownload: (()
         }
     }
 
-    LaunchedEffect(activity, controls.rotation, inPip) {
+    LaunchedEffect(activity, controls.rotation, videoSize, inPip) {
         if (inPip || activity?.isInPictureInPictureMode == true) return@LaunchedEffect
-        activity?.requestedOrientation = when (controls.rotation) {
-            com.moviro.app.ui.player.PlayerRotation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            com.moviro.app.ui.player.PlayerRotation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            com.moviro.app.ui.player.PlayerRotation.Auto -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        // Auto (the default) follows the video: portrait videos stay
+        // portrait, horizontal videos go landscape. Manual rotation
+        // choices from the button override the video orientation.
+        val effective = controls.rotation.effectiveForVideo(
+            videoSize.width,
+            videoSize.height,
+            videoSize.pixelWidthHeightRatio,
+            videoSize.unappliedRotationDegrees,
+        )
+        activity?.requestedOrientation = when (effective) {
+            PlayerRotation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            PlayerRotation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            PlayerRotation.Auto -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }
     val subtitleSearch by viewModel.onlineSubtitleSearch.collectAsStateWithLifecycle()

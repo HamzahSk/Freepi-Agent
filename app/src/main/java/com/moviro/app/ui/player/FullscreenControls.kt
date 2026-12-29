@@ -4,11 +4,48 @@ enum class PlayerRotation { Landscape, Portrait, Auto;
     fun next() = entries[(ordinal + 1) % entries.size]
 }
 
+/**
+ * Orientation that matches the video itself: portrait videos play in
+ * portrait, everything else in landscape. Unknown sizes default to
+ * landscape because most catalogue videos are horizontal, so the screen
+ * does not flip while the first frames are still loading.
+ */
+fun rotationForVideo(
+    width: Int,
+    height: Int,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0,
+): PlayerRotation {
+    if (width <= 0 || height <= 0) return PlayerRotation.Landscape
+    var displayWidth = width * pixelWidthHeightRatio
+    var displayHeight = height.toFloat()
+    if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
+        val swap = displayWidth
+        displayWidth = displayHeight
+        displayHeight = swap
+    }
+    return if (displayHeight > displayWidth) PlayerRotation.Portrait else PlayerRotation.Landscape
+}
+
+/** [PlayerRotation.Auto] follows the video; manual choices stay as picked. */
+fun PlayerRotation.effectiveForVideo(
+    width: Int,
+    height: Int,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0,
+): PlayerRotation = if (this == PlayerRotation.Auto) {
+    rotationForVideo(width, height, pixelWidthHeightRatio, unappliedRotationDegrees)
+} else {
+    this
+}
+
 /** Pure interaction state shared by Compose and unit tests. */
 data class FullscreenControls(
     val visible: Boolean = true,
     val locked: Boolean = false,
-    val rotation: PlayerRotation = PlayerRotation.Landscape,
+    // Default follows the video orientation; the rotation button still
+    // cycles through manual landscape/portrait overrides.
+    val rotation: PlayerRotation = PlayerRotation.Auto,
     val interaction: Long = 0,
 ) {
     fun touch() = copy(visible = if (locked) true else !visible, interaction = interaction + 1)
